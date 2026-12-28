@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #6: the owner's thinking test, then the two final reels
-- Next action: run 11, then runs 12 and 13 on the merged code, report, stop
+- In flight: nothing. **Stopped by the owner's order (2026-12-29)** after the two final reels
+- Next action: the owner's. They watch the reels and decide about A and B; until then no issue is started
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - Order set by the owner (2026-12-29, evening): finish the thinking test (runs 6 to 11), make both briefs at the best setting (runs 12 and 13), then **stop building**. The owner watches the next day and decides about A and B later; B is not built before that, and no later issue is started.
 
@@ -25,8 +25,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 9   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the fixes | stopped after about 361 | 7k | 33k | stopped by the owner while the scenes were being written, since the plan needs thinking; no page | `20261228T205301592Z-sin-cos-r9-build-fix` |
 | 10  | 6     | sin-cos-circle | the owner's experiment: thinking for the plan, the stage, the scenes and the fixes | 1176 with the render | 62k | 299k | video made; 0 errors, 1 card: s5 thought until the limit of 64k tokens (488 s) and gave no answer. 6 look problems sent back, and the thinking fixes brought the triangle back in s3, s4, s6 and s7. Wrong: the circle is hardly visible, s1 covers it, the right angle in s4 is at the centre | `20261228T205959088Z-sin-cos-r10-plan-build-fix` |
 | 11  | 6     | sin-cos-circle | the owner's experiment: thinking for the plan, the stage, the scenes, the look and the fixes | 1522 with the render | 59k | 311k | video made; 0 errors, 0 cards; the circle shows in all 8 scenes. The look thought for 285 s and named 8 problems; the stage and 7 scenes were redrawn. Wrong: s7's height line points up, the 1 in s5 is on the wrong side, s8 lost its triangle | `20261228T211943123Z-sin-cos-r11-plan-build-review-fix` |
-| 12  | 6     | sky-blue | final, on the merged code (#15, #16): thinking as in run 11 | 1305 with the render | 40k | 262k | video made; 0 errors, 0 cards, no scene hides the stage. The look named 5 problems; the stage and 3 scenes were redrawn. Wrong: in s1 the white ray points away from the sun, among eight yellow arrows that nothing explains | `20261228T214534242Z-sky-blue-r12-final` |
-| 13  | 6     | sin-cos-circle | final, on the merged code (#15, #16): thinking as in run 11 | | | | started 2026-12-29 | |
+| 12  | 6     | sky-blue | final, on the merged code (#15, #16): thinking as in run 11 | 1305 with the render | 40k | 262k | video made; 0 errors, 0 cards, no scene hides the stage. The look named 5 problems; the stage and 3 scenes were redrawn. Wrong: in s1 the white ray turns away from the sun, among eight yellow arrows that nothing explains; s3 shows no rays at all, because its fix reveals the group around the `draw` lines and not the lines, which stay hidden | `20261228T214534242Z-sky-blue-r12-final` |
+| 13  | 6     | sin-cos-circle | final, on the merged code (#15, #16): thinking as in run 11 | 2086 with the render | 47k | 493k | video made; 0 errors, 0 cards, the circle shows in all 6 scenes. The look named 10 problems and all 6 scenes were redrawn (837 s). Wrong: in s4 the fix moved the height line by twice its length, so it points up from the dot, and the squares end as one block; the fraction in s5 is not lined up | `20261228T220733813Z-sin-cos-r13-final` |
 
 ## The owner's runs, for comparison
 
@@ -66,3 +66,4 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 - **For the owner at the end.** After the fixes that follow the look nobody looks again, so a fix that makes a scene worse is kept unless the check finds an error. A second look at the changed scenes would be a new step in design §3.
 - **The plan needs thinking** (the owner, 2026-12-29, after runs 5 to 8). Two variations without it, build and look, and build, look and fix, were dropped from the experiment for that reason.
 - **Setting for the two final reels: `all=medium,choose=off`** (the orchestrator, 2026-12-29, by the owner's order to use the best one). Of runs 8, 10 and 11 only run 11 shows the circle in every scene; it is also the slowest.
+- **Left for later, not built** (seen in runs 12 and 13): nobody looks again after the last fixes, and three of the faults left in the two final reels came in there; code could find a `draw` line that no tween reveals. A second look would be a new design step, so it is the owner's decision.
