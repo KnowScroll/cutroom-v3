@@ -19,8 +19,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 3   | 6     | sky-blue | A, thinking `low` in every step | stopped after 764 | 35k | 166k | stopped by the owner while the scenes were being written; no page. The same setup as run 1 in effect: MiniMax-M3 ignores the thinking level, it is only on or off | `20261228T195240387Z-sky-blue-low` |
 | 4   | 6     | sky-blue | A, thinking off, PR #14 (9bc6ad3) | 98 with the render | 41k | 16k | video made; 0 errors, 0 cards, 3 look problems sent back. One place through the whole reel, words never covered. Wrong: two scenes moved the words with their own css, a blue ray on the blue sky, the sun's rays beside the sun | `20261228T200958444Z-sky-blue-r4` |
 | 5   | 6     | sin-cos-circle | A, thinking off, PR #14 (9bc6ad3) | 97 with the render | 60k | 12k | video made; 0 errors, 0 cards, 2 look problems sent back. One circle through the whole reel. Wrong: the words swap sine and cosine, the dot starts at the top so no triangle forms, two empty names, a disc over the lines in s4, words moved in s6 | `20261228T201200157Z-sin-cos-r5` |
-| 6   | 6     | sin-cos-circle | the owner's experiment: thinking for the plan only | | | | started 2026-12-29 | |
-| 7   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage and the scenes | | | | after run 6 | |
+| 6   | 6     | sin-cos-circle | the owner's experiment: thinking for the plan only | 348 with the render | 43k | 54k | video made; 0 errors, 0 cards, 5 look problems sent back. The plan and all its words are right. The drawing is broken: s1 and s7 paint over the circle, s6 fades it out, the radius lands in the corner in s3 | `20261228T201842856Z-sin-cos-r6-plan` |
+| 7   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage and the scenes | | | | started 2026-12-29 | |
 | 8   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the look | | | | after run 7 | |
 | 9   | 6     | sin-cos-circle | the owner's experiment: thinking in every step | | | | after run 8 | |
 
