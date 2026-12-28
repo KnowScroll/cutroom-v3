@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #4 (opus)
-- Next action: review and merge #4, then #5
+- In flight: #5 (opus)
+- Next action: review and merge #5, then #6 with the first real runs
 - Ruling (issue 6): not made
 
 ## Real runs (budget 60)
@@ -34,9 +34,11 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 2     | #8  | 41968d2 | the four checks pass locally and on GitHub; the reviewer ran the client against a local fake server. Not verified: MiniMax's real events (first real run) |
 | 2, D21 | #9 | 0890f6a | the four checks pass locally and on GitHub; each kind of model name gives the right address, key name and header. Not verified: no real call to any service |
 | 3     | #10 | 72ec6d7 | the four checks pass locally and on GitHub; the leave-out rule was run on all 452 pieces (109 blocks, 235 components stay). Not verified: no real model has planned or chosen yet |
+| 4     | #11 | 378b7e1 | the four checks pass locally and on GitHub; a hand-written three-scene page passes the real HyperFrames check (0 errors) and renders 1080x1920; two review rounds closed six gaps in what scene code may hold. Not verified: no model has written a stage or a scene yet |
 
 ## Notes for the orchestrator
 
 - **Issue numbers.** GitHub numbers issues and pull requests together, so from plan issue 7 on the GitHub number differs. Plan number, then GitHub number: 1 to 6 are the same.
 - **Merging.** `gh pr merge --squash` writes the account's display name into the public commit (it did for a74575a, PR #7). The owner does not approve sending their name anywhere, so pull requests are merged this way instead: squash the branch into one commit on top of `main` with the repository's no-reply identity, push it to the PR branch, wait for green, fast-forward `main` to that same commit. GitHub then marks the pull request merged.
 - **cutroom-v2-dev.** One `git fetch` was run there on 2026-12-28 before the read-only rule was applied to it. It refreshed remote branches only; no file, branch or commit of the owner's changed. Not repeated.
+- **How the shared stage is held (#4).** One extra model call draws the shared things and the backdrop. The page holds that drawing once per scene, so a scene can move it but not redraw it, and nothing carries over a cut. Design §3 describes one layer outside the scenes; that is an implementation detail the coder may change. The first real runs must show whether a thing jumping back at a cut is visible.
