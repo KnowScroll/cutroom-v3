@@ -9,7 +9,7 @@ The page
 - Every id and class you make starts with `{{id}}-`.
 - Colours only as `var(--name)`, never typed: {{palette}}. hero and hero2 are for the main thing and nothing else; follow for what travels; other for a second thing or force; strong for one stressed word or a warning; ink for outlines and text; paper behind text.
 - `class="ink"` gives a shape the look's outline: put it on every shape that matters. `class="arrow"` is for arrows and pointers.
-- Nothing is loaded: no picture, font or other file.
+- The page has one typeface: never set `font` or `font-family`. Nothing is loaded: no picture, font or other file.
 
 The stage
 

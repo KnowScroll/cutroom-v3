@@ -3,9 +3,11 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { choosePieces } from './catalog.ts';
 import { loadConfig } from './config.ts';
+import { pageFixer } from './fix.ts';
 import { createRun, slugify } from './job.ts';
+import { lookAtPage } from './look.ts';
 import { createModels } from './model.ts';
-import { joinPage, readLook } from './page.ts';
+import { readLook } from './page.ts';
 import { makePlan } from './plan.ts';
 import { drawStage, writeScenes } from './scene.ts';
 
@@ -16,8 +18,9 @@ Usage:
   node src/cli.ts [--help]
 
 make plans the reel, picks a catalogue piece for each scene, draws the shared stage, writes the
-scenes and joins them into index.html, in a run folder under var/runs/. It does not make the video
-yet.
+scenes and joins them into index.html, in a run folder under var/runs/. It checks that page, has a
+model look at it, and sends what is wrong back to the writer of that scene. It does not make the
+video yet.
 `;
 
 class UsageError extends Error {}
@@ -46,7 +49,7 @@ async function make(args: string[]): Promise<void> {
   const config = loadConfig();
   const look = readLook();
   // Before the run folder: a missing key or a bad model name leaves nothing behind.
-  const { main } = createModels(config, (entry) => {
+  const { main, look: eyes } = createModels(config, (entry) => {
     run.addCall(entry);
   });
   const run = createRun({
@@ -56,20 +59,37 @@ async function make(args: string[]): Promise<void> {
     secondsAsked: seconds.data,
     model: config.model,
   });
-  process.stdout.write(`${run.dir}\n`);
+  const say = (line: string) => process.stdout.write(`${line}\n`);
+  say(run.dir);
 
-  const plan = await makePlan({ model: main, run, brief, seconds: seconds.data });
-  process.stdout.write(`plan.json: "${plan.title}", ${String(plan.scenes.length)} scenes\n`);
+  const plan = await run.timed('plan', () =>
+    makePlan({ model: main, run, brief, seconds: seconds.data }),
+  );
+  say(`plan.json: "${plan.title}", ${String(plan.scenes.length)} scenes`);
   // Both need only the plan, so drawing the stage costs a call but little waiting.
-  const [stage, pieces] = await Promise.all([
-    drawStage({ model: main, run, plan, look }),
-    choosePieces({ model: main, run, scenes: plan.scenes }),
-  ]);
-  process.stdout.write(`stage.json: ${String(stage.things.length)} shared things\n`);
-  process.stdout.write(`pieces.json: a piece for ${String(pieces.size)} of the scenes\n`);
-  await writeScenes({ model: main, run, plan, look, stage, pieces });
-  joinPage(run.dir, plan, look, stage);
-  process.stdout.write('index.html: the page\n');
+  const [stage, pieces] = await run.timed('stage and pieces', () =>
+    Promise.all([
+      drawStage({ model: main, run, plan, look }),
+      choosePieces({ model: main, run, scenes: plan.scenes }),
+    ]),
+  );
+  say(`stage.json: ${String(stage.things.length)} shared things`);
+  say(`pieces.json: a piece for ${String(pieces.size)} of the scenes`);
+  const { scenes, cards } = await run.timed('scenes', () =>
+    writeScenes({ model: main, run, plan, look, stage, pieces }),
+  );
+  say(`scenes/: ${String(scenes.size - cards.size)} of ${String(scenes.size)} scenes written`);
+
+  const page = pageFixer({ model: main, run, plan, look, stage, scenes, cards });
+  await run.timed('check and fix', () => page.fix());
+  const problems = await run.timed('look', () => lookAtPage({ model: eyes, run, plan }));
+  say(`look: ${String(problems.length)} problems`);
+  const left = await run.timed('fix what the look found and check again', async () => {
+    await page.fix(problems);
+    return (await page.check()).filter(({ severity }) => severity === 'error');
+  });
+  if (left.length > 0) run.addNote(`the last check still has ${String(left.length)} errors`);
+  say(`index.html: ${String(left.length)} errors left, ${String(cards.size)} plain cards`);
 }
 
 const [command, ...rest] = process.argv.slice(2);

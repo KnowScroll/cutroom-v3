@@ -23,7 +23,7 @@ const request: ModelRequest = {
   messages: [{ role: 'user', content: 'hello' }],
   effort: 'low',
 };
-const options = { apiKey: 'made-up-key', model: 'MiniMax-M3', maxInFlight: 4 };
+const options = { apiKey: 'made-up-key', model: 'MiniMax-M3', maxInFlight: 4, retryWaits: [] };
 
 void test('a call returns the text and the usage', async (t) => {
   const server = await startFakeModel((res) => {
@@ -64,6 +64,39 @@ void test('a cut-off answer, an empty answer and a 429 are errors', async (t) =>
     message: /HTTP 429 \(can be retried\) slow down/,
     retryable: true,
   });
+});
+
+void test('a busy service and a broken stream are tried again, a spent quota is not', async (t) => {
+  const replies = [
+    (res: ServerResponse) => {
+      res.writeHead(429).end('slow down');
+    },
+    (res: ServerResponse) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' }).end('data: {"type":"ping"}\n\n');
+    },
+    (res: ServerResponse) => {
+      sendAnswer(res, 'the answer');
+    },
+    (res: ServerResponse) => {
+      res.writeHead(429).end('usage limit exceeded (2056)');
+    },
+  ];
+  const server = await startFakeModel((res) => replies.shift()?.(res));
+  t.after(server.close);
+  const errors: (string | undefined)[] = [];
+  const model = createModel({
+    ...options,
+    retryWaits: [0, 0],
+    endpoint: server.url,
+    onCall: ({ error }) => errors.push(error),
+  });
+
+  assert.equal((await model(request)).text, 'the answer');
+  await assert.rejects(model(request), { message: /out of quota: HTTP 429/, retryable: false });
+  assert.match(errors[0] ?? '', /HTTP 429/);
+  assert.match(errors[1] ?? '', /the stream ended early/);
+  assert.equal(errors[2], undefined);
+  assert.equal(errors.length, 4);
 });
 
 void test('ten calls started together never exceed the limit in flight', async (t) => {

@@ -19,8 +19,22 @@ const NO_COLOUR = set(`none transparent currentColor currentcolor inherit initia
   in from left right top bottom center circle ellipse closest-side closest-corner farthest-side
   farthest-corner srgb oklab oklch multiply screen overlay underline overline line-through important`);
 
+/**
+ * What HyperFrames takes for code of its own or of a library, even in a text. It then ends its
+ * check with an error that says nothing of where. The second list counts only in a script.
+ */
+const CODE = /\/\*|__timelines|hf-texture-|\bsrc\s*=\s*["']data:/;
+const SCRIPT = /\bTHREE\.|\blottie\.|\bforEach\b/;
+const codeFindings = (text: string, ...forms: RegExp[]) =>
+  forms.flatMap((form) =>
+    (form.exec(text) ?? []).map((one) => `"${one}" is taken for code: write it another way`),
+  );
+
 /** The value of an attribute, of a css property or of what a tween changes. */
 function valueFindings(property: string, value: string): string[] {
+  if (/^font(-family)?$/.test(property)) {
+    return [`${property} may not be set: the page has one typeface; set font-size or font-weight`];
+  }
   const found: string[] = [];
   // The lookahead leaves the inside of the brackets to be read for functions of its own.
   for (const [, name = '', first = ''] of value.matchAll(/([\w-]+)\((?=\s*["']?([^\s"')]*))/g)) {
@@ -80,7 +94,7 @@ interface Tag {
 
 /** The elements of a piece of markup, and what is wrong with it. */
 export function readMarkup(html: string): { tags: Tag[]; findings: string[] } {
-  const findings: string[] = [];
+  const findings = codeFindings(html, CODE);
   const tags: Tag[] = [];
   const open: string[] = [];
   const parts = readAll(html, TAG, /</y, (rest) => {
@@ -260,7 +274,7 @@ function readTweens(js: string): { tweens: Tween[]; findings: string[] } {
   };
 
   const tweens: Tween[] = [];
-  const findings: string[] = [];
+  const findings = codeFindings(js, CODE, SCRIPT);
   // Every name that is not a call, a key or true and false, wherever it stands.
   const odd = new Map(
     tokens.flatMap(({ text, line }, i) =>

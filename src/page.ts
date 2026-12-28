@@ -122,6 +122,7 @@ function style(look: Look): string {
 html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; overflow: hidden; }
 #root { position: relative; background: var(--paper); color: var(--ink); font-family: "${type.family}", sans-serif; }
 #backdrop, .clip, .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+#pulse { position: absolute; width: 1px; height: 1px; }
 svg { display: block; overflow: visible; }
 .thing { position: absolute; }
 .thing svg { width: 100%; height: 100%; }
@@ -135,6 +136,20 @@ svg { display: block; overflow: visible; }
 .quiet { opacity: ${String(look.backgroundOpacity)}; stroke-width: ${px(line.background)}; }
 .draw { stroke-dasharray: 100 120; stroke-dashoffset: 110; }`;
 }
+
+/**
+ * Makes `#pulse`, a point that paints nothing, jump once in every scene, between two moments of a
+ * check. HyperFrames calls a timeline broken when no box differs between its moments, and plain
+ * cards, or scenes that have landed, all stand still. No tween: a video frame is drawn anew
+ * wherever one runs.
+ */
+const pulse = (plan: Plan) =>
+  plan.scenes
+    .map(
+      ({ start, duration }, i) =>
+        `tl.set("#pulse", { x: ${String(i + 1)} }, ${show(start + 0.6 * duration)});`,
+    )
+    .join('\n');
 
 /** Joins the stage and the run's saved scenes into index.html and returns it. */
 export function joinPage(dir: string, plan: Plan, look: Look, stage: Stage): string {
@@ -161,6 +176,7 @@ ${scenes
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${show(seconds)}" ${size}>
 <div id="backdrop" data-layout-ignore><svg viewBox="0 0 ${String(FRAME.width)} ${String(FRAME.height)}">${stage.backdrop}</svg></div>
+<div id="pulse"></div>
 ${scenes
   .map(
     ({ scene, code }) =>
@@ -178,6 +194,7 @@ ${code.html.trim()}
 window.__timelines = window.__timelines || {};
 const tl = gsap.timeline({ paused: true });
 ${scenes.map(({ scene, code }) => `// ${scene.id}\n${code.js.trim()}`).join('\n')}
+${pulse(plan)}
 window.__timelines["main"] = tl;
 </script>
 </body>

@@ -4,7 +4,7 @@ import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
-import { createRun } from '../src/job.ts';
+import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
 import type { Plan, Scene } from '../src/plan.ts';
@@ -101,6 +101,26 @@ void test('six scenes are asked for together, four at a time, and joined into on
   );
 });
 
+void test('a scene refused twice, or whose call fails for good, becomes a plain card', async (t) => {
+  const { options } = await setUp(t, 'cards', (res, body) => {
+    const id = /Scene (s\d),/.exec(body)?.[1] ?? '';
+    if (id === 's5') res.writeHead(400).end('no');
+    else sendAnswer(res, id === 's2' ? 'Here is your scene.' : answerOf(sceneOf(ids.indexOf(id))));
+  });
+  const { cards } = await writeScenes({ ...options, pieces: new Map() });
+  assert.deepEqual([...cards].sort(), ['s2', 's5']);
+
+  const page = joinPage(options.run.dir, plan, look, stage);
+  assert.match(page, /<p id="s2-words" class="words headline">Words<\/p>/);
+  const log = JSON.parse(readFileSync(path.join(options.run.dir, 'log.json'), 'utf8')) as RunLog;
+  assert.deepEqual(
+    ids.filter((id) => log.scenes[id]?.end === 'plain card'),
+    ['s2', 's5'],
+  );
+  assert.match(log.notes.join('\n'), /s2 is a plain card: .*refused twice/);
+  assert.match(log.notes.join('\n'), /s5 is a plain card: .*HTTP 400/);
+});
+
 void test('what a scene or the stage may not hold is refused with the exact finding', async (t) => {
   const good = sceneOf(1);
   const calls =
@@ -195,6 +215,10 @@ void test('what a scene or the stage may not hold is refused with the exact find
       `s2: the css cannot be read at "/* </style><img src=https://example.com/a.png> */": ${css}`,
     ],
     [{ css: '.s2-dot { fill: khaki; }' }, `s2: fill has "khaki": ${typed}`],
+    [
+      { css: '.s2-dot { font-family: "Baloo 2"; }' },
+      's2: font-family may not be set: the page has one typeface',
+    ],
     [
       '<svg id="backdrop"></svg><svg id="thing" viewBox="0 0 100 100"></svg>',
       'thing: viewBox="0 0 100 100" is not its size in the plan: draw it in viewBox="0 0 700 700"',

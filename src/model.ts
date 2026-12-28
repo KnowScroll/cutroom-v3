@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import { readApiKey, type Config } from './config.ts';
 import type { CallEntry } from './job.ts';
@@ -215,15 +216,19 @@ function limiter(max: number): Limit {
   };
 }
 
+/** In ms, before each new attempt at a call whose error can be retried. */
+const RETRY_WAITS = [5_000, 20_000, 60_000];
+
 export function createModel(options: {
   apiKey: string;
   model: string;
   maxInFlight: number;
+  retryWaits?: number[];
   /** Shared with other clients of the same service; left out, this client has its own. */
   limit?: Limit;
   /** For tests only. No setting reaches this, so the key cannot be sent elsewhere by accident. */
   endpoint?: string;
-  /** Told of every call, failed ones included. */
+  /** Told of every call, each failed attempt included. */
   onCall?: (entry: CallEntry) => void;
 }): Model {
   const { apiKey, onCall } = options;
@@ -287,6 +292,11 @@ export function createModel(options: {
         const cause = e.cause instanceof Error ? ` (${e.cause.message})` : '';
         detail = `network error (can be retried): ${e.message}${cause}`;
       }
+      // MiniMax's own code, in a 429 like any other: the plan's quota takes hours to come back.
+      if (llm.service === 'minimax' && /\b2056\b/.test(detail)) {
+        retryable = false;
+        detail = `out of quota: ${detail.replace(' (can be retried)', '')}`;
+      }
       // Redact before shortening, so that no part of the key survives the cut.
       const message = `${llm.label} ${request.step}: ${detail}`
         .replaceAll(apiKey, '[redacted]')
@@ -302,7 +312,19 @@ export function createModel(options: {
     return { text, seconds, inputTokens, cachedTokens, outputTokens, costUsd, stopReason };
   }
 
-  return (request) => limit(() => call(request));
+  return (request) =>
+    // A call keeps its place while it waits, so a busy service gets fewer calls and not more.
+    limit(async () => {
+      for (const wait of options.retryWaits ?? RETRY_WAITS) {
+        try {
+          return await call(request);
+        } catch (e) {
+          if (!(e instanceof ModelError && e.retryable)) throw e;
+        }
+        await sleep(wait);
+      }
+      return call(request);
+    });
 }
 
 /**

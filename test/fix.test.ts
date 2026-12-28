@@ -1,0 +1,226 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, test, type TestContext } from 'node:test';
+import { checkPage } from '../src/check.ts';
+import { pageFixer } from '../src/fix.ts';
+import { createRun, type RunLog } from '../src/job.ts';
+import { lookAtPage } from '../src/look.ts';
+import { createModel } from '../src/model.ts';
+import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
+import type { Plan } from '../src/plan.ts';
+import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
+
+const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const cli = path.join(import.meta.dirname, 'fixtures/fake-hyperframes.ts');
+const ids = ['s1', 's2', 's3', 's4'];
+const planOf = (names: string[]): Plan => ({
+  title: 'A title',
+  stage: [{ id: 'thing', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: names }],
+  scenes: names.map((id, i) => ({
+    id,
+    start: i * 3,
+    duration: 3,
+    text: 'Words',
+    visual: 'A shape',
+    motion: 'It turns',
+  })),
+});
+const plan = planOf(ids);
+const drawing = (part: string) => `<circle id="thing-body" r="300"/><g id="${part}"></g>`;
+
+/** A scene; `mark` ends in what the fake renderer finds in it. */
+const sceneOf = (id: string, mark = ''): SceneCode => ({
+  id,
+  html: `<p id="${id}-words" class="words">Words</p>${mark && `<b id="${id}-${mark}">x</b>`}`,
+  css: '',
+  js: `tl.to("#${id}-thing-body", { x: 9, duration: 1 }, ${String(Number(id.slice(1)) * 3 - 3)});`,
+});
+const answerOf = ({ html, js }: SceneCode) =>
+  `\`\`\`html\n${html}\n\`\`\`\n\`\`\`js\n${js}\n\`\`\``;
+
+/** A run whose scenes are written. `reply` answers each call by the scene it is about. */
+async function setUp(
+  t: TestContext,
+  slug: string,
+  marks: Record<string, string>,
+  reply: (scene: string) => string,
+  part = 'thing-mark',
+  reel = plan,
+) {
+  const requests: string[] = [];
+  const server = await startFakeModel((res, _headers, _url, body) => {
+    requests.push(body);
+    sendAnswer(res, reply(/Scene (s\d),/.exec(body)?.[1] ?? ''));
+  });
+  t.after(server.close);
+  const run = createRun({ varDir: dir, slug, brief: 'x', secondsAsked: 12, model: 'MiniMax-M3' });
+  const model = createModel({
+    apiKey: 'made-up-key',
+    model: 'MiniMax-M3',
+    maxInFlight: 4,
+    endpoint: server.url,
+  });
+  const stage: Stage = {
+    backdrop: '<rect width="1080" height="1920" fill="var(--open-1)"/>',
+    things: [{ id: 'thing', svg: drawing(part) }],
+  };
+  const scenes = new Map(reel.scenes.map(({ id }) => [id, sceneOf(id, marks[id])]));
+  for (const code of scenes.values()) saveScene(run.dir, code);
+  const options = { model, run, plan: reel, look: readLook(), stage, scenes, cli };
+  const read = (file: string) => readFileSync(path.join(run.dir, file), 'utf8');
+  return {
+    requests,
+    options,
+    page: pageFixer({ ...options, cards: new Set() }),
+    read,
+    log: () => JSON.parse(read('log.json')) as RunLog,
+    saved: () => ids.map((id) => read(`scenes/${id}.json`)),
+  };
+}
+
+void test('a finding in one scene is one new call, and the other scenes stay as they are', async (t) => {
+  const marks = { s1: 'advice', s3: 'unreadable' };
+  const { page, requests, saved, log } = await setUp(t, 'one', marks, (id) =>
+    answerOf(sceneOf(id)),
+  );
+  const before = saved();
+  await page.fix();
+
+  assert.equal(requests.length, 1);
+  assert.match(requests[0] ?? '', /Scene s3,/);
+  assert.match(requests[0] ?? '', /s3: error contrast_aa_failure on b .*at 7\.5 s/);
+  const now = saved();
+  assert.notEqual(now[2], before[2]);
+  assert.deepEqual(now.toSpliced(2, 1), before.toSpliced(2, 1));
+  assert.equal(log().scenes['s3']?.end, 'fixed');
+});
+
+void test('two tries for each scene, all of a round together; the best stays, or a plain card', async (t) => {
+  const answers: Record<string, string[]> = {
+    s2: ['overflow', '2-overflow'],
+    s3: ['cut', 'overflow'],
+    s4: [''],
+  };
+  // The error in the code of s4 hides the others from the renderer.
+  const marks = { s2: 'overflow', s3: 'unreadable', s4: 'broken' };
+  const { page, requests, read, saved, log } = await setUp(t, 'two', marks, (id) =>
+    answerOf(sceneOf(id, answers[id]?.shift())),
+  );
+  await page.fix();
+
+  assert.equal(requests.length, 5);
+  assert.deepEqual(
+    saved().map((file) => (JSON.parse(file) as SceneCode).html.trim()),
+    [
+      sceneOf('s1').html,
+      '<p id="s2-words" class="words headline">Words</p>',
+      sceneOf('s3', 'cut').html,
+      sceneOf('s4').html,
+    ],
+  );
+  assert.ok(!read('index.html').includes('overflow"'));
+  const { checks, scenes, notes } = log();
+  assert.equal(checks.filter(({ step }) => step.startsWith('check')).length, 3);
+  assert.deepEqual(
+    ['s2', 's3', 's4'].map((id) => [scenes[id]?.end, scenes[id]?.tries.map((one) => one.errors)]),
+    [
+      ['plain card', [1, 1]],
+      ['fixed', [0, 1]],
+      ['fixed', [0]],
+    ],
+  );
+  assert.equal(notes.length, 1);
+  assert.match(notes[0] ?? '', /^s2 is a plain card: .*2 tries:\ns2: error text_box_overflow/);
+});
+
+void test('a finding on the shared stage goes to its writer, and the scenes stay as they are', async (t) => {
+  const answers = ['<circle id="thing-other" r="300"/>', drawing('thing-mark')];
+  const { page, requests, read, saved } = await setUp(
+    t,
+    'stage',
+    {},
+    () =>
+      `\`\`\`html\n<svg id="backdrop"></svg><svg id="thing">${answers.shift() ?? ''}</svg>\n\`\`\``,
+    'thing-overflow',
+  );
+  const before = saved();
+  await page.fix();
+
+  assert.equal(requests.length, 2);
+  // Found in all four scenes, told once, by the name its writer gave it.
+  assert.equal(requests[0]?.match(/text_box_overflow on #thing-overflow/g)?.length, 1);
+  // The first new drawing has lost a part that the scenes move.
+  assert.match(requests[1] ?? '', /the html has no \\"#s1-thing-body\\"/);
+  assert.deepEqual(saved(), before);
+  assert.match(read('index.html'), /id="s4-thing-mark"/);
+});
+
+void test('a stage drawn again that spoils the scenes loses to the one before', async (t) => {
+  const { page, requests, read, saved, log } = await setUp(
+    t,
+    'spoilt',
+    {},
+    () =>
+      `\`\`\`html\n<svg id="backdrop"></svg><svg id="thing">${drawing('thing-dark')}</svg>\n\`\`\``,
+  );
+  const before = saved();
+  await page.fix([{ scene: 'stage', problem: 'the thing is too low' }]);
+
+  assert.equal(requests.length, 2);
+  // Its writer is told what the new one did to the scenes.
+  assert.match(requests[1] ?? '', /s4: error contrast_aa_failure on #s4-words/);
+  assert.match(read('index.html'), /id="s4-thing-mark"/);
+  assert.deepEqual(saved(), before);
+  assert.equal(log().scenes['stage']?.end, 'as written');
+});
+
+void test('plain cards that stand in for scenes with errors are no broken timeline', async (t) => {
+  // Half of a reel that is checked in two halves.
+  const marks = { s1: 'broken', s2: 'broken', s3: 'broken' };
+  const reel = planOf([...ids, 's5', 's6']);
+  const { page, requests, log } = await setUp(
+    t,
+    'cards',
+    marks,
+    (id) => answerOf(sceneOf(id)),
+    'thing-mark',
+    reel,
+  );
+  await page.fix();
+  assert.equal(requests.length, 3);
+  assert.deepEqual(
+    Object.values(log().scenes).map(({ end }) => end),
+    ['fixed', 'fixed', 'fixed'],
+  );
+});
+
+void test('every scene of a long reel is measured', async () => {
+  const many = Array.from({ length: 10 }, (_, i) => `s${String(i + 1)}`);
+  const long = planOf(many);
+  const scenes = new Map(many.map((id) => [id, { ...sceneOf(id, 'unreadable'), js: '' }]));
+  for (const code of scenes.values()) saveScene(dir, code);
+  const stage = { backdrop: '', things: [{ id: 'thing', svg: drawing('thing-mark') }] };
+  joinPage(dir, long, readLook(), stage);
+  const found = await checkPage({ dir, plan: long, stage, scenes, cli });
+  assert.deepEqual(new Set(found.map(({ where }) => where)), new Set(many));
+});
+
+void test('a look answer that is no list is refused, and the run goes on with the checked page', async (t) => {
+  const { options, page, requests, read, log } = await setUp(t, 'look', {}, () => 'Looks good!');
+  await page.fix();
+  const before = read('index.html');
+  await page.fix(await lookAtPage(options));
+
+  assert.equal(requests.length, 2);
+  assert.equal(read('index.html'), before);
+  const { look, checks, notes } = log();
+  assert.equal(look, null);
+  assert.equal(checks.filter(({ step, ok }) => step.startsWith('look') && !ok).length, 2);
+  assert.match(notes.join('\n'), /nobody looked at the page: the look step was refused twice/);
+});

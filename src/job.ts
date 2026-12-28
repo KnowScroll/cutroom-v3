@@ -17,8 +17,34 @@ export interface CheckEntry {
   step: string;
   seconds: number;
   ok: boolean;
+  /** For a check of the page: how many of the findings are errors. */
+  errors?: number;
   /** The findings themselves, one sentence each. */
   findings: string[];
+}
+
+/** One time a scene, or the shared stage, went back to its writer. */
+export interface TryEntry {
+  /** What found something wrong with it. */
+  after: 'check' | 'look';
+  /** What the writer was told. */
+  sent: string[];
+  /** Why no new version came back; then the one before stays. */
+  refused?: string;
+  /** What the check after it found in it, and how many of those are errors. */
+  errors: number;
+  findings: string[];
+}
+
+export interface PartLog {
+  tries: TryEntry[];
+  end: 'as written' | 'fixed' | 'plain card';
+}
+
+export interface LookFinding {
+  /** A scene's id, or "stage" for what the scenes share. */
+  scene: string;
+  problem: string;
 }
 
 export interface RunLog {
@@ -26,8 +52,20 @@ export interface RunLog {
   secondsAsked: number;
   model: string;
   started: string;
+  /** From the start to the last thing written here. */
+  seconds: number;
+  /** The steps of the run in order, with the time that passed in each. */
+  steps: { step: string; seconds: number }[];
+  /** Every call to a model, each failed attempt included. */
   calls: CallEntry[];
+  /** Every answer that was read and every check of the page. */
   checks: CheckEntry[];
+  /** By scene id; "stage" is there only when it went back to its writer. */
+  scenes: Record<string, PartLog>;
+  /** null when there was no answer that could be read. */
+  look: LookFinding[] | null;
+  /** What a person should know: each plain card and why, a look that failed, errors that are left. */
+  notes: string[];
   totals: {
     calls: number;
     /** Summed over calls; calls made together overlap, so this is more than the time that passed. */
@@ -44,7 +82,17 @@ export interface Run {
   dir: string;
   addCall: (entry: CallEntry) => void;
   addCheck: (entry: CheckEntry) => void;
+  addTry: (id: string, entry: TryEntry) => void;
+  setEnd: (id: string, end: PartLog['end']) => void;
+  setLook: (findings: LookFinding[]) => void;
+  addNote: (note: string) => void;
+  /** Does a step of the run and logs the time it took, also when it fails. */
+  timed: <T>(step: string, work: () => Promise<T>) => Promise<T>;
 }
+
+/** The seconds since a performance.now(), to a tenth. */
+export const secondsSince = (started: number): number =>
+  Math.round((performance.now() - started) / 100) / 10;
 
 export function slugify(text: string): string {
   return text
@@ -62,6 +110,7 @@ export function createRun(options: {
   secondsAsked: number;
   model: string;
 }): Run {
+  const clock = performance.now();
   const started = new Date().toISOString();
   const stamp = started.replace(/[-:.]/g, '');
   const runs = path.resolve(options.varDir, 'runs');
@@ -75,8 +124,13 @@ export function createRun(options: {
     secondsAsked: options.secondsAsked,
     model: options.model,
     started,
+    seconds: 0,
+    steps: [],
     calls: [],
     checks: [],
+    scenes: {},
+    look: null,
+    notes: [],
     totals: {
       calls: 0,
       callSeconds: 0,
@@ -86,7 +140,9 @@ export function createRun(options: {
       costUsd: 0,
     },
   };
+  const part = (id: string): PartLog => (log.scenes[id] ??= { tries: [], end: 'as written' });
   const save = () => {
+    log.seconds = secondsSince(clock);
     writeFileSync(path.join(dir, 'log.json'), `${JSON.stringify(log, null, 2)}\n`);
   };
   save();
@@ -106,6 +162,31 @@ export function createRun(options: {
     addCheck(entry) {
       log.checks.push(entry);
       save();
+    },
+    addTry(id, entry) {
+      part(id).tries.push(entry);
+      save();
+    },
+    setEnd(id, end) {
+      part(id).end = end;
+      save();
+    },
+    setLook(findings) {
+      log.look = findings;
+      save();
+    },
+    addNote(note) {
+      log.notes.push(note);
+      save();
+    },
+    async timed(step, work) {
+      const from = performance.now();
+      try {
+        return await work();
+      } finally {
+        log.steps.push({ step, seconds: secondsSince(from) });
+        save();
+      }
     },
   };
 }

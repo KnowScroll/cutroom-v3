@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { CheckEntry } from './job.ts';
-import type { Message, Model, ModelRequest } from './model.ts';
+import { ModelError, type Message, type Model, type ModelRequest } from './model.ts';
 
 /** The last fenced block with this label; undefined when the answer has none. */
 export function fenced(text: string, label: string): string | undefined {
@@ -26,9 +26,15 @@ interface Question<T> {
   onCheck: (entry: CheckEntry) => void;
 }
 
+export class RefusedError extends Error {}
+
+/** True for a question that is over for good, by the answers to it or by its service: no fault of ours. */
+export const gaveUp = (e: unknown): e is Error =>
+  e instanceof RefusedError || e instanceof ModelError;
+
 /**
  * Asks the model and reads its answer. One that does not fit goes back once with the exact
- * findings; a second one that does not fit is an error that carries them.
+ * findings; a second one that does not fit is a RefusedError that carries them.
  */
 export async function ask<T>(options: Question<T> & { read: (text: string) => unknown }) {
   const { model, request, read, schema, check, onCheck } = options;
@@ -51,7 +57,7 @@ export async function ask<T>(options: Question<T> & { read: (text: string) => un
     if (answer !== undefined && findings.length === 0) return answer;
 
     if (again) {
-      throw new Error(`the ${request.step} step was refused twice:\n${findings.join('\n')}`);
+      throw new RefusedError(`the ${request.step} step was refused twice:\n${findings.join('\n')}`);
     }
     messages.push({ role: 'assistant', content: text }, sentBack(findings));
   }

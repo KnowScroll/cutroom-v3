@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { ask, fenced, sentBack } from './ask.ts';
+import { ask, fenced, gaveUp, sentBack } from './ask.ts';
 import type { Piece } from './catalog.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
@@ -49,33 +49,65 @@ function values(look: Look): Record<string, string | number> {
 
 const drawn = z.object({ html: z.string('the answer has no html block') });
 
-/** Draws the shared stage and the place behind it in one model call; saves it as stage.json. */
+function stageOf(html: string): Stage {
+  const all = drawingsOf(html);
+  return {
+    backdrop: all.find(({ id }) => id === 'backdrop')?.svg ?? '',
+    things: all.filter(({ id }) => id !== 'backdrop'),
+  };
+}
+
+export function saveStage(dir: string, stage: Stage): void {
+  writeFileSync(path.join(dir, 'stage.json'), `${JSON.stringify(stage, null, 2)}\n`);
+}
+
+/**
+ * Draws the shared stage and the place behind it in one model call; saves it as stage.json. With
+ * `fix`, its writer gets that earlier stage back with what was found wrong with it; the scenes
+ * already written must still fit the new one.
+ */
 export async function drawStage(options: {
   model: Model;
   run: Run;
   plan: Plan;
   look: Look;
+  fix?: { stage: Stage; findings: string[]; scenes: Map<string, SceneCode> };
 }): Promise<Stage> {
-  const { model, run, plan, look } = options;
+  const { model, run, plan, look, fix } = options;
+  const messages: Message[] = [
+    { role: 'user', content: `The plan:\n${JSON.stringify(plan, null, 1)}` },
+  ];
+  if (fix) {
+    const { backdrop, things } = fix.stage;
+    const before = [{ id: 'backdrop', svg: backdrop }, ...things]
+      .map(({ id, svg }) => `<svg id="${id}">${svg}</svg>`)
+      .join('\n');
+    messages.push(
+      { role: 'assistant', content: `\`\`\`html\n${before}\n\`\`\`` },
+      sentBack(fix.findings),
+    );
+  }
+  const unfit = (html: string): string[] =>
+    plan.scenes.flatMap((scene) => {
+      const code = fix?.scenes.get(scene.id);
+      const found = code ? sceneFindings(scene, code, stageIn(scene.id, plan, stageOf(html))) : [];
+      return found.map((one) => `${one}. This scene is already written: keep the ids it moves`);
+    });
   const { html } = await ask({
     model,
     request: {
-      step: 'stage',
+      step: fix ? 'fix stage' : 'stage',
       system: guide('stage', values(look)),
-      messages: [{ role: 'user', content: `The plan:\n${JSON.stringify(plan, null, 1)}` }],
+      messages,
       effort: 'medium',
     },
     read: (text) => ({ html: fenced(text, 'html') }),
     schema: drawn,
-    check: (answer) => stageFindings(answer.html, plan.stage),
+    check: (answer) => [...stageFindings(answer.html, plan.stage), ...unfit(answer.html)],
     onCheck: run.addCheck,
   });
-  const all = drawingsOf(html);
-  const stage: Stage = {
-    backdrop: all.find(({ id }) => id === 'backdrop')?.svg ?? '',
-    things: all.filter(({ id }) => id !== 'backdrop'),
-  };
-  writeFileSync(path.join(run.dir, 'stage.json'), `${JSON.stringify(stage, null, 2)}\n`);
+  const stage = stageOf(html);
+  saveStage(run.dir, stage);
   return stage;
 }
 
@@ -85,10 +117,25 @@ const written = z.object({
   js: z.string('the answer has no js block'),
 });
 
+/** A scene's words as the page shows them; empty when it has none. */
+function wordsLine({ id, text }: Scene, look: Look): string {
+  const words = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    // HyperFrames takes it for a comment that shows, and ends its check there.
+    .replace(/\/\*/g, '/&#42;');
+  return text.trim() ? `<p id="${id}-words" class="${wordsClass(text, look)}">${words}</p>` : '';
+}
+
+/** The scene that takes the place of one its writer could not make: its words, the stage, no movement. */
+export function plainCard(scene: Scene, look: Look): SceneCode {
+  return { id: scene.id, html: wordsLine(scene, look), css: '', js: '' };
+}
+
 function task(scene: Scene, plan: Plan, look: Look, stage: Stage, piece?: Piece): string {
-  const { id, start, duration, text, visual, motion } = scene;
+  const { id, start, duration, visual, motion } = scene;
   const place = plan.scenes.indexOf(scene);
-  const words = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const words = wordsLine(scene, look);
   const things = stageIn(id, plan, stage);
   return [
     `Scene ${id}, ${String(place + 1)} of ${String(plan.scenes.length)}. It runs from ${show(start)} s to ${show(start + duration)} s.`,
@@ -97,9 +144,7 @@ function task(scene: Scene, plan: Plan, look: Look, stage: Stage, piece?: Piece)
     place === plan.scenes.length - 1 &&
       'It ends the reel: everything has landed well before the end, and the words can be read.',
     `Shows: ${visual}\nMoves: ${motion}`,
-    text.trim()
-      ? `Its words:\n<p id="${id}-words" class="${wordsClass(text, look)}">${words}</p>`
-      : 'It has no words.',
+    words ? `Its words:\n${words}` : 'It has no words.',
     things
       ? `The stage in this scene. Each div is a box in the frame; the shapes in it are in px of that box:\n${things}`
       : 'Nothing of the stage is in this scene: draw all of it yourself.',
@@ -167,7 +212,10 @@ export async function writeScene(options: {
   return made;
 }
 
-/** Writes every scene, all started together. The scenes that worked are saved even if one fails. */
+/**
+ * Writes every scene, all started together. One that is refused twice, or whose call fails for
+ * good, becomes a plain card with a note; when that is all of them, there is no reel to go on with.
+ */
 export async function writeScenes(options: {
   model: Model;
   run: Run;
@@ -175,13 +223,32 @@ export async function writeScenes(options: {
   look: Look;
   stage: Stage;
   pieces: Map<string, Piece>;
-}): Promise<void> {
-  const { plan, pieces } = options;
-  const results = await Promise.allSettled(
-    plan.scenes.map((scene) => writeScene({ ...options, scene, piece: pieces.get(scene.id) })),
+}): Promise<{ scenes: Map<string, SceneCode>; cards: Set<string> }> {
+  const { run, plan, look, pieces } = options;
+  const scenes = new Map<string, SceneCode>();
+  const failed = new Map<string, string>();
+  await Promise.all(
+    plan.scenes.map(async (scene) => {
+      const { id } = scene;
+      try {
+        scenes.set(id, await writeScene({ ...options, scene, piece: pieces.get(id) }));
+        run.setEnd(id, 'as written');
+      } catch (e) {
+        if (!gaveUp(e)) throw e;
+        failed.set(id, e.message);
+        scenes.set(id, useCard(run, scene, look, `it could not be written: ${e.message}`));
+      }
+    }),
   );
-  const failed = results.flatMap((result) =>
-    result.status === 'rejected' ? [String(result.reason)] : [],
-  );
-  if (failed.length > 0) throw new Error(failed.join('\n'));
+  if (failed.size === plan.scenes.length) throw new Error([...failed.values()].join('\n'));
+  return { scenes, cards: new Set(failed.keys()) };
+}
+
+/** Puts a plain card in the scene's place, with a note in the log that says why. */
+export function useCard(run: Run, scene: Scene, look: Look, why: string): SceneCode {
+  const card = plainCard(scene, look);
+  saveScene(run.dir, card);
+  run.setEnd(scene.id, 'plain card');
+  run.addNote(`${scene.id} is a plain card: ${why}`);
+  return card;
 }
