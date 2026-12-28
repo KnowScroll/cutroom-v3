@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #5 (opus)
-- Next action: review and merge #5, then #6 with the first real runs
+- In flight: #6 (opus): the render step first, then the real runs
+- Next action: review and merge the render step, run both briefs, blind review, ruling (CP1)
 - Ruling (issue 6): not made
 
 ## Real runs (budget 60)
@@ -35,6 +35,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 2, D21 | #9 | 0890f6a | the four checks pass locally and on GitHub; each kind of model name gives the right address, key name and header. Not verified: no real call to any service |
 | 3     | #10 | 72ec6d7 | the four checks pass locally and on GitHub; the leave-out rule was run on all 452 pieces (109 blocks, 235 components stay). Not verified: no real model has planned or chosen yet |
 | 4     | #11 | 378b7e1 | the four checks pass locally and on GitHub; a hand-written three-scene page passes the real HyperFrames check (0 errors) and renders 1080x1920; two review rounds closed six gaps in what scene code may hold. Not verified: no model has written a stage or a scene yet |
+| 5     | #12 | 806a623 | the four checks pass locally and on GitHub (22 tests, 3 s); the loop was run against the real HyperFrames check with a fake model; three review rounds. Not verified: no real model has fixed a scene or looked at a still |
 
 ## Notes for the orchestrator
 
