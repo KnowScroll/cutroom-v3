@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #3 (opus); #2 reopened for the owner's decision D21, the model is a setting (sonnet)
-- Next action: review and merge #2 (second part) and #3, whichever is ready first; then #4
+- In flight: #3 (opus)
+- Next action: review and merge #3, then #4
 - Ruling (issue 6): not made
 
 ## Real runs (budget 60)
@@ -32,6 +32,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | ----- | --- | ------ | -------- |
 | 1     | #7  | a74575a | CP0: checks green on GitHub for the PR and for `main`; the four checks pass locally; no browser, no secret |
 | 2     | #8  | 41968d2 | the four checks pass locally and on GitHub; the reviewer ran the client against a local fake server. Not verified: MiniMax's real events (first real run) |
+| 2, D21 | #9 | 0890f6a | the four checks pass locally and on GitHub; each kind of model name gives the right address, key name and header. Not verified: no real call to any service |
 
 ## Notes for the orchestrator
 
