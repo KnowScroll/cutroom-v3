@@ -4,9 +4,9 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 
 ## Now
 
-- Started:
-- In flight:
-- Next action:
+- Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
+- In flight: #1 (sonnet)
+- Next action: review and merge #1, then CP0, then #2
 - Ruling (issue 6): not made
 
 ## Real runs (budget 60)
