@@ -1,0 +1,155 @@
+# cutroom-v3 design
+
+Source of truth for cutroom-v3. Written 2026-12-28 from the owner's decisions. The research behind it is `docs/research/redesign-2026-12-28.md` (the record); where the two differ, this file wins. In that record, §3 to §8 describe an earlier pick-and-fill idea that decision D17 replaced.
+
+Tags: **[D]** owner decision. **[M]** measured. **[P]** proposal, not measured. **[R]** from research, not re-verified: check before relying on it.
+
+## 1. Decisions
+
+A change to any line here is the owner's, recorded as a dated line.
+
+| id  | decision                                                                                                                                                                                              |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | No 3D now. 2D and 2.5D first; 3D later.                                                                                                                                                               |
+| D2  | Measure the real server before choosing render settings. Its cores and memory are not yet known.                                                                                                      |
+| D3  | GSAP is the animation library (see D15).                                                                                                                                                              |
+| D4  | No music in the first spike; after that, music as cutroom-v2 does it.                                                                                                                                 |
+| D5  | Looks in this order: flat ink, glowing space (`kurzgesagt`), stick figure.                                                                                                                            |
+| D6  | A new, separate project: `C:\Users\XZNON\cutroom-v3`, `KnowScroll/cutroom-v3`, public. Working parts are copied from cutroom-v2. The code that runs for KnowScroll is never touched.                  |
+| D7  | Wikimedia requests carry a general mailbox, kept in `.env` as `WIKIMEDIA_CONTACT`, supplied by the owner later. Only the name is ever checked; the value is never printed.                                                                                                              |
+| D9  | One brief first; later a list from real KnowScroll scrolls.                                                                                                                                           |
+| D10 | Pictures, in HyperFrames' order: **find** a real one, else **make** one, else **build it in code**. A real thing (a logo, a place) is found, never redrawn. Our own library from scratch. No HeyGen catalogue. |
+| D11 | Code measures. A vision model looks and lists problems. The model that wrote a failed scene fixes it with the exact finding: two tries, best kept, else a simpler scene and a note. No score out of 30. No whole-reel fix rounds. |
+| D12 | Lean on how HyperFrames does it and copy its open code (Apache-2.0), keeping its licence file and notices and marking changed files.                                                                  |
+| D13 | Our looks stay ours. A template becomes a look file (numbers) plus a kind-of-reel file (story rules).                                                                                                 |
+| D14 | A system is needed to add templates from a reference reel or from a description. Not designed yet.                                                                                                    |
+| D15 | Blocks copied from HyperFrames keep their GSAP.                                                                                                                                                       |
+| D16 | What each model is told follows HyperFrames' skills, cut down (§7). Constraints for everything: lightweight, quality, fast, works with cheap models.                                                   |
+| D17 | **The model writes the scene code, as HyperFrames does.** Lean version first (§3); then scenes written in order; then one model writing the whole page (§4).                                            |
+| D18 | Every HyperFrames block and component that can run is offered, found by word search per scene (§6). Left out by rule for now: pieces that need a graphics card, 3D, and pieces that need media we lack. |
+| D19 | (2026-12-28) **No making model is set today, so the make step is skipped every time** and the order runs find, then build in code. The step stays in the design and in the code as one setting; it turns on only when the owner names a model. A picture or drawing that passes its check is kept in the library. |
+| D20 | (2026-12-28) Voice, cheap first, through OpenRouter: `qwen-tts`, `gemini-tts`, `mai`, `eleven-v4-turbo`, then the free `heygen` voice as the last fallback. No other HeyGen service. |
+
+D8 (a separate free-code lane as a second step) was replaced by D17.
+
+## 2. What it is
+
+A request becomes a vertical reel (1080x1920, 30 fps). A cheap model plans it and writes each scene as HTML with a GSAP timeline; code joins the scenes into one page; the page is rendered by seeking the paused timeline frame by frame in headless Chrome.
+
+Evidence it rests on **[M]**: the owner's two reels made by one MiniMax-M3 writing a whole page (`docs/research/owner-runs/`). 20 s and 30 s, silent: 12 min 34 s and 16 min 1 s, about 78,000 output tokens each. Planning took 18 to 55 s; writing and rewriting the page took 11 to 14 minutes and over 90% of the output tokens. Each fix and the look step rewrote the whole page (16,412 to 31,281 output tokens each). Both passed HyperFrames' check in zero or one fix round. Weak points in the videos: the lower half of the frame empty, the subject small, a dark void look, a hard mechanism drawn as a tangle.
+
+## 3. The pipeline (version A)
+
+| step            | who                          | what                                                                                                                                                              |
+| --------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Plan         | one model call               | Title, scenes (start, duration, on-screen text, what is shown, how it moves) and the **shared stage**: things that stay across scenes, with ids, sizes and places. |
+| 2. Choose       | code, then one small call    | Per scene, a word search of the catalogue (§6) returns a few names; the model picks one or `none`.                                                                 |
+| 3. Write scenes | one call per scene, together | Each call gets its scene's plan, the shared stage, the look file, the chosen piece's source and the page rules; it returns that scene only.                        |
+| 4. Join         | code                         | One page, one timeline, colours and type from the look file.                                                                                                       |
+| 5. Check        | code                         | Findings sorted by scene.                                                                                                                                          |
+| 6. Look         | vision model                 | Lists problems by scene. No marks. Rewrites nothing.                                                                                                               |
+| 7. Fix          | the scene's writer           | Only the failed scene, with the exact finding. Two tries, best kept; else a simpler scene and a note in the run log.                                               |
+| 8. Render       | code                         | The video.                                                                                                                                                         |
+
+Rules that hold whatever the implementation:
+
+- A scene writer never sees or rewrites another scene. A fix never rewrites the page.
+- At most 4 model calls in flight (MiniMax answers 429 near 10 concurrent requests).
+- Every model answer is validated at the edge with zod; an answer that does not parse is a finding for a retry, never patched silently.
+- Deterministic page: no `Math.random`, `Date`, timers, `requestAnimationFrame`, `fetch`, CSS transitions or `@keyframes`.
+- The run log records, per step: seconds, input tokens, output tokens, stop reason, and for each scene its tries and findings.
+
+Implementation details (the coder may change them, the rules above stay):
+
+- A scene is three parts: markup for one full-frame `<section>` whose ids start with the scene's id, CSS scoped under that id, and the body of a function that adds tweens to the one timeline at absolute times inside the scene's window.
+- The shared stage is a layer outside the scenes. A scene may tween a shared element; it never redefines one.
+- The page contract and hard rules start from `BUILD_SYSTEM` in `docs/research/owner-runs/make-reel.mjs`, which is proven on two runs.
+- Look frames are taken per scene at its hold (for example 60% through and just before its end), not at fixed intervals: fixed-interval stills landed mid-entrance in the owner's runs.
+
+## 4. Falling back, in order **[D]**
+
+1. Version A.
+2. Scenes do not hold together (the same thing drawn two ways, a jump where one scene should grow out of the last): write the scenes one after another, each call seeing the scene before it.
+3. Still not good: version B, one model writes the whole page, as in the owner's runs. One-scene fixes and a look step that only lists are kept.
+
+The first spike decides, on the owner's two briefs, set beside the owner's two finished videos, which are version B.
+
+## 5. Renderer and checker
+
+For the first spike **[D]**: HyperFrames' own CLI (`hyperframes@0.8.34`, a development dependency) does `init`, `check --json`, `snapshot` and `render`, as the owner's script used it. Run it with `HYPERFRAMES_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`, `HYPERFRAMES_SKIP_SKILLS=1`. Never run `auth`, `publish`, `cloud`, `lambda`, `cloudrun`, `feedback` or `telemetry`: they reach outside services.
+
+Later (M6): copy only the parts that render and check, and drop the package (379 MB installed **[M]**).
+
+## 6. The catalogue **[M]**
+
+Counted 2026-12-28 from HyperFrames' `registry/` folder.
+
+|                                           | blocks    | components    |
+| ----------------------------------------- | --------- | ------------- |
+| total                                     | 213       | 239           |
+| use GSAP                                  | 177       | 238           |
+| need WebGPU (a graphics card)             | 40        | 0             |
+| use 3D                                    | 41        | 3             |
+| ship or play pictures, video or sound     | 24        | 13            |
+| left after leaving those three groups out | 118       | 223           |
+| median size of what is left               | 13 KB     | 16 KB         |
+| made for a tall frame                     | 12 of 213 | no fixed size |
+
+- Search is HyperFrames' own word match (`catalog --query`, local, no model call). Installing a piece (`add`) needs the network.
+- The scene's plan line is the query. Only the chosen piece's source goes to that scene's writer.
+- Never send HyperFrames a search-miss report or any feedback.
+- To measure in the spike **[P]**: reading one piece adds roughly 3,000 to 4,000 input tokens to a scene; 201 of 213 blocks are not tall, so the writer must reshape them and the check must catch it when it does not.
+
+## 7. The guide: what each model is told
+
+HyperFrames' guide (about 1,160 lines) is written for one strong model that reads what it needs. For cheap models it is cut three ways:
+
+1. Anything that is a number goes into code, the look file or a check, not into words.
+2. Each step's model sees only its own short slice.
+3. What only a person in the loop needs is left out.
+
+| our step    | taken from HyperFrames (`docs/research/hyperframes-guide/`)                    | form                |
+| ----------- | ------------------------------------------------------------------------------ | ------------------- |
+| script      | `story.md`, `types/explainer.md`: one idea, one real example, hook in 2 s      | short words         |
+| plan        | `types/explainer.md`, `spec.md`: the thing itself explains; one move per scene | short words         |
+| look file   | `spec.md`, `look.md`, `FRAME.md`: every adjective as a number                  | data                |
+| motion      | `motion.md`: arriving, leaving, holding, staggering                            | checks, short words |
+| tall layout | `types/vertical.md`: safe area, first frame is the thumbnail                   | checks              |
+| checks      | `check`: text too small, nothing changing, line too brief, empty first frame   | code                |
+| look step   | `review.md`: its questions; list problems, no marks                            | short words         |
+| page rules  | `SKILL.md` contract, `format.md`, `runtimes.md`, the GSAP lint rules           | short words, code   |
+
+Not taken: three storylines for a person to pick, the Studio preview loop, brand and launch advice, talking-head overlays, HeyGen's services.
+
+## 8. Looks
+
+A look file holds numbers only: palette, type sizes and weights, line widths, corner radius, spacing, motion durations and eases. Code writes them into the page as CSS variables; a writer never types a colour. Flat ink is first; it is the look of cutroom-v2's `templates/breakdown-explainer.md`. The seventeen cutroom-v2 templates are the source for later looks; they are read, never edited.
+
+## 9. Models and paid services
+
+- MiniMax-M3 plans, chooses, writes, fixes and looks. Endpoint `https://api.minimax.io/anthropic/v1/messages`, Bearer auth, streamed, as in the owner's script.
+- The key is read from the file named by `CUTROOM_ENV_FILE` (the owner's existing `.env`). It is never printed, logged, copied or committed, and never handed to a child process.
+- Any other model name, price or timing in the research record is **[R]**: verify at the source before use.
+
+## 10. Later stages
+
+Each is designed when it is reached; the research record has the starting material.
+
+| stage                | starts from (research record)               |
+| -------------------- | ------------------------------------------- |
+| voice, words, script | §12, §13                                    |
+| pictures (D10, D19: find, make, build in code; make is skipped until a model is named) | §7.8, §5.5, §20 spike 2 |
+| our own checks       | §11, §23.4                                  |
+| looks and templates  | §9, §4.3, HyperFrames `skills/style-sampling` |
+| our own renderer     | §10                                         |
+| sound                | §12.3                                       |
+| service              | §15, §17 "Keep", cutroom-v2 `src/`          |
+
+## 11. Open points
+
+1. GSAP's licence: whether a tool that makes animated reels from a request counts as a prohibited use. Only the owner can ask its owner. Until answered, GSAP is loaded from its public CDN and no GSAP file is committed.
+2. The server's cores and memory (D2), and whether it can run WebGPU pieces.
+3. The system for adding templates (D14).
+4. Lyria's terms for stored music tracks.
+5. Hard subjects drawn in code (headphones, an ear cutaway) by a cheap model: untested; the picture check must catch a bad drawing.
+6. Switching KnowScroll over waits for the owner.

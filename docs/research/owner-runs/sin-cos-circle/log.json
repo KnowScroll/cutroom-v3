@@ -1,0 +1,54 @@
+{
+  "brief": "What sin and cos mean, how they come from a point moving around a circle (the unit circle), and how the other formulas follow from that picture (sin squared plus cos squared equals 1, tan equals sin over cos)",
+  "seconds": 30,
+  "model": "MiniMax-M3",
+  "started": "2026-12-28T12:02:58.940Z",
+  "calls": [
+    {
+      "step": "plan",
+      "seconds": 55.1,
+      "input": 378,
+      "output": 6857,
+      "stop": "end_turn"
+    },
+    {
+      "step": "build",
+      "seconds": 453.8,
+      "input": 2711,
+      "output": 41469,
+      "stop": "end_turn"
+    },
+    {
+      "step": "look",
+      "seconds": 350.1,
+      "input": 26959,
+      "output": 31281,
+      "stop": "end_turn"
+    }
+  ],
+  "checks": [
+    {
+      "label": "build 0",
+      "ok": true,
+      "errors": 0,
+      "findings": 5
+    },
+    {
+      "label": "look 0",
+      "ok": true,
+      "errors": 0,
+      "findings": 5
+    }
+  ],
+  "look": "revised",
+  "clean": true,
+  "rendered": {
+    "file": "C:\\Users\\XZNON\\hyperframes-minimax\\reels\\sin-cos-circle\\out.mp4",
+    "seconds": 30
+  },
+  "tokens": {
+    "input": 30048,
+    "output": 79607
+  },
+  "finished": "2026-12-28T12:19:00.127Z"
+}

@@ -1,0 +1,67 @@
+{
+  "brief": "Why the sky is blue, explained simply",
+  "seconds": 20,
+  "model": "MiniMax-M3",
+  "started": "2026-12-28T11:40:53.925Z",
+  "calls": [
+    {
+      "step": "plan",
+      "seconds": 17.7,
+      "input": 353,
+      "output": 1960,
+      "stop": "end_turn"
+    },
+    {
+      "step": "build",
+      "seconds": 353.5,
+      "input": 2817,
+      "output": 37512,
+      "stop": "end_turn"
+    },
+    {
+      "step": "fix build 1",
+      "seconds": 122,
+      "input": 11953,
+      "output": 16412,
+      "stop": "end_turn"
+    },
+    {
+      "step": "look",
+      "seconds": 198.1,
+      "input": 25641,
+      "output": 21647,
+      "stop": "end_turn"
+    }
+  ],
+  "checks": [
+    {
+      "label": "build 0",
+      "ok": false,
+      "errors": 1,
+      "findings": 7
+    },
+    {
+      "label": "build 1",
+      "ok": true,
+      "errors": 0,
+      "findings": 0
+    },
+    {
+      "label": "look 0",
+      "ok": true,
+      "errors": 0,
+      "findings": 0
+    }
+  ],
+  "look": "revised",
+  "clean": true,
+  "rendered": {
+    "file": "C:\\Users\\XZNON\\hyperframes-minimax\\reels\\sky-blue\\out.mp4",
+    "seconds": 20
+  },
+  "tokens": {
+    "input": 40764,
+    "output": 77531
+  },
+  "finished": "2026-12-28T11:53:27.794Z"
+}

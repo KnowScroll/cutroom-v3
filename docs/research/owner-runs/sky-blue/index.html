@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1080, initial-scale=1.0">
+  <title>Why Is the Sky Blue?</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; margin: 0; overflow: hidden; background: #0B1026; }
+    body { color: #F2F6FF; font-family: "Inter", sans-serif; }
+    #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #0B1026; }
+    .scene { position: absolute; inset: 0; overflow: hidden; }
+    .copy-block { position: absolute; z-index: 5; top: 246px; left: 90px; right: 90px; text-align: center; opacity: 1; }
+    .copy-block h1, .copy-block h2 { margin: 0; color: #F2F6FF; font-family: "Inter", sans-serif; font-weight: 800; font-stretch: condensed; letter-spacing: -0.045em; line-height: 1.03; }
+    .copy-block h2 { font-size: 98px; }
+    .line { display: block; white-space: nowrap; }
+    .opening-copy { top: 610px; }
+    .opening-title { font-size: 112px !important; line-height: 0.99 !important; }
+    .opening-sub { margin: 38px 0 0; color: #F2F6FF; font-size: 58px; font-weight: 500; line-height: 1.2; opacity: 1; }
+    .blue-word { color: #F2F6FF; }
+    .opening-dot { display: inline-block; width: 30px; height: 30px; margin-left: 28px; border-radius: 50%; vertical-align: 12%; background: #4DA3FF; box-shadow: 0 0 32px rgba(77,163,255,.72); transform-origin: center; opacity: 1; }
+    .diagram { position: absolute; left: 0; display: block; width: 1080px; overflow: hidden; }
+    .opening-sun { position: absolute; top: 190px; left: 460px; width: 160px; height: 160px; opacity: 1; }
+    .opening-horizon { position: absolute; top: 1490px; left: 0; width: 1080px; height: 150px; }
+    .opening-horizon-path { fill: none; stroke: #4DA3FF; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1400; stroke-dashoffset: 1400; opacity: .75; }
+    .spectrum-art { top: 620px; height: 920px; }
+    .spectrum-sun { opacity: 1; transform-box: fill-box; transform-origin: center; }
+    .spectrum-beam { fill: none; stroke: #F2F6FF; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 320; stroke-dashoffset: 320; opacity: 0; }
+    .spectrum-prism { opacity: 1; transform-box: fill-box; transform-origin: center; }
+    .spectrum-ray { fill: none; stroke-width: 11; stroke-linecap: round; stroke-dasharray: 620; stroke-dashoffset: 620; opacity: 0; }
+    .ray-orange { stroke: #FF8A3D; }
+    .ray-blue { stroke: #4DA3FF; }
+    .ray-violet { stroke: #8C7CF0; }
+    .scatter-art { top: 690px; height: 720px; }
+    .scatter-molecule { opacity: 1; transform-box: fill-box; transform-origin: center; }
+    .scatter-wave { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+    .scatter-incoming { stroke: #4DA3FF; stroke-width: 9; stroke-dasharray: 760; stroke-dashoffset: 760; }
+    .scatter-branch { stroke: #4DA3FF; stroke-width: 9; stroke-dasharray: 520; stroke-dashoffset: 520; }
+    .blue-packet { fill: #F2F6FF; opacity: 0; }
+    .long-wave { fill: none; stroke: #FF8A3D; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 1100; stroke-dashoffset: 1100; opacity: 0; }
+    .arrival-art { top: 760px; height: 780px; }
+    .arrival-eye { opacity: 1; transform-box: fill-box; transform-origin: center; }
+    .arrival-ray { fill: none; stroke: #4DA3FF; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 520; stroke-dashoffset: 520; opacity: 0; }
+    .arrival-orange { stroke: #FF8A3D; }
+    .sunset-art { top: 740px; height: 860px; }
+    .atmosphere-blue { fill: #245FA8; opacity: .55; }
+    .atmosphere-orange { fill: #FF8A3D; opacity: .35; }
+    .sun-drop { opacity: 1; transform-box: fill-box; transform-origin: center; }
+    .sunset-particle { fill: #4DA3FF; opacity: 1; transform-box: fill-box; transform-origin: center; }
+    .sunset-beam { fill: none; stroke: #FF8A3D; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 520; stroke-dashoffset: 520; opacity: 0; }
+    .sunset-eye { opacity: 1; transform-box: fill-box; transform-origin: center; }
+    .final-dome { position: absolute; left: 0; right: 0; bottom: 0; height: 0; z-index: 0; background: radial-gradient(circle at 50% 76%, #2A8DEB 0%, #0C4A91 35%, #07142C 74%, #0B1026 100%); background-size: 100% 1920px; background-position: center bottom; }
+    .final-copy { top: 640px; z-index: 4; }
+    .final-copy h2 { font-size: 104px; }
+    .final-art { top: 1040px; height: 520px; z-index: 3; }
+    .final-molecule { opacity: 1; transform-box: fill-box; transform-origin: center; }
+    .final-arrow-group { opacity: 0; transform-box: fill-box; transform-origin: center; }
+    .final-arrow { fill: none; stroke: #4DA3FF; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 480; stroke-dashoffset: 480; }
+    .final-horizon { position: absolute; top: 1490px; left: 0; z-index: 3; width: 1080px; height: 120px; }
+    .final-horizon-path { fill: none; stroke: #07142C; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1200; stroke-dashoffset: 1200; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="20" data-width="1080" data-height="1920">
+    <section class="clip scene" id="opening" data-start="0" data-duration="2" data-track-index="0">
+      <svg class="opening-sun" viewBox="0 0 160 160" aria-hidden="true" data-layout-ignore>
+        <circle cx="80" cy="80" r="53" fill="#FF8A3D"></circle>
+        <circle cx="80" cy="80" r="68" fill="none" stroke="#FF8A3D" stroke-width="5" opacity=".28"></circle>
+      </svg>
+      <div class="copy-block opening-copy">
+        <h1 class="opening-title"><span class="line">Why is the sky</span><span class="line"><span class="blue-word">blue?</span><span class="opening-dot" data-layout-ignore></span></span></h1>
+        <p class="opening-sub">Here’s the simple answer.</p>
+      </div>
+      <svg class="opening-horizon" viewBox="0 0 1080 150" aria-hidden="true" data-layout-ignore>
+        <path class="opening-horizon-path" d="M0 88 Q270 20 540 72 T1080 60"></path>
+      </svg>
+    </section>
+
+    <section class="clip scene" id="spectrum" data-start="2" data-duration="3" data-track-index="1">
+      <div class="copy-block spectrum-copy">
+        <h2><span class="line">Sunlight looks</span><span class="line">white — really it’s</span><span class="line">every color mixed.</span></h2>
+      </div>
+      <svg class="diagram spectrum-art" viewBox="0 0 1080 920" aria-hidden="true" data-layout-ignore>
+        <g class="spectrum-sun">
+          <circle cx="150" cy="120" r="58" fill="#FF8A3D"></circle>
+          <circle cx="150" cy="120" r="39" fill="#FFD08A" opacity=".28"></circle>
+          <g stroke="#FF8A3D" stroke-width="7" stroke-linecap="round">
+            <line x1="150" y1="28" x2="150" y2="46"></line><line x1="150" y1="194" x2="150" y2="212"></line>
+            <line x1="58" y1="120" x2="76" y2="120"></line><line x1="224" y1="120" x2="242" y2="120"></line>
+            <line x1="84" y1="54" x2="97" y2="67"></line><line x1="203" y1="173" x2="216" y2="186"></line>
+            <line x1="84" y1="186" x2="97" y2="173"></line><line x1="203" y1="67" x2="216" y2="54"></line>
+          </g>
+        </g>
+        <path class="spectrum-beam" d="M210 120 L482 190"></path>
+        <g class="spectrum-prism">
+          <path d="M450 145 L610 145 L530 325 Z" fill="#172B4D" stroke="#4DA3FF" stroke-width="5" stroke-linejoin="round"></path>
+          <path d="M470 174 L570 278" fill="none" stroke="#F2F6FF" stroke-width="3" opacity=".35"></path>
+        </g>
+        <path class="spectrum-ray ray-orange" d="M530 325 C505 455 430 635 318 805"></path>
+        <path class="spectrum-ray ray-blue" d="M530 325 C540 490 545 650 545 820"></path>
+        <path class="spectrum-ray ray-violet" d="M530 325 C565 455 640 635 760 805"></path>
+      </svg>
+    </section>
+
+    <section class="clip scene" id="scattering" data-start="5" data-duration="4" data-track-index="2">
+      <div class="copy-block scatter-copy">
+        <h2><span class="line">Air scatters short</span><span class="line">blue waves harder</span><span class="line">than long red ones.</span></h2>
+      </div>
+      <svg class="diagram scatter-art" viewBox="0 0 1080 720" aria-hidden="true" data-layout-ignore>
+        <path class="scatter-wave scatter-incoming" d="M55 265 L92 230 L130 300 L168 230 L206 300 L244 230 L282 300 L320 230 L358 300 L396 230 L434 300 L472 360 L540 430"></path>
+        <path class="scatter-wave scatter-branch branch-one" d="M540 430 L480 375 L420 405 L360 335 L305 270"></path>
+        <path class="scatter-wave scatter-branch branch-two" d="M540 430 L600 365 L660 400 L720 325 L775 255"></path>
+        <path class="scatter-wave scatter-branch branch-three" d="M540 430 L465 475 L390 505 L320 565 L250 625"></path>
+        <path class="scatter-wave scatter-branch branch-four" d="M540 430 L615 480 L700 505 L775 570 L845 630"></path>
+        <g class="scatter-molecule molecule-one">
+          <circle cx="310" cy="430" r="13" fill="#4DA3FF" stroke="#F2F6FF" stroke-width="3"></circle>
+          <circle cx="286" cy="405" r="7" fill="#F2F6FF"></circle><circle cx="333" cy="403" r="7" fill="#F2F6FF"></circle><circle cx="328" cy="454" r="7" fill="#F2F6FF"></circle>
+        </g>
+        <g class="scatter-molecule molecule-two">
+          <circle cx="540" cy="430" r="13" fill="#4DA3FF" stroke="#F2F6FF" stroke-width="3"></circle>
+          <circle cx="516" cy="405" r="7" fill="#F2F6FF"></circle><circle cx="563" cy="403" r="7" fill="#F2F6FF"></circle><circle cx="558" cy="454" r="7" fill="#F2F6FF"></circle>
+        </g>
+        <g class="scatter-molecule molecule-three">
+          <circle cx="770" cy="430" r="13" fill="#4DA3FF" stroke="#F2F6FF" stroke-width="3"></circle>
+          <circle cx="746" cy="405" r="7" fill="#F2F6FF"></circle><circle cx="793" cy="403" r="7" fill="#F2F6FF"></circle><circle cx="788" cy="454" r="7" fill="#F2F6FF"></circle>
+        </g>
+        <circle class="blue-packet" cx="540" cy="430" r="11"></circle>
+        <path class="long-wave" data-layout-allow-overflow d="M35 430 C120 390 200 470 290 430 S450 390 540 430 S700 470 790 430 S930 390 1045 430"></path>
+      </svg>
+    </section>
+
+    <section class="clip scene" id="arrival" data-start="9" data-duration="3" data-track-index="3">
+      <div class="copy-block arrival-copy">
+        <h2><span class="line">Scattered blue</span><span class="line">arrives at your eyes</span><span class="line">from every direction.</span></h2>
+      </div>
+      <svg class="diagram arrival-art" viewBox="0 0 1080 780" aria-hidden="true" data-layout-ignore>
+        <path class="arrival-ray ray-left" d="M50 250 C170 250 300 350 430 520"></path>
+        <path class="arrival-ray ray-top" d="M540 40 C540 180 540 330 540 450"></path>
+        <path class="arrival-ray ray-right" d="M1030 250 C910 250 790 350 650 520"></path>
+        <path class="arrival-ray ray-diagonal" d="M170 40 C250 190 340 340 455 490"></path>
+        <path class="arrival-ray arrival-orange" d="M60 620 C210 620 325 590 420 540"></path>
+        <g class="arrival-eye">
+          <path d="M430 560 Q540 460 650 560 Q540 660 430 560 Z" fill="#132447" stroke="#F2F6FF" stroke-width="7" stroke-linejoin="round"></path>
+          <circle cx="540" cy="560" r="42" fill="#4DA3FF"></circle><circle cx="540" cy="560" r="18" fill="#0B1026"></circle><circle cx="553" cy="545" r="6" fill="#F2F6FF"></circle>
+        </g>
+      </svg>
+    </section>
+
+    <section class="clip scene" id="sunset" data-start="12" data-duration="4" data-track-index="4">
+      <div class="copy-block sunset-copy">
+        <h2><span class="line">At sunset, blue</span><span class="line">scatters away —</span><span class="line">red and orange</span><span class="line">reach you.</span></h2>
+      </div>
+      <svg class="diagram sunset-art" viewBox="0 0 1080 860" aria-hidden="true" data-layout-ignore>
+        <rect class="atmosphere-blue" x="0" y="0" width="1080" height="650"></rect>
+        <rect class="atmosphere-orange" x="0" y="0" width="1080" height="650"></rect>
+        <g class="sun-drop">
+          <circle cx="300" cy="650" r="64" fill="#FF8A3D"></circle><circle cx="300" cy="650" r="42" fill="#FFD08A" opacity=".28"></circle>
+          <g stroke="#FF8A3D" stroke-width="7" stroke-linecap="round">
+            <line x1="300" y1="552" x2="300" y2="570"></line><line x1="300" y1="730" x2="300" y2="748"></line>
+            <line x1="202" y1="650" x2="220" y2="650"></line><line x1="380" y1="650" x2="398" y2="650"></line>
+            <line x1="230" y1="580" x2="243" y2="593"></line><line x1="357" y1="707" x2="370" y2="720"></line>
+            <line x1="230" y1="720" x2="243" y2="707"></line><line x1="357" y1="593" x2="370" y2="580"></line>
+          </g>
+        </g>
+        <circle class="sunset-particle particle-one" cx="330" cy="640" r="11"></circle>
+        <circle class="sunset-particle particle-two" cx="350" cy="635" r="9"></circle>
+        <circle class="sunset-particle particle-three" cx="320" cy="645" r="8"></circle>
+        <circle class="sunset-particle particle-four" cx="365" cy="640" r="10"></circle>
+        <path class="sunset-beam" d="M365 640 C500 605 720 630 852 600"></path>
+        <g class="sunset-eye">
+          <path d="M850 600 Q900 558 950 600 Q900 642 850 600 Z" fill="#132447" stroke="#F2F6FF" stroke-width="5" stroke-linejoin="round"></path>
+          <circle cx="900" cy="600" r="24" fill="#4DA3FF"></circle><circle cx="900" cy="600" r="10" fill="#0B1026"></circle>
+        </g>
+        <path d="M0 650 H1080" fill="none" stroke="#07142C" stroke-width="8" stroke-linecap="round"></path>
+      </svg>
+    </section>
+
+    <section class="clip scene" id="final" data-start="16" data-duration="4" data-track-index="5">
+      <div class="final-dome" data-layout-ignore></div>
+      <div class="copy-block final-copy">
+        <h2><span class="line">The sky is blue</span><span class="line">because air scatters</span><span class="line">blue light.</span></h2>
+      </div>
+      <svg class="diagram final-art" viewBox="0 0 1080 520" aria-hidden="true" data-layout-ignore>
+        <g class="final-molecule">
+          <line x1="225" y1="218" x2="280" y2="240" stroke="#F2F6FF" stroke-width="5" opacity=".75"></line>
+          <line x1="280" y1="240" x2="335" y2="205" stroke="#F2F6FF" stroke-width="5" opacity=".75"></line>
+          <line x1="280" y1="240" x2="320" y2="275" stroke="#F2F6FF" stroke-width="5" opacity=".75"></line>
+          <circle cx="225" cy="210" r="17" fill="#F2F6FF"></circle><circle cx="335" cy="205" r="15" fill="#F2F6FF"></circle>
+          <circle cx="320" cy="275" r="14" fill="#F2F6FF"></circle><circle cx="280" cy="240" r="32" fill="#4DA3FF"></circle>
+          <circle cx="268" cy="228" r="8" fill="#F2F6FF" opacity=".85"></circle>
+        </g>
+        <g class="final-arrow-group">
+          <path class="final-arrow" d="M380 235 C500 170 620 300 735 235 C790 205 830 220 865 240"></path>
+          <path d="M835 222 L870 240 L833 257" fill="none" stroke="#4DA3FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"></path>
+        </g>
+      </svg>
+      <svg class="final-horizon" viewBox="0 0 1080 120" aria-hidden="true" data-layout-ignore>
+        <path class="final-horizon-path" d="M0 70 Q270 28 540 68 T1080 58"></path>
+      </svg>
+    </section>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo(".opening-copy", { opacity: .84, y: 50, scale: 1.12 }, { opacity: 1, y: 0, scale: 1, duration: .6, ease: "power3.out" }, .05);
+    tl.fromTo(".opening-sub", { opacity: .84, y: 24 }, { opacity: 1, y: 0, duration: .45, ease: "power2.out" }, .35);
+    tl.fromTo(".opening-sun", { opacity: .84, y: -40 }, { opacity: 1, y: 0, duration: .55, ease: "power2.out" }, .1);
+    tl.to(".opening-horizon-path", { strokeDashoffset: 0, duration: .8, ease: "power1.inOut" }, .45);
+    tl.fromTo(".opening-dot", { opacity: .84, scale: .7 }, { opacity: 1, scale: 1, duration: .28, ease: "back.out(2)" }, .62);
+    tl.to(".opening-dot", { scale: 1.35, duration: .22, ease: "power2.out" }, .92);
+    tl.to(".opening-dot", { scale: 1, duration: .22, ease: "power2.inOut" }, 1.18);
+    tl.to(".opening-dot", { y: -12, duration: .15, ease: "power2.out" }, 1.65);
+    tl.to(".opening-dot", { y: 0, duration: .15, ease: "power2.inOut" }, 1.82);
+
+    tl.fromTo(".spectrum-copy", { opacity: .84, y: 30 }, { opacity: 1, y: 0, duration: .55, ease: "power3.out" }, 2.05);
+    tl.to(".spectrum-beam", { opacity: 1, strokeDashoffset: 0, duration: .6, ease: "power2.inOut" }, 2.08);
+    tl.fromTo(".spectrum-prism", { opacity: .84, scale: .55 }, { opacity: 1, scale: 1, duration: .45, ease: "back.out(1.8)" }, 2.4);
+    tl.fromTo(".spectrum-sun", { opacity: .84, scale: .9 }, { opacity: 1, scale: 1, duration: .45, ease: "power2.out" }, 2.15);
+    tl.to(".ray-orange", { opacity: 1, strokeDashoffset: 0, duration: .5, ease: "power2.out" }, 2.75);
+    tl.to(".ray-blue", { opacity: 1, strokeDashoffset: 0, duration: .5, ease: "power2.out" }, 3);
+    tl.to(".ray-violet", { opacity: 1, strokeDashoffset: 0, duration: .5, ease: "power2.out" }, 3.25);
+    tl.to(".spectrum-sun", { scale: 1.05, duration: .35, ease: "sine.inOut" }, 3.9);
+    tl.to(".spectrum-sun", { scale: 1, duration: .35, ease: "sine.inOut" }, 4.3);
+    tl.to(".spectrum-prism", { y: -8, duration: .35, ease: "sine.inOut" }, 3.9);
+    tl.to(".spectrum-prism", { y: 0, duration: .35, ease: "sine.inOut" }, 4.3);
+
+    tl.fromTo(".scatter-copy", { opacity: .84, y: 30 }, { opacity: 1, y: 0, duration: .55, ease: "power3.out" }, 5.05);
+    tl.fromTo(".molecule-one", { opacity: .84, scale: .55 }, { opacity: 1, scale: 1, duration: .45, ease: "back.out(1.6)" }, 5.15);
+    tl.fromTo(".molecule-two", { opacity: .84, scale: .55 }, { opacity: 1, scale: 1, duration: .45, ease: "back.out(1.6)" }, 5.25);
+    tl.fromTo(".molecule-three", { opacity: .84, scale: .55 }, { opacity: 1, scale: 1, duration: .45, ease: "back.out(1.6)" }, 5.35);
+    tl.to(".scatter-incoming", { opacity: 1, strokeDashoffset: 0, duration: .8, ease: "power2.out" }, 5.3);
+    tl.to(".branch-one", { opacity: 1, strokeDashoffset: 0, duration: .65, ease: "power2.out" }, 5.55);
+    tl.to(".branch-two", { opacity: 1, strokeDashoffset: 0, duration: .65, ease: "power2.out" }, 5.75);
+    tl.to(".branch-three", { opacity: 1, strokeDashoffset: 0, duration: .65, ease: "power2.out" }, 5.95);
+    tl.to(".branch-four", { opacity: 1, strokeDashoffset: 0, duration: .65, ease: "power2.out" }, 6.15);
+    tl.to(".long-wave", { opacity: 1, duration: .25, ease: "power1.out" }, 5.55);
+    tl.to(".long-wave", { strokeDashoffset: 0, duration: .85, ease: "power2.out" }, 5.55);
+    tl.fromTo(".long-wave", { x: -120 }, { x: 0, duration: 2.4, ease: "power1.inOut" }, 5.7);
+    tl.to(".blue-packet", { opacity: 1, duration: .2, ease: "power1.out" }, 5.45);
+    tl.to(".blue-packet", { x: -90, y: -105, duration: .35, ease: "sine.inOut" }, 5.55);
+    tl.to(".blue-packet", { x: 85, y: 110, duration: .35, ease: "sine.inOut" }, 5.95);
+    tl.to(".blue-packet", { x: -70, y: -85, duration: .35, ease: "sine.inOut" }, 6.35);
+    tl.to(".blue-packet", { x: 95, y: 100, duration: .35, ease: "sine.inOut" }, 6.75);
+    tl.to(".blue-packet", { x: -60, y: -70, duration: .35, ease: "sine.inOut" }, 7.15);
+    tl.to(".blue-packet", { x: 0, y: 0, duration: .35, ease: "sine.inOut" }, 7.55);
+    tl.to(".molecule-one", { y: -12, duration: .3, ease: "sine.inOut" }, 7.9);
+    tl.to(".molecule-one", { y: 0, duration: .3, ease: "sine.inOut" }, 8.25);
+    tl.to(".molecule-two", { y: 14, duration: .3, ease: "sine.inOut" }, 8);
+    tl.to(".molecule-two", { y: 0, duration: .3, ease: "sine.inOut" }, 8.35);
+    tl.to(".molecule-three", { y: -10, duration: .28, ease: "sine.inOut" }, 8.1);
+    tl.to(".molecule-three", { y: 0, duration: .28, ease: "sine.inOut" }, 8.43);
+
+    tl.fromTo(".arrival-copy", { opacity: .84, y: 30 }, { opacity: 1, y: 0, duration: .55, ease: "power3.out" }, 9.05);
+    tl.fromTo(".arrival-eye", { opacity: .84, scale: .65 }, { opacity: 1, scale: 1, duration: .45, ease: "back.out(1.8)" }, 9.2);
+    tl.to(".ray-left", { opacity: 1, strokeDashoffset: 0, duration: .55, ease: "power2.out" }, 9.4);
+    tl.to(".ray-top", { opacity: 1, strokeDashoffset: 0, duration: .55, ease: "power2.out" }, 9.55);
+    tl.to(".ray-right", { opacity: 1, strokeDashoffset: 0, duration: .55, ease: "power2.out" }, 9.7);
+    tl.to(".ray-diagonal", { opacity: 1, strokeDashoffset: 0, duration: .55, ease: "power2.out" }, 9.85);
+    tl.to(".arrival-orange", { opacity: 1, strokeDashoffset: 0, duration: .55, ease: "power2.out" }, 10.1);
+    tl.to(".arrival-orange", { opacity: 0, duration: .24, ease: "power1.in" }, 10.68);
+    tl.to(".arrival-eye", { scale: 1.06, duration: .35, ease: "sine.inOut" }, 10.4);
+    tl.to(".arrival-eye", { scale: 1, duration: .35, ease: "sine.inOut" }, 10.8);
+    tl.to(".arrival-eye", { y: -8, duration: .3, ease: "sine.inOut" }, 11.2);
+    tl.to(".arrival-eye", { y: 0, duration: .3, ease: "sine.inOut" }, 11.55);
+
+    tl.fromTo(".sunset-copy", { opacity: .84, y: 30 }, { opacity: 1, y: 0, duration: .6, ease: "power3.out" }, 12.05);
+    tl.fromTo(".sun-drop", { opacity: .84, y: -120 }, { opacity: 1, y: 0, duration: 1, ease: "power2.inOut" }, 12.1);
+    tl.to(".atmosphere-orange", { opacity: .82, duration: 1, ease: "power2.inOut" }, 12.45);
+    tl.fromTo(".sunset-particle", { opacity: .84, scale: .3 }, { opacity: 1, scale: 1, duration: .35, ease: "back.out(1.5)" }, 12.55);
+    tl.to(".particle-one", { x: -90, y: -210, duration: .95, ease: "power2.out" }, 12.65);
+    tl.to(".particle-two", { x: 60, y: -280, duration: .95, ease: "power2.out" }, 12.8);
+    tl.to(".particle-three", { x: -145, y: -155, duration: .95, ease: "power2.out" }, 12.95);
+    tl.to(".particle-four", { x: 125, y: -185, duration: .95, ease: "power2.out" }, 13.1);
+    tl.to(".sunset-beam", { opacity: 1, strokeDashoffset: 0, duration: 1, ease: "power2.inOut" }, 12.85);
+    tl.fromTo(".sunset-eye", { opacity: .84, scale: .7 }, { opacity: 1, scale: 1, duration: .55, ease: "back.out(1.7)" }, 13.2);
+    tl.to(".sunset-eye", { scale: 1.08, duration: .35, ease: "sine.inOut" }, 13.9);
+    tl.to(".sunset-eye", { scale: 1, duration: .35, ease: "sine.inOut" }, 14.3);
+    tl.to(".particle-one", { x: -130, y: -270, duration: .9, ease: "sine.inOut" }, 14.5);
+    tl.to(".particle-two", { x: 100, y: -350, duration: .9, ease: "sine.inOut" }, 14.6);
+    tl.to(".particle-three", { x: -190, y: -210, duration: .9, ease: "sine.inOut" }, 14.7);
+    tl.to(".particle-four", { x: 160, y: -240, duration: .9, ease: "sine.inOut" }, 14.8);
+
+    tl.fromTo(".final-copy", { opacity: .84, y: 38 }, { opacity: 1, y: 0, duration: .6, ease: "power3.out" }, 17);
+    tl.to(".final-dome", { height: 1920, duration: 1, ease: "power3.inOut" }, 16.05);
+    tl.fromTo(".final-molecule", { opacity: .84, scale: .45 }, { opacity: 1, scale: 1, duration: .45, ease: "back.out(1.8)" }, 16.55);
+    tl.to(".final-arrow-group", { opacity: 1, duration: .3, ease: "power1.out" }, 17.05);
+    tl.to(".final-arrow", { strokeDashoffset: 0, duration: .7, ease: "power2.out" }, 17.1);
+    tl.to(".final-arrow-group", { x: 110, y: -18, duration: .5, ease: "sine.inOut" }, 17.2);
+    tl.to(".final-arrow-group", { x: -50, y: 24, duration: .32, ease: "sine.inOut" }, 17.75);
+    tl.to(".final-arrow-group", { x: 90, y: -8, duration: .32, ease: "sine.inOut" }, 18.12);
+    tl.to(".final-horizon-path", { strokeDashoffset: 0, duration: .8, ease: "power2.inOut" }, 17.2);
+    tl.to(".final-molecule", { scale: 1.06, duration: .25, ease: "sine.inOut" }, 18.8);
+    tl.to(".final-molecule", { scale: 1, duration: .28, ease: "sine.inOut" }, 19.08);
+
+    window.__timelines = window.__timelines || {};
+    window.__timelines["main"] = tl;
+  </script>
+</body>
+</html>

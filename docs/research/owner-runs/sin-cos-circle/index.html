@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1080, height=1920, initial-scale=1">
+  <title>Sin, Cos &amp; Tan: The Unit Circle</title>
+  <style>
+    :root {
+      --bg: #0B1020;
+      --paper: #F5F1E8;
+      --mint: #4FE3C1;
+      --amber: #FFB84D;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 1080px;
+      height: 1920px;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    body {
+      color: var(--paper);
+      font-family: "Inter", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+    }
+
+    #root {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      isolation: isolate;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 50% 48%, rgba(79, 227, 193, 0.075), transparent 42%),
+        linear-gradient(rgba(245, 241, 232, 0.032) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(245, 241, 232, 0.032) 1px, transparent 1px);
+      background-size: auto, 90px 90px, 90px 90px;
+      background-position: center, center, center;
+    }
+
+    .clip {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+    }
+
+    .copy {
+      position: absolute;
+      top: 220px;
+      left: 90px;
+      width: 900px;
+      z-index: 10;
+    }
+
+    .copy h1 {
+      margin: 0;
+      color: var(--paper);
+      font-size: 100px;
+      font-weight: 760;
+      line-height: 1.06;
+      letter-spacing: -4.8px;
+      text-shadow: 0 8px 30px rgba(11, 16, 32, 0.9);
+    }
+
+    .formula {
+      display: block;
+      margin-top: 20px;
+      color: var(--mint);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 76px;
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -3px;
+      text-shadow: 0 8px 30px rgba(11, 16, 32, 0.9);
+    }
+
+    .formula.roomy {
+      font-size: 82px;
+    }
+
+    .formula.compact {
+      font-size: 64px;
+    }
+
+    .mint {
+      color: var(--mint);
+    }
+
+    .amber {
+      color: var(--amber);
+    }
+
+    .visual {
+      position: absolute;
+      top: 610px;
+      left: 0;
+      width: 1080px;
+      height: 970px;
+      z-index: 2;
+    }
+
+    .visual > svg {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 970px;
+      overflow: visible;
+    }
+
+    .axis {
+      stroke: rgba(245, 241, 232, 0.25);
+      stroke-width: 3;
+      stroke-linecap: round;
+    }
+
+    .axis-faint {
+      stroke: rgba(245, 241, 232, 0.14);
+      stroke-width: 2;
+      stroke-linecap: round;
+    }
+
+    .unit-circle {
+      fill: none;
+      stroke: var(--mint);
+      stroke-width: 7;
+      stroke-linecap: round;
+      vector-effect: non-scaling-stroke;
+    }
+
+    .unit-circle.soft {
+      stroke: rgba(79, 227, 193, 0.28);
+      stroke-width: 5;
+    }
+
+    .orbit-origin {
+      transform-box: view-box;
+      transform-origin: 540px 330px;
+    }
+
+    .scale-origin {
+      transform-box: view-box;
+      transform-origin: 540px 330px;
+    }
+
+    .scale-origin-five {
+      transform-box: view-box;
+      transform-origin: 420px 640px;
+    }
+
+    .draw-circle {
+      stroke-dasharray: 1949;
+      stroke-dashoffset: 1949;
+    }
+
+    .overlay-label {
+      position: absolute;
+      z-index: 8;
+      padding: 11px 16px;
+      border: 2px solid rgba(245, 241, 232, 0.13);
+      border-radius: 16px;
+      background: rgba(11, 16, 32, 0.9);
+      box-shadow: 0 12px 32px rgba(11, 16, 32, 0.55);
+      color: var(--paper);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 62px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -2px;
+      white-space: nowrap;
+    }
+
+    .overlay-label.mint {
+      color: var(--mint);
+    }
+
+    .overlay-label.amber {
+      color: var(--amber);
+    }
+
+    .overlay-label.mini {
+      padding: 8px 12px;
+      font-size: 58px;
+    }
+
+    .overlay-label.note {
+      padding: 14px 20px;
+      color: var(--amber);
+      font-size: 54px;
+      letter-spacing: -1px;
+    }
+
+    .dashed-h {
+      position: absolute;
+      z-index: 4;
+      height: 5px;
+      background-image: repeating-linear-gradient(
+        to right,
+        var(--mint) 0,
+        var(--mint) 14px,
+        transparent 14px,
+        transparent 26px
+      );
+    }
+
+    .dashed-v {
+      position: absolute;
+      z-index: 4;
+      width: 5px;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        var(--amber) 0,
+        var(--amber) 14px,
+        transparent 14px,
+        transparent 26px
+      );
+    }
+
+    .point-mover {
+      position: absolute;
+      left: 695px;
+      top: 61.5px;
+      width: 0;
+      height: 0;
+      z-index: 6;
+    }
+
+    .point-mover .halo,
+    .point-mover .point {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .point-mover .halo {
+      width: 62px;
+      height: 62px;
+      margin-left: -31px;
+      margin-top: -31px;
+      border: 4px solid var(--mint);
+      opacity: 0.58;
+      box-shadow: 0 0 24px rgba(79, 227, 193, 0.26);
+    }
+
+    .point-mover .point {
+      width: 28px;
+      height: 28px;
+      margin-left: -14px;
+      margin-top: -14px;
+      background: var(--mint);
+      box-shadow: 0 0 22px rgba(79, 227, 193, 0.72);
+    }
+
+    .svg-label {
+      position: absolute;
+      z-index: 8;
+      padding: 8px 12px;
+      border-radius: 14px;
+      background: rgba(11, 16, 32, 0.9);
+      color: var(--paper);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 58px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -2px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="30" data-width="1080" data-height="1920">
+
+    <section class="clip" id="s1" data-start="0" data-duration="2" data-track-index="0">
+      <div class="copy">
+        <h1 id="s1-title">
+          Every angle hides a point:
+          <span class="formula roomy mint">(cos θ, sin θ).</span>
+        </h1>
+      </div>
+
+      <div class="visual">
+        <svg viewBox="0 0 1080 970" data-layout-ignore>
+          <g data-layout-ignore>
+            <line class="axis" x1="70" y1="330" x2="1010" y2="330"></line>
+            <line class="axis" x1="540" y1="20" x2="540" y2="640"></line>
+            <circle cx="540" cy="330" r="5" fill="#F5F1E8" opacity="0.72"></circle>
+          </g>
+
+          <circle cx="540" cy="330" r="310"
+                  fill="none" stroke="#4FE3C1" stroke-width="4" opacity="0.24"></circle>
+
+          <g id="s1-orbit" class="orbit-origin" data-layout-ignore>
+            <circle cx="850" cy="330" r="27" fill="none" stroke="#4FE3C1" stroke-width="4" opacity="0.45"></circle>
+            <circle cx="850" cy="330" r="13" fill="#4FE3C1"></circle>
+          </g>
+
+          <circle id="s1-circle" class="unit-circle draw-circle" cx="540" cy="330" r="310"></circle>
+
+          <path id="s1-arc"
+                d="M 850 330 A 310 310 0 0 0 286.1 152.3"
+                fill="none"
+                stroke="#FFB84D"
+                stroke-width="5"
+                stroke-linecap="round"
+                stroke-dasharray="800"
+                stroke-dashoffset="800"
+                opacity="0.85"></path>
+        </svg>
+      </div>
+    </section>
+
+    <section class="clip" id="s2" data-start="2" data-duration="5" data-track-index="0">
+      <div class="copy">
+        <h1 id="s2-title">Centered at the origin, the unit circle has radius 1.</h1>
+      </div>
+
+      <div class="visual">
+        <svg viewBox="0 0 1080 970" data-layout-ignore>
+          <g data-layout-ignore>
+            <line id="s2-axis-x" class="axis" x1="70" y1="330" x2="1010" y2="330"
+                  stroke-dasharray="940" stroke-dashoffset="940"></line>
+            <line id="s2-axis-y" class="axis" x1="540" y1="20" x2="540" y2="640"
+                  stroke-dasharray="620" stroke-dashoffset="620"></line>
+            <circle cx="540" cy="330" r="5" fill="#F5F1E8" opacity="0.72"></circle>
+          </g>
+
+          <circle id="s2-circle" class="unit-circle scale-origin" cx="540" cy="330" r="310"></circle>
+
+          <line id="s2-radius"
+                x1="540" y1="330" x2="850" y2="330"
+                stroke="#FFB84D"
+                stroke-width="10"
+                stroke-linecap="round"
+                stroke-dasharray="310"
+                stroke-dashoffset="310"></line>
+
+          <circle id="s2-halo" cx="850" cy="330" r="31"
+                  fill="none" stroke="#FFB84D" stroke-width="4" opacity="0"></circle>
+          <circle id="s2-dot" cx="850" cy="330" r="17"
+                  fill="#FFB84D" opacity="0"></circle>
+        </svg>
+
+        <div id="s2-number" class="overlay-label amber mini" style="left: 666px; top: 270px;">1</div>
+      </div>
+    </section>
+
+    <section class="clip" id="s3" data-start="7" data-duration="5" data-track-index="0">
+      <div class="copy">
+        <h1 id="s3-title">
+          Counterclockwise from +x:
+          <span class="formula"><span class="mint">x = cos θ</span>, <span class="amber">y = sin θ.</span></span>
+        </h1>
+      </div>
+
+      <div class="visual">
+        <svg viewBox="0 0 1080 970" data-layout-ignore>
+          <defs>
+            <marker id="s3-arrow" markerWidth="11" markerHeight="9" refX="9" refY="4.5" orient="auto">
+              <path d="M 0 0 L 0 9 L 10 4.5 Z" fill="#FFB84D"></path>
+            </marker>
+          </defs>
+
+          <g data-layout-ignore>
+            <line class="axis" x1="70" y1="330" x2="1010" y2="330"></line>
+            <line class="axis" x1="540" y1="20" x2="540" y2="640"></line>
+            <circle cx="540" cy="330" r="5" fill="#F5F1E8" opacity="0.72"></circle>
+          </g>
+
+          <circle class="unit-circle" cx="540" cy="330" r="310"></circle>
+
+          <line x1="540" y1="330" x2="646.1" y2="38.7"
+                stroke="#F5F1E8" stroke-width="5" stroke-linecap="round" opacity="0.72"></line>
+
+          <path id="s3-arc"
+                d="M 690 330 A 150 150 0 0 0 591.3 188.9"
+                fill="none"
+                stroke="#FFB84D"
+                stroke-width="6"
+                stroke-linecap="round"
+                stroke-dasharray="200"
+                stroke-dashoffset="200"
+                marker-end="url(#s3-arrow)"></path>
+
+          <g id="s3-orbit" class="orbit-origin" data-layout-ignore>
+            <circle id="s3-halo" cx="850" cy="330" r="31"
+                    fill="none" stroke="#4FE3C1" stroke-width="4" opacity="0.58"></circle>
+            <circle cx="850" cy="330" r="14"
+                    fill="#4FE3C1" filter="drop-shadow(0 0 12px rgba(79,227,193,0.65))"></circle>
+          </g>
+        </svg>
+
+        <div id="s3-proj-h" class="dashed-h" style="left: 540px; top: 36px; width: 0;"></div>
+        <div id="s3-proj-v" class="dashed-v" style="left: 643.5px; top: 38.7px; height: 0;"></div>
+        <div id="s3-theta" class="overlay-label amber mini" style="left: 674px; top: 176px;">θ</div>
+      </div>
+    </section>
+
+    <section class="clip" id="s4" data-start="12" data-duration="5" data-track-index="0">
+      <div class="copy">
+        <h1 id="s4-title">Drop lines: <span class="mint">cos</span> reads across, <span class="amber">sin</span> reads up.</h1>
+      </div>
+
+      <div class="visual">
+        <svg viewBox="0 0 1080 970" data-layout-ignore>
+          <g data-layout-ignore>
+            <line class="axis" x1="70" y1="330" x2="1010" y2="330"></line>
+            <line class="axis" x1="540" y1="20" x2="540" y2="640"></line>
+            <circle cx="540" cy="330" r="5" fill="#F5F1E8" opacity="0.72"></circle>
+          </g>
+
+          <circle class="unit-circle" cx="540" cy="330" r="310"></circle>
+        </svg>
+
+        <div id="s4-proj-h" class="dashed-h" style="left: 540px; top: 59px; width: 0;"></div>
+        <div id="s4-proj-v" class="dashed-v" style="left: 692.5px; top: 61.5px; height: 0;"></div>
+
+        <div id="s4-point" class="point-mover">
+          <div id="s4-dot-halo" class="halo"></div>
+          <div id="s4-dot" class="point"></div>
+        </div>
+
+        <div id="s4-cos-label" class="overlay-label mint" style="left: 738px; top: 42px;">cos θ</div>
+        <div id="s4-sin-label" class="overlay-label amber" style="left: 742px; top: 245px;">sin θ</div>
+      </div>
+    </section>
+
+    <section class="clip" id="s5" data-start="17" data-duration="5" data-track-index="0">
+      <div class="copy">
+        <h1 id="s5-title">
+          A right triangle gives
+          <span class="formula"><span class="amber">sin²θ</span> + <span class="mint">cos²θ</span> = 1.</span>
+        </h1>
+      </div>
+
+      <div class="visual">
+        <svg viewBox="0 0 1080 970" data-layout-ignore>
+          <g data-layout-ignore>
+            <line class="axis-faint" x1="100" y1="640" x2="950" y2="640"></line>
+            <line class="axis-faint" x1="420" y1="250" x2="420" y2="950"></line>
+            <circle cx="420" cy="640" r="5" fill="#F5F1E8" opacity="0.72"></circle>
+          </g>
+
+          <circle id="s5-circle" class="unit-circle soft scale-origin-five" cx="420" cy="640" r="380"></circle>
+
+          <line id="s5-leg-x"
+                x1="420" y1="640" x2="720" y2="640"
+                stroke="#4FE3C1"
+                stroke-width="9"
+                stroke-linecap="round"
+                stroke-dasharray="300"
+                stroke-dashoffset="300"></line>
+
+          <line id="s5-leg-y"
+                x1="720" y1="640" x2="720" y2="406"
+                stroke="#FFB84D"
+                stroke-width="9"
+                stroke-linecap="round"
+                stroke-dasharray="234"
+                stroke-dashoffset="234"></line>
+
+          <line id="s5-hyp"
+                x1="420" y1="640" x2="720" y2="406"
+                stroke="#F5F1E8"
+                stroke-width="9"
+                stroke-linecap="round"
+                stroke-dasharray="381"
+                stroke-dashoffset="381"></line>
+
+          <g id="s5-right-angle" data-layout-ignore>
+            <path d="M 720 610 L 750 610 L 750 640"
+                  fill="none"
+                  stroke="#F5F1E8"
+                  stroke-width="5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-dasharray="60"
+                  stroke-dashoffset="60"
+                  opacity="0"></path>
+          </g>
+
+          <circle id="s5-point" cx="720" cy="406" r="13"
+                  fill="#F5F1E8" opacity="0"
+                  filter="drop-shadow(0 0 12px rgba(245,241,232,0.42))"></circle>
+
+          <line id="s5-pulse"
+                x1="420" y1="640" x2="720" y2="406"
+                stroke="#FFB84D"
+                stroke-width="12"
+                stroke-linecap="round"
+                stroke-dasharray="72 310"
+                stroke-dashoffset="310"
+                opacity="0"></line>
+        </svg>
+
+        <div id="s5-cos-label" class="svg-label mint" style="left: 494px; top: 680px;">cos θ</div>
+        <div id="s5-sin-label" class="svg-label amber" style="left: 748px; top: 505px;">sin θ</div>
+        <div id="s5-one-label" class="svg-label" style="left: 550px; top: 438px;">1</div>
+      </div>
+    </section>
+
+    <section class="clip" id="s6" data-start="22" data-duration="4" data-track-index="0">
+      <div class="copy">
+        <h1 id="s6-title">
+          With cosine nonzero:
+          <span class="formula amber compact">tan θ = sin θ / cos θ.</span>
+        </h1>
+      </div>
+
+      <div class="visual">
+        <svg viewBox="0 0 1080 970" data-layout-ignore>
+          <g data-layout-ignore>
+            <line class="axis-faint" x1="120" y1="650" x2="930" y2="650"></line>
+            <line class="axis-faint" x1="470" y1="300" x2="470" y2="940"></line>
+            <circle cx="470" cy="650" r="5" fill="#F5F1E8" opacity="0.72"></circle>
+          </g>
+
+          <circle class="unit-circle soft" cx="470" cy="650" r="389"></circle>
+
+          <line id="s6-radial"
+                x1="470" y1="650" x2="790" y2="430"
+                stroke="#F5F1E8"
+                stroke-width="9"
+                stroke-linecap="round"
+                stroke-dasharray="389"
+                stroke-dashoffset="389"></line>
+
+          <rect id="s6-run"
+                x="470" y="645" width="0" height="10" rx="5"
+                fill="#4FE3C1"></rect>
+
+          <rect id="s6-rise"
+                x="785" y="430" width="10" height="0" rx="5"
+                fill="#FFB84D"></rect>
+
+          <circle id="s6-halo" cx="790" cy="430" r="32"
+                  fill="none" stroke="#F5F1E8" stroke-width="4" opacity="0.25"></circle>
+          <circle id="s6-dot" cx="790" cy="430" r="16"
+                  fill="#F5F1E8" opacity="0.55"></circle>
+        </svg>
+
+        <div id="s6-run-label" class="overlay-label mint" style="left: 570px; top: 680px; font-size: 56px;">run</div>
+        <div id="s6-rise-label" class="overlay-label amber" style="left: 815px; top: 510px; font-size: 56px;">rise</div>
+        <div id="s6-note-label" class="overlay-label note" style="left: 600px; top: 760px;">cos θ ≠ 0</div>
+      </div>
+    </section>
+
+    <section class="clip" id="s7" data-start="26" data-duration="4" data-track-index="0">
+      <div class="copy">
+        <h1 id="s7-title">The unit circle turns angle geometry into simple formulas.</h1>
+      </div>
+
+      <div class="visual">
+        <svg viewBox="0 0 1080 970" data-layout-ignore>
+          <g data-layout-ignore>
+            <line class="axis" x1="70" y1="330" x2="1010" y2="330"></line>
+            <line class="axis" x1="540" y1="20" x2="540" y2="640"></line>
+            <circle cx="540" cy="330" r="5" fill="#F5F1E8" opacity="0.72"></circle>
+          </g>
+
+          <circle id="s7-circle" class="unit-circle" cx="540" cy="330" r="310"
+                  filter="drop-shadow(0 0 14px rgba(79,227,193,0.18))"></circle>
+
+          <g id="s7-orbit" data-layout-ignore>
+            <circle id="s7-halo" cx="850" cy="330" r="35"
+                    fill="none" stroke="#4FE3C1" stroke-width="4" opacity="0.64"></circle>
+            <circle cx="850" cy="330" r="16"
+                    fill="#4FE3C1"
+                    filter="drop-shadow(0 0 18px rgba(79,227,193,0.85))"></circle>
+          </g>
+        </svg>
+
+        <div id="s7-proj-h" class="dashed-h" style="left: 540px; top: 36px; width: 106px; opacity: 0;"></div>
+        <div id="s7-proj-v" class="dashed-v" style="left: 643.5px; top: 38.7px; height: 291.3px; opacity: 0;"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#s1-title",
+      { scale: 0.96, y: -20 },
+      { scale: 1, y: 0, duration: 0.62, ease: "back.out(1.7)" },
+      0);
+    tl.to("#s1-title",
+      { scale: 1.018, duration: 0.12, ease: "power1.out" },
+      0.62);
+    tl.to("#s1-title",
+      { scale: 1, duration: 0.16, ease: "power2.out" },
+      0.74);
+    tl.fromTo("#s1-circle",
+      { attr: { "stroke-dashoffset": 1949 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 1.08, ease: "power2.inOut" },
+      0);
+    tl.fromTo("#s1-orbit",
+      { rotation: 0 },
+      { rotation: -145, duration: 1.55, ease: "power1.inOut" },
+      0.28);
+    tl.fromTo("#s1-arc",
+      { attr: { "stroke-dashoffset": 800 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 1, ease: "power2.out" },
+      0.76);
+
+    tl.fromTo("#s2-title",
+      { scale: 0.96, y: 22 },
+      { scale: 1, y: 0, duration: 0.68, ease: "back.out(1.6)" },
+      2);
+    tl.fromTo("#s2-axis-x",
+      { attr: { "stroke-dashoffset": 940 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 0.88, ease: "power3.out" },
+      2.18);
+    tl.fromTo("#s2-axis-y",
+      { attr: { "stroke-dashoffset": 620 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 0.95, ease: "power3.out" },
+      2.28);
+    tl.fromTo("#s2-circle",
+      { scale: 0.85, opacity: 0.4 },
+      { scale: 1, opacity: 1, duration: 1.02, ease: "back.out(1.3)" },
+      2.32);
+    tl.fromTo("#s2-radius",
+      { attr: { "stroke-dashoffset": 310 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 0.82, ease: "power2.inOut" },
+      3.34);
+    tl.fromTo("#s2-dot",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.32, ease: "back.out(2.4)" },
+      4.12);
+    tl.fromTo("#s2-number",
+      { opacity: 0, y: 14 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      4.16);
+    tl.fromTo("#s2-halo",
+      { opacity: 0 },
+      { opacity: 0.72, duration: 0.18, ease: "power2.out" },
+      4.16);
+    tl.to("#s2-halo",
+      { opacity: 0, duration: 0.46, ease: "power2.inOut" },
+      4.34);
+    tl.to("#s2-halo",
+      { opacity: 0.72, duration: 0.16, ease: "power2.out" },
+      4.8);
+    tl.to("#s2-halo",
+      { opacity: 0, duration: 0.46, ease: "power2.inOut" },
+      4.96);
+    tl.to("#s2-halo",
+      { opacity: 0.72, duration: 0.16, ease: "power2.out" },
+      5.42);
+    tl.to("#s2-halo",
+      { opacity: 0, duration: 0.46, ease: "power2.inOut" },
+      5.58);
+    tl.to("#s2-halo",
+      { opacity: 0.72, duration: 0.16, ease: "power2.out" },
+      6.04);
+    tl.to("#s2-halo",
+      { opacity: 0, duration: 0.46, ease: "power2.inOut" },
+      6.2);
+    tl.to("#s2-halo",
+      { opacity: 0.72, duration: 0.16, ease: "power2.out" },
+      6.66);
+
+    tl.fromTo("#s3-title",
+      { scale: 0.96, y: 22 },
+      { scale: 1, y: 0, duration: 0.68, ease: "back.out(1.55)" },
+      7);
+    tl.fromTo("#s3-arc",
+      { attr: { "stroke-dashoffset": 200 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 0.85, ease: "power2.out" },
+      7.2);
+    tl.fromTo("#s3-orbit",
+      { rotation: 0 },
+      { rotation: -70, duration: 1.58, ease: "power1.inOut" },
+      7.28);
+    tl.fromTo("#s3-proj-h",
+      { width: 0 },
+      { width: 106, duration: 0.72, ease: "power2.out" },
+      7.72);
+    tl.fromTo("#s3-proj-v",
+      { height: 0 },
+      { height: 291.3, duration: 0.78, ease: "power2.out" },
+      8.05);
+    tl.fromTo("#s3-theta",
+      { opacity: 0, scale: 0.7 },
+      { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(2)" },
+      8.05);
+    tl.to("#s3-halo",
+      { opacity: 0, duration: 0.62, ease: "power2.inOut" },
+      9.18);
+    tl.to("#s3-halo",
+      { opacity: 0.58, duration: 0.16, ease: "power2.out" },
+      9.8);
+    tl.to("#s3-halo",
+      { opacity: 0, duration: 0.62, ease: "power2.inOut" },
+      9.96);
+    tl.to("#s3-halo",
+      { opacity: 0.58, duration: 0.16, ease: "power2.out" },
+      10.58);
+    tl.to("#s3-halo",
+      { opacity: 0, duration: 0.6, ease: "power2.inOut" },
+      10.74);
+    tl.to("#s3-halo",
+      { opacity: 0.58, duration: 0.16, ease: "power2.out" },
+      11.34);
+    tl.to("#s3-halo",
+      { opacity: 0, duration: 0.42, ease: "power2.inOut" },
+      11.5);
+
+    tl.fromTo("#s4-title",
+      { scale: 0.96, y: 22 },
+      { scale: 1, y: 0, duration: 0.68, ease: "back.out(1.55)" },
+      12);
+    tl.fromTo("#s4-point",
+      { x: -75, y: -21, opacity: 0.65 },
+      { x: 0, y: 0, opacity: 1, duration: 1.28, ease: "power2.inOut" },
+      12.58);
+    tl.fromTo("#s4-proj-h",
+      { width: 0 },
+      { width: 155, duration: 0.72, ease: "power2.out" },
+      13.05);
+    tl.fromTo("#s4-proj-v",
+      { height: 0 },
+      { height: 268.5, duration: 0.75, ease: "power2.out" },
+      13.38);
+    tl.fromTo("#s4-cos-label",
+      { x: -34 },
+      { x: 0, duration: 0.5, ease: "power3.out" },
+      13.78);
+    tl.fromTo("#s4-sin-label",
+      { y: 36 },
+      { y: 0, duration: 0.52, ease: "power3.out" },
+      14.1);
+    tl.to("#s4-dot-halo",
+      { opacity: 0, duration: 0.62, ease: "power2.inOut" },
+      14.78);
+    tl.to("#s4-dot-halo",
+      { opacity: 0.58, duration: 0.16, ease: "power2.out" },
+      15.4);
+    tl.to("#s4-dot-halo",
+      { opacity: 0, duration: 0.62, ease: "power2.inOut" },
+      15.56);
+    tl.to("#s4-dot-halo",
+      { opacity: 0.58, duration: 0.16, ease: "power2.out" },
+      16.18);
+    tl.to("#s4-dot-halo",
+      { opacity: 0, duration: 0.56, ease: "power2.inOut" },
+      16.34);
+
+    tl.fromTo("#s5-title",
+      { scale: 0.96, y: 22 },
+      { scale: 1, y: 0, duration: 0.72, ease: "back.out(1.55)" },
+      17);
+    tl.fromTo("#s5-circle",
+      { opacity: 0.08 },
+      { opacity: 0.28, duration: 0.78, ease: "power2.out" },
+      17.1);
+    tl.fromTo("#s5-leg-x",
+      { attr: { "stroke-dashoffset": 300 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 0.58, ease: "power2.out" },
+      17.35);
+    tl.fromTo("#s5-leg-y",
+      { attr: { "stroke-dashoffset": 234 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 0.58, ease: "power2.out" },
+      17.82);
+    tl.fromTo("#s5-hyp",
+      { attr: { "stroke-dashoffset": 381 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 0.66, ease: "power2.out" },
+      18.24);
+    tl.fromTo("#s5-cos-label",
+      { x: -20 },
+      { x: 0, duration: 0.45, ease: "power3.out" },
+      18.18);
+    tl.fromTo("#s5-sin-label",
+      { y: 20 },
+      { y: 0, duration: 0.45, ease: "power3.out" },
+      18.35);
+    tl.fromTo("#s5-one-label",
+      { opacity: 0, scale: 0.75 },
+      { opacity: 1, scale: 1, duration: 0.42, ease: "back.out(2)" },
+      18.1);
+    tl.fromTo("#s5-right-angle",
+      { attr: { "stroke-dashoffset": 60 }, opacity: 0 },
+      { attr: { "stroke-dashoffset": 0 }, opacity: 1, duration: 0.45, ease: "power2.out" },
+      18.55);
+    tl.fromTo("#s5-point",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.35, ease: "power2.out" },
+      18.72);
+    tl.fromTo("#s5-pulse",
+      { opacity: 0, attr: { "stroke-dashoffset": 310 } },
+      { opacity: 1, attr: { "stroke-dashoffset": 0 }, duration: 2.15, ease: "none" },
+      19);
+    tl.to("#s5-pulse",
+      { opacity: 0, duration: 0.35, ease: "power2.out" },
+      21.15);
+
+    tl.fromTo("#s6-title",
+      { scale: 0.96, y: 22 },
+      { scale: 1, y: 0, duration: 0.7, ease: "back.out(1.55)" },
+      22);
+    tl.fromTo("#s6-radial",
+      { attr: { "stroke-dashoffset": 389 } },
+      { attr: { "stroke-dashoffset": 0 }, duration: 0.95, ease: "power2.inOut" },
+      22.5);
+    tl.fromTo("#s6-run",
+      { width: 0 },
+      { width: 320, duration: 0.88, ease: "power2.out" },
+      23.15);
+    tl.fromTo("#s6-rise",
+      { height: 0 },
+      { height: 220, duration: 0.9, ease: "power2.out" },
+      23.38);
+    tl.fromTo("#s6-run-label",
+      { x: -24 },
+      { x: 0, duration: 0.5, ease: "power3.out" },
+      23.75);
+    tl.fromTo("#s6-rise-label",
+      { y: 22 },
+      { y: 0, duration: 0.5, ease: "power3.out" },
+      23.88);
+    tl.fromTo("#s6-note-label",
+      { y: 18 },
+      { y: 0, duration: 0.52, ease: "back.out(1.6)" },
+      23.95);
+    tl.fromTo("#s6-dot",
+      { opacity: 0.55 },
+      { opacity: 1, duration: 0.34, ease: "power2.out" },
+      23.95);
+    tl.to("#s6-run",
+      { width: 334, duration: 0.38, ease: "power2.out" },
+      24.36);
+    tl.to("#s6-rise",
+      { height: 234, duration: 0.38, ease: "power2.out" },
+      24.36);
+    tl.to("#s6-run",
+      { width: 320, duration: 0.52, ease: "power2.inOut" },
+      24.74);
+    tl.to("#s6-rise",
+      { height: 220, duration: 0.52, ease: "power2.inOut" },
+      24.74);
+    tl.to("#s6-halo",
+      { opacity: 0, duration: 0.5, ease: "power2.inOut" },
+      25.35);
+    tl.to("#s6-halo",
+      { opacity: 0.25, duration: 0.1, ease: "power2.out" },
+      25.85);
+
+    tl.fromTo("#s7-title",
+      { scale: 0.96, y: 30 },
+      { scale: 1, y: 0, duration: 0.82, ease: "back.out(1.45)" },
+      26);
+    tl.fromTo("#s7-circle",
+      { opacity: 0.65 },
+      { opacity: 1, duration: 0.84, ease: "power2.out" },
+      26.12);
+    tl.set("#s7-orbit", { x: 0, y: 0 }, 26.2);
+
+    tl.to("#s7-orbit", { x: -1.2, y: -27, duration: 0.15, ease: "none" }, 26.35);
+    tl.to("#s7-orbit", { x: -4.8, y: -53.8, duration: 0.15, ease: "none" }, 26.5);
+    tl.to("#s7-orbit", { x: -10.6, y: -80.2, duration: 0.15, ease: "none" }, 26.65);
+    tl.to("#s7-orbit", { x: -18.7, y: -106, duration: 0.15, ease: "none" }, 26.8);
+    tl.to("#s7-orbit", { x: -29, y: -131, duration: 0.15, ease: "none" }, 26.95);
+    tl.to("#s7-orbit", { x: -41.6, y: -155, duration: 0.15, ease: "none" }, 27.1);
+    tl.to("#s7-orbit", { x: -56.1, y: -177.8, duration: 0.15, ease: "none" }, 27.25);
+    tl.to("#s7-orbit", { x: -72.5, y: -199.3, duration: 0.15, ease: "none" }, 27.4);
+    tl.to("#s7-orbit", { x: -90.8, y: -219.2, duration: 0.15, ease: "none" }, 27.55);
+    tl.to("#s7-orbit", { x: -110.7, y: -237.4, duration: 0.15, ease: "none" }, 27.7);
+    tl.to("#s7-orbit", { x: -132.2, y: -253.9, duration: 0.15, ease: "none" }, 27.85);
+    tl.to("#s7-orbit", { x: -155, y: -268.5, duration: 0.15, ease: "none" }, 28);
+    tl.to("#s7-orbit", { x: -179, y: -281, duration: 0.15, ease: "none" }, 28.15);
+    tl.to("#s7-orbit", { x: -204, y: -291.3, duration: 0.15, ease: "none" }, 28.3);
+
+    tl.fromTo("#s7-proj-h",
+      { opacity: 0 },
+      { opacity: 0.18, duration: 0.22, ease: "power2.out" },
+      28.5);
+    tl.to("#s7-proj-h",
+      { opacity: 0, duration: 0.22, ease: "power2.in" },
+      28.72);
+    tl.fromTo("#s7-proj-v",
+      { opacity: 0 },
+      { opacity: 0.18, duration: 0.22, ease: "power2.out" },
+      28.98);
+    tl.to("#s7-proj-v",
+      { opacity: 0, duration: 0.22, ease: "power2.in" },
+      29.2);
+    tl.fromTo("#s7-proj-h",
+      { opacity: 0 },
+      { opacity: 0.78, duration: 0.42, ease: "power2.out" },
+      29.32);
+    tl.fromTo("#s7-proj-v",
+      { opacity: 0 },
+      { opacity: 0.78, duration: 0.42, ease: "power2.out" },
+      29.52);
+    tl.to("#s7-halo",
+      { opacity: 0, duration: 0.3, ease: "power2.inOut" },
+      28.62);
+    tl.to("#s7-halo",
+      { opacity: 0.64, duration: 0.16, ease: "power2.out" },
+      28.92);
+    tl.to("#s7-halo",
+      { opacity: 0.12, duration: 0.24, ease: "power2.inOut" },
+      29.08);
+    tl.to("#s7-halo",
+      { opacity: 0.64, duration: 0.16, ease: "power2.out" },
+      29.32);
+    tl.to("#s7-halo",
+      { opacity: 0.24, duration: 0.18, ease: "power2.inOut" },
+      29.48);
+    tl.to("#s7-halo",
+      { opacity: 0.64, duration: 0.12, ease: "power2.out" },
+      29.66);
+    tl.to("#s7-circle",
+      { scale: 1.012, duration: 0.3, ease: "power2.out" },
+      28.55);
+    tl.to("#s7-circle",
+      { scale: 1, duration: 0.45, ease: "power2.inOut" },
+      28.85);
+
+    window.__timelines = window.__timelines || {};
+    window.__timelines["main"] = tl;
+  </script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+{
+  "title": "Why Is the Sky Blue? (20 Seconds)",
+  "look": "Flat geometric vector infographic on a deep navy field: bold condensed sans-serif type, simple SVG shapes (sun, prism, molecules, wave paths), thin-line diagrams, one accent blue glow and one warm orange highlight, everything drawn clean and centered for a phone screen.",
+  "palette": {
+    "background": "#0B1026",
+    "text": "#F2F6FF",
+    "accents": [
+      "#4DA3FF",
+      "#FF8A3D"
+    ]
+  },
+  "scenes": [
+    {
+      "start": 0,
+      "duration": 2,
+      "text": "Why is the sky blue? Here's the simple answer.",
+      "visual": "Huge bold question centered on navy, with a small flat sun circle near the top and a thin curved horizon line low in frame; a single blue dot pulses beside the type.",
+      "motion": "GSAP: type scales from 1.12 to 1.0 with a soft settle while fading up over 0.5s; sun circle eases down 40px; blue dot pulses once; hold to 2s."
+    },
+    {
+      "start": 2,
+      "duration": 3,
+      "text": "Sunlight looks white, but it's really every color mixed.",
+      "visual": "White beam from a yellow sun entering a triangular SVG prism at center, fanning out below into separate orange, blue and violet rays.",
+      "motion": "GSAP timeline: white beam draws along its path with stroke-dashoffset, prism triangle pops in at 2.4s, colored rays stagger outward and fade up in sequence; sun holds."
+    },
+    {
+      "start": 5,
+      "duration": 4,
+      "text": "Air scatters short blue waves harder than long red ones.",
+      "visual": "Three small molecule dots mid-frame; a short tight blue wave bounces off them in several directions, while a long stretched orange wave passes straight through.",
+      "motion": "GSAP: molecule dots fade in, short blue wave path animates with repeated bounces (motionPath), long orange wave travels smoothly left to right; both loop once, staggered by 0.3s."
+    },
+    {
+      "start": 9,
+      "duration": 3,
+      "text": "Scattered blue arrives at your eyes from every direction.",
+      "visual": "Simple eye icon at bottom center; thin blue rays fan in from the left, right, top and diagonal, while one orange ray stops short and fades.",
+      "motion": "GSAP: eye icon scales in, blue rays draw in from four directions with staggered 0.15s delays, orange ray draws halfway then fades out; text holds."
+    },
+    {
+      "start": 12,
+      "duration": 4,
+      "text": "At sunset, blue scatters away — red and orange reach you.",
+      "visual": "Low sun on a horizon line at bottom, a thick orange atmosphere band above it; blue particles scatter upward and outward, one orange beam continues to a small eye at right.",
+      "motion": "GSAP: sun drops to the horizon over 1s, blue dots burst upward with slight randomness, orange beam draws to the eye, sky band shifts from blue toward orange."
+    },
+    {
+      "start": 16,
+      "duration": 4,
+      "text": "The sky is blue because air scatters blue light.",
+      "visual": "Full-frame blue gradient dome over a thin dark horizon with one molecule icon and a small blue arrow bouncing inside it; bold takeaway line centered.",
+      "motion": "GSAP: blue gradient wipes up from the horizon to fill the frame, molecule icon pops in, arrow bounces once along a short path, takeaway text fades up at 17s and holds sharp until 20s."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "title": "Sin, Cos & Tan: The Unit Circle",
+  "look": "Dark editorial math explainer with oversized geometric sans-serif type, chunky equations, rounded inline-SVG linework, a faint coordinate grid, and snappy GSAP wipes and spring pops.",
+  "palette": {
+    "background": "#0B1020",
+    "text": "#F5F1E8",
+    "accents": [
+      "#4FE3C1",
+      "#FFB84D"
+    ]
+  },
+  "scenes": [
+    {
+      "start": 0,
+      "duration": 2,
+      "text": "Every angle hides a point: (cos θ, sin θ).",
+      "visual": "Large outlined unit circle with crossing coordinate axes and a bright dot tracing its edge; no extra labels.",
+      "motion": "Hook line snaps in with a fast scale-and-settle; the circle draws via stroke-dash offset while the dot makes a quick orbit behind it."
+    },
+    {
+      "start": 2,
+      "duration": 5,
+      "text": "Centered at the origin, the unit circle has radius 1.",
+      "visual": "Circle centered on the axes’ origin, with one radius extended to a dot on the right and a small numeral 1.",
+      "motion": "Axes draw outward, the circle expands from 0.85 scale, and the radius line extends to the right before the dot snaps into place."
+    },
+    {
+      "start": 7,
+      "duration": 5,
+      "text": "Counterclockwise from +x: x = cos θ, y = sin θ.",
+      "visual": "Dot rotating counterclockwise around the circle, with a curved angle arrow from the positive x-axis and dashed horizontal and vertical projections.",
+      "motion": "The angle arc sweeps from 0 to about 70 degrees; the dot follows on an eased path while both projection lines grow toward it."
+    },
+    {
+      "start": 12,
+      "duration": 5,
+      "text": "Drop lines: cos reads across, sin reads up.",
+      "visual": "Point above the x-axis with a mint horizontal projection labeled cos θ and an amber vertical projection labeled sin θ.",
+      "motion": "Dashed projection lines draw in sequentially; the cos label slides right, the sin label rises, and the point eases to a new angle."
+    },
+    {
+      "start": 17,
+      "duration": 5,
+      "text": "A right triangle gives sin²θ + cos²θ = 1.",
+      "visual": "Right triangle from the origin to the point and down to the x-axis; legs labeled cos θ and sin θ, radius labeled 1.",
+      "motion": "Triangle edges draw in sequence, the right-angle corner locks with a small spring, and a pulse travels around the hypotenuse to emphasize radius 1."
+    },
+    {
+      "start": 22,
+      "duration": 4,
+      "text": "With cosine nonzero: tan θ = sin θ / cos θ.",
+      "visual": "Line from the origin through the circle point, with its horizontal run labeled run, vertical rise labeled rise, and a small cos θ ≠ 0 note.",
+      "motion": "The radial line extends to the point, run and rise bars grow perpendicular to the axes, and the matching bars pulse once to show the ratio."
+    },
+    {
+      "start": 26,
+      "duration": 4,
+      "text": "The unit circle turns angle geometry into simple formulas.",
+      "visual": "Clean final unit circle with one luminous point, coordinate crosshair, and softly glowing projection lines; no additional words.",
+      "motion": "The point completes a final smooth orbit as projection lines echo in sequence, then everything settles around the point while the takeaway rises into place."
+    }
+  ]
+}
