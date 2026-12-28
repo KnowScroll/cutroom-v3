@@ -6,7 +6,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
 - In flight: #6: the owner's thinking test, then the two final reels
-- Next action: runs 10 and 11, then runs 12 and 13 on the merged code, report, stop
+- Next action: run 11, then runs 12 and 13 on the merged code, report, stop
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - Order set by the owner (2026-12-29, evening): finish the thinking test (runs 6 to 11), make both briefs at the best setting (runs 12 and 13), then **stop building**. The owner watches the next day and decides about A and B later; B is not built before that, and no later issue is started.
 
@@ -51,6 +51,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 6, part 1 | #13 | 80ab19a | the render step: 24 tests; real renders of 20 s took 27 to 41 s, and the videos of runs 1 and 2 play |
 | 6, part 2 | #14 | 45f722c | causes seen in runs 1 and 2, and `CUTROOM_THINKING`: 26 tests; runs 4 and 5 were made on it (9bc6ad3) and show words never covered and one place through the reel; the pictures and the facts are not good enough yet |
 | 6, part 3 | #15 | c61da2d | the plan explains first, scenes that hide the stage are sent back, the words cannot be moved: 32 tests; three review rounds, the last two small changes read by the orchestrator only; on saved scenes it names the three blank scenes of run 8 and nothing in run 1. Not verified: no reel has been made with it yet |
+| 6, part 4 | #16 | 114c928 | a call that thinks until the token limit is made once more without thinking, with a note in the log: 33 tests with a fake server. Not verified: no real call has gone that way yet |
 
 ## Notes for the orchestrator
 
