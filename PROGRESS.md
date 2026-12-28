@@ -13,7 +13,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 
 | #   | issue | brief | variant | wall s | tokens in | tokens out | result | folder under `var/runs/` |
 | --- | ----- | ----- | ------- | ------ | --------- | ---------- | ------ | ------------------------ |
-| 1   | 6     | sky-blue | A, no render step yet | | | | started 2026-12-29 | |
+| 1   | 6     | sky-blue | A, thinking `medium` (`low` for the choice) | 1292 | 61k | 253k | video made; 0 errors, 0 cards, 4 look problems sent back. The fix of s5 painted a blue wash over its own words and no check saw it | `20261228T192606217Z-sky-blue` |
+| 2   | 6     | sky-blue | A, thinking `off` in every step | | | | started 2026-12-29 | `20261228T194830049Z-sky-blue-off` |
 
 ## The owner's runs, for comparison
 
