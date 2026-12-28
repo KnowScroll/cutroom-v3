@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #2 (sonnet)
-- Next action: review and merge #2, then #3
+- In flight: #3 (opus)
+- Next action: review and merge #3, then #4
 - Ruling (issue 6): not made
 
 ## Real runs (budget 60)
@@ -31,6 +31,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | issue | PR  | commit | verified |
 | ----- | --- | ------ | -------- |
 | 1     | #7  | a74575a | CP0: checks green on GitHub for the PR and for `main`; the four checks pass locally; no browser, no secret |
+| 2     | #8  | 41968d2 | the four checks pass locally and on GitHub; the reviewer ran the client against a local fake server. Not verified: MiniMax's real events (first real run) |
 
 ## Notes for the orchestrator
 
