@@ -17,7 +17,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 2   | 6     | sky-blue | A, thinking `off` in every step | 67, render 30 | 30k | 13k | video made; 0 errors, 0 cards, 2 look problems sent back, one not cured (rays across the words of s3). The pictures do not explain the subject | `20261228T194830049Z-sky-blue-off` |
 | 3   | 6     | sky-blue | A, thinking `low` in every step | stopped after 764 | 35k | 166k | stopped by the owner while the scenes were being written; no page. The same setup as run 1 in effect: MiniMax-M3 ignores the thinking level, it is only on or off | `20261228T195240387Z-sky-blue-low` |
 | 4   | 6     | sky-blue | A, thinking off, PR #14 (9bc6ad3) | 98 with the render | 41k | 16k | video made; 0 errors, 0 cards, 3 look problems sent back. One place through the whole reel, words never covered. Wrong: two scenes moved the words with their own css, a blue ray on the blue sky, the sun's rays beside the sun | `20261228T200958444Z-sky-blue-r4` |
-| 5   | 6     | sin-cos-circle | A, thinking off, PR #14 (9bc6ad3) | | | | started 2026-12-29 | |
+| 5   | 6     | sin-cos-circle | A, thinking off, PR #14 (9bc6ad3) | 97 with the render | 60k | 12k | video made; 0 errors, 0 cards, 2 look problems sent back. One circle through the whole reel. Wrong: the words swap sine and cosine, the dot starts at the top so no triangle forms, two empty names, a disc over the lines in s4, words moved in s6 | `20261228T201200157Z-sin-cos-r5` |
 
 ## The owner's runs, for comparison
 
