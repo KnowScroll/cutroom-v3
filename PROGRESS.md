@@ -6,9 +6,9 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
 - In flight: #6 (opus): second round of fixes from real reels 4 and 5, branch `claude/6-second-round`
-- Next action: finish runs 6 to 11, both briefs at the best setting, then stop and show the owner
+- Next action: runs 10 and 11, review and merge PR #15, runs 12 and 13 on it, report, stop
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
-- Order set by the owner: finish the thinking test (runs 6 to 11), make both briefs at the best setting, then stop and show them. No later issue is started before that.
+- Order set by the owner (2026-12-29, evening): finish the thinking test (runs 6 to 11), make both briefs at the best setting (runs 12 and 13), then **stop building**. The owner watches the next day and decides about A and B later; B is not built before that, and no later issue is started.
 
 ## Real runs (budget 60)
 
