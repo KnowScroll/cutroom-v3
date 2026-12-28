@@ -6,9 +6,9 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
 - In flight: #6 (opus): second round of fixes from real reels 4 and 5, branch `claude/6-second-round`
-- Next action: finish runs 6 to 12, both briefs at the best setting, then stop and show the owner
+- Next action: finish runs 6 to 10, both briefs at the best setting, then stop and show the owner
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
-- Order set by the owner: finish the thinking test (runs 6 to 12), make both briefs at the best setting, then stop and show them. No later issue is started before that.
+- Order set by the owner: finish the thinking test (runs 6 to 10), make both briefs at the best setting, then stop and show them. No later issue is started before that.
 
 ## Real runs (budget 60)
 
@@ -23,9 +23,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 7   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage and the scenes | 671 with the render | 55k | 254k | video made; 0 errors, 0 cards, 5 look problems sent back. The dot, the radius and the height are drawn right. Wrong: the triangle in s5 and s6 (the plan puts the right angle at the centre), the fraction in s8, another ground in s1 and s9 | `20261228T202503054Z-sin-cos-r7-build` |
 | 8   | 6     | sin-cos-circle | the owner's experiment: thinking for the plan, the stage and the scenes | 986 with the render | 61k | 265k | video made; 0 errors, 0 cards, 2 look problems sent back. The facts and the triangle are right, and most scenes show their sentence. s1, s4 and s10 paint their own sheet over the circle, so the first and last scene are empty; the look saw it and sent it to the stage's writer, who could not cure it | `20261228T203623955Z-sin-cos-r8-plan-build` |
 | 9   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the fixes | | | | started 2026-12-29 | |
-| 10  | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the look | | | | after run 9 | |
-| 11  | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes, the look and the fixes | | | | after run 10 | |
-| 12  | 6     | sin-cos-circle | the owner's experiment: thinking in every step | | | | after run 11 | |
+| 10  | 6     | sin-cos-circle | the owner's experiment: thinking in every step | | | | after run 9 | |
 
 ## The owner's runs, for comparison
 
@@ -61,3 +59,4 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 - **For plan issue 15 (still stretches).** `#pulse`, a 1 px point that paints nothing, jumps once per scene so that HyperFrames does not call a reel of standing scenes broken. A clean check therefore does not prove movement; our own check must ignore `#pulse`.
 - **Thinking is off in every real run from run 4 on** (the owner, 2026-12-29). MiniMax's documentation: "`MiniMax-M3` does not support tuning thinking depth and ignores `output_config.effort`".
 - **For the owner at the end.** After the fixes that follow the look nobody looks again, so a fix that makes a scene worse is kept unless the check finds an error. A second look at the changed scenes would be a new step in design §3.
+- **The plan needs thinking** (the owner, 2026-12-29, after runs 5 to 8). Two variations without it, build and look, and build, look and fix, were dropped from the experiment for that reason.
