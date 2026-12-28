@@ -20,7 +20,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 5   | 6     | sin-cos-circle | A, thinking off, PR #14 (9bc6ad3) | 97 with the render | 60k | 12k | video made; 0 errors, 0 cards, 2 look problems sent back. One circle through the whole reel. Wrong: the words swap sine and cosine, the dot starts at the top so no triangle forms, two empty names, a disc over the lines in s4, words moved in s6 | `20261228T201200157Z-sin-cos-r5` |
 | 6   | 6     | sin-cos-circle | the owner's experiment: thinking for the plan only | | | | started 2026-12-29 | |
 | 7   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the look | | | | after run 6 | |
-| 8   | 6     | sin-cos-circle | the owner's experiment: thinking in every step | | | | after run 7 | |
+| 8   | 6     | sin-cos-circle | the owner's experiment: thinking in every step | | | | last | |
+| 9   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage and the scenes only | | | | after run 7, before run 8 | |
 
 ## The owner's runs, for comparison
 
