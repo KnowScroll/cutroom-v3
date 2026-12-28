@@ -13,6 +13,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 
 | #   | issue | brief | variant | wall s | tokens in | tokens out | result | folder under `var/runs/` |
 | --- | ----- | ----- | ------- | ------ | --------- | ---------- | ------ | ------------------------ |
+| 1   | 6     | sky-blue | A, no render step yet | | | | started 2026-12-29 | |
 
 ## The owner's runs, for comparison
 
@@ -43,3 +44,4 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 - **Merging.** `gh pr merge --squash` writes the account's display name into the public commit (it did for a74575a, PR #7). The owner does not approve sending their name anywhere, so pull requests are merged this way instead: squash the branch into one commit on top of `main` with the repository's no-reply identity, push it to the PR branch, wait for green, fast-forward `main` to that same commit. GitHub then marks the pull request merged.
 - **cutroom-v2-dev.** One `git fetch` was run there on 2026-12-28 before the read-only rule was applied to it. It refreshed remote branches only; no file, branch or commit of the owner's changed. Not repeated.
 - **How the shared stage is held (#4).** One extra model call draws the shared things and the backdrop. The page holds that drawing once per scene, so a scene can move it but not redraw it, and nothing carries over a cut. Design §3 describes one layer outside the scenes; that is an implementation detail the coder may change. The first real runs must show whether a thing jumping back at a cut is visible.
+- **For plan issue 15 (still stretches).** `#pulse`, a 1 px point that paints nothing, jumps once per scene so that HyperFrames does not call a reel of standing scenes broken. A clean check therefore does not prove movement; our own check must ignore `#pulse`.
