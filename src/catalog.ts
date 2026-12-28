@@ -186,7 +186,6 @@ export async function choosePieces(options: {
                   .join('\n\n'),
               },
             ],
-            effort: 'low',
           },
           schema: z.record(z.string(), z.string()),
           check: (answer) =>

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { FRAME, show, type Plan } from './plan.ts';
+import { FRAME, show, VIEW_BOX, type Plan } from './plan.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
 const letters = z.object({ size: z.number(), weight: z.number() });
@@ -22,6 +22,7 @@ const lookShape = z.object({
   line: z.object({
     outline: z.number(),
     arrow: z.number(),
+    thick: z.number(),
     panel: z.number(),
     background: z.number(),
   }),
@@ -45,9 +46,9 @@ export function readLook(): Look {
   return lookShape.parse(JSON.parse(readFileSync(file, 'utf8')));
 }
 
-/** The shared stage as it was drawn, the inside of one svg per drawing. */
+/** The shared stage as it was drawn, the inside of one svg per drawing, all in px of the frame. */
 export interface Stage {
-  /** The place behind every scene, as large as the frame. */
+  /** The place behind every scene. */
   backdrop: string;
   /** The plan's stage things, back to front. */
   things: { id: string; svg: string }[];
@@ -79,16 +80,13 @@ export function colours(look: Look): { palette: [string, string][]; grounds: [st
  */
 export function stageIn(sceneId: string, plan: Plan, stage: Stage): string {
   return stage.things
-    .flatMap(({ id, svg }) => {
-      const thing = plan.stage.find((one) => one.id === id);
-      if (!thing?.scenes.includes(sceneId)) return [];
-      const { x, y, width, height } = thing;
-      const box = `left:${px(x - width / 2)};top:${px(y - height / 2)};width:${px(width)};height:${px(height)}`;
+    .filter(({ id }) => plan.stage.find((one) => one.id === id)?.scenes.includes(sceneId))
+    .map(({ id, svg }) => {
       const inside = svg.replace(
         new RegExp(`((?<![\\w-])id\\s*=\\s*["']?|#)${id}-`, 'g'),
         `$1${sceneId}-${id}-`,
       );
-      return `<div class="thing" style="${box}"><svg id="${sceneId}-${id}" viewBox="0 0 ${String(width)} ${String(height)}">${inside}</svg></div>`;
+      return `<g id="${sceneId}-${id}">${inside}</g>`;
     })
     .join('\n');
 }
@@ -115,8 +113,8 @@ function style(look: Look): string {
   const letters = ({ size, weight }: Look['type']['label']) =>
     `font-size: ${px(size)}; font-weight: ${String(weight)};`;
   const board = `background: var(--paper); border: ${px(line.panel)} solid var(--ink); border-radius: ${px(look.radius)};`;
-  const stroke = (width: number) =>
-    `stroke: var(--ink); stroke-width: ${px(width)}; stroke-linejoin: round; stroke-linecap: round;`;
+  // An attribute loses to any rule. So a line drawn in a colour and width of its own is left alone.
+  const without = (attribute: string) => `:where(:not([${attribute}], [${attribute}] *))`;
   return `:root { ${variables.join(' ')} }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; overflow: hidden; }
@@ -124,18 +122,33 @@ html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; over
 #backdrop, .clip, .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 #pulse { position: absolute; width: 1px; height: 1px; }
 svg { display: block; overflow: visible; }
-.thing { position: absolute; }
-.thing svg { width: 100%; height: 100%; }
 .words { position: absolute; left: ${px(spacing.side)}; right: ${px(spacing.side)}; bottom: ${px(FRAME.height - spacing.textBottom)}; min-height: ${px(spacing.textBottom - spacing.textTop)}; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; ${board} }
 .words span { display: inline-block; }
 .headline { ${letters(type.headline)} line-height: 1.05; }
 .label, .tag { ${letters(type.label)} line-height: 1.15; }
 .tag { position: absolute; padding: 6px 26px; white-space: nowrap; ${board} }
-.ink { ${stroke(line.outline)} }
-.arrow { fill: none; ${stroke(line.arrow)} }
+.ink, .arrow, .thick { stroke-linejoin: round; stroke-linecap: round; }
+.ink${without('stroke')}, .arrow${without('stroke')} { stroke: var(--ink); }
+.ink${without('stroke-width')} { stroke-width: ${px(line.outline)}; }
+.arrow${without('stroke-width')} { stroke-width: ${px(line.arrow)}; }
+.arrow, .thick { fill: none; }
+.thick${without('stroke')} { stroke: var(--follow); }
+.thick${without('stroke-width')} { stroke-width: ${px(line.thick)}; }
 .quiet { opacity: ${String(look.backgroundOpacity)}; stroke-width: ${px(line.background)}; }
-.draw { stroke-dasharray: 100 120; stroke-dashoffset: 110; }`;
+.draw { stroke-dasharray: 100 120; stroke-dashoffset: 110; }
+${ORDER}`;
 }
+
+/**
+ * What a scene writes lies in the order it wrote it, and the words and names on top of it all.
+ * HyperFrames cannot find words that a drawing covers: it takes only html boxes for covers, and
+ * measures contrast with what is behind the words. In a layer `!important` wins over every rule of
+ * a scene, its own `!important` too.
+ */
+const ORDER = `@layer order {
+.clip, .clip > * { z-index: auto !important; isolation: isolate !important; }
+.clip > .words, .clip > .tag { position: absolute !important; z-index: 1 !important; }
+}`;
 
 /**
  * Makes `#pulse`, a point that paints nothing, jump once in every scene, between two moments of a
@@ -175,15 +188,15 @@ ${scenes
 </head>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${show(seconds)}" ${size}>
-<div id="backdrop" data-layout-ignore><svg viewBox="0 0 ${String(FRAME.width)} ${String(FRAME.height)}">${stage.backdrop}</svg></div>
+<div id="backdrop" data-layout-ignore><svg viewBox="${VIEW_BOX}">${stage.backdrop}</svg></div>
 <div id="pulse"></div>
 ${scenes
   .map(
     ({ scene, code }) =>
       `<section class="clip" id="${scene.id}" data-start="${show(scene.start)}" data-duration="${show(scene.duration)}" data-track-index="0">
-<div class="stage">
+<div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
 ${stageIn(scene.id, plan, stage)}
-</div>
+</svg></div>
 ${code.html.trim()}
 </section>`,
   )

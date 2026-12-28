@@ -68,7 +68,7 @@ async function make(args: string[]): Promise<void> {
   say(run.dir);
 
   const plan = await run.timed('plan', () =>
-    makePlan({ model: main, run, brief, seconds: seconds.data }),
+    makePlan({ model: main, run, brief, seconds: seconds.data, look }),
   );
   say(`plan.json: "${plan.title}", ${String(plan.scenes.length)} scenes`);
   // Both need only the plan, so drawing the stage costs a call but little waiting.

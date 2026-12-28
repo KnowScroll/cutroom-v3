@@ -3,11 +3,63 @@ import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import { DEFAULT_MODEL, MODELS, resolveLlm } from './llm.ts';
 
+const STEPS = ['plan', 'choose', 'stage', 'scene', 'fix', 'look'] as const;
+export type Step = (typeof STEPS)[number];
+export type Level = 'off' | 'low' | 'medium' | 'high';
+/** How much the model thinks in each step; `fix` is a stage or a scene that was sent back. */
+export type Thinking = Record<Step, Level>;
+
+/**
+ * The owner's choice of 2026-12-29, not settled. MiniMax-M3 ignores `output_config.effort`
+ * (platform.minimax.io/docs/api-reference/text-anthropic-api), so on it thinking is on or off.
+ * Run 1, with it in every step: 1292 s and 253k output tokens. Run 2, with none: 67 s and 13k, and
+ * pictures that explained nothing.
+ */
+export const NO_THINKING: Thinking = {
+  plan: 'off',
+  choose: 'off',
+  stage: 'off',
+  scene: 'off',
+  fix: 'off',
+  look: 'off',
+};
+
+const LEVELS = new Map<string, Level>([
+  ['off', 'off'],
+  ['on', 'medium'],
+  ['low', 'low'],
+  ['medium', 'medium'],
+  ['high', 'high'],
+]);
+
+/** Reads "all,look=off" from left to right: a later part wins over an earlier one. */
+const thinking = z
+  .string()
+  .default('')
+  .transform((text, ctx): Thinking => {
+    const levels = { ...NO_THINKING };
+    for (const part of text.trim() === '' ? [] : text.split(',')) {
+      const [, name, asked = 'on'] = /^(\w+)(?:=(\w+))?$/.exec(part.trim()) ?? [];
+      const level = LEVELS.get(asked);
+      const steps = STEPS.filter((step) => name === 'all' || name === step);
+      if (steps.length === 0 || level === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `"${part.trim()}" is no step and no step=level. Steps: all, ${STEPS.join(', ')}. Levels: ${[...LEVELS.keys()].join(', ')}`,
+        });
+        return z.NEVER;
+      }
+      for (const step of steps) levels[step] = level;
+    }
+    return levels;
+  });
+
 const settings = z.object({
   CUTROOM_ENV_FILE: z.string().min(1).optional(),
   CUTROOM_VAR: z.string().min(1).default('var'),
   CUTROOM_LLM_MODEL: z.string().min(1).default(DEFAULT_MODEL),
   CUTROOM_LOOK_MODEL: z.string().min(1).optional(),
+  CUTROOM_THINKING: thinking,
   // Calls in flight per service; MiniMax never gets more than 4, whatever this says.
   CUTROOM_CONCURRENCY: z.coerce.number().int().min(1).default(4),
 });
@@ -18,6 +70,7 @@ export interface Config {
   model: string;
   /** The look step's model; it reads pictures. */
   lookModel: string;
+  thinking: Thinking;
   maxInFlight: number;
 }
 
@@ -38,6 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     varDir: s.CUTROOM_VAR,
     model: s.CUTROOM_LLM_MODEL,
     lookModel,
+    thinking: s.CUTROOM_THINKING,
     maxInFlight: s.CUTROOM_CONCURRENCY,
   };
 }

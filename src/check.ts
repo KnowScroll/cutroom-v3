@@ -117,7 +117,7 @@ async function report(dir: string, scenes: Scene[], cli?: string) {
   return read.data;
 }
 
-/** The boxes of the stage in a section, where an element without an id is told by its path. */
+/** The stage in a section, where an element without an id is told by its path. */
 const STAGE_PATH = /section(?::nth-of-type\(\d+\))? > div(?::nth-of-type\(1\))? > /;
 
 /** Chrome's words for a value it cannot draw. It says nothing of where, and cuts a long value. */
@@ -158,8 +158,6 @@ export async function checkPage(options: {
 
   const placesOf = (raw: Raw, seen: boolean): string[] => {
     const { selector, containerSelector, message, time, firstSeen, lastSeen } = raw;
-    // A thing's box is where the plan put it: no writer can move that.
-    if (/^div\.thing\b/.test(selector)) return ['page'];
     if (seen && STAGE_PATH.test(selector)) return [STAGE];
     for (const text of [selector, containerSelector, message]) {
       const id = /[#.](s\d+(?:-[\w-]+)?)/.exec(text)?.[1];

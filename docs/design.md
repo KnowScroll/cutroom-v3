@@ -130,6 +130,7 @@ A look file holds numbers only: palette, type sizes and weights, line widths, co
 
 - One model setting drives every step (D21). All three services speak the Anthropic Messages format, streamed, so there is one client. The picker, the price table, the headers and the error reading are taken from cutroom-v2's `engine/llm.mjs` and `engine/llm.d.mts`. Read them from the working tree of `C:\Users\XZNON\cutroom-v2-dev` (its Claude support is not yet on `origin/dev`); never write there.
 - The look step needs a model that reads pictures. `CUTROOM_LOOK_MODEL` names it; unset, it is the main model. A model that cannot read pictures is refused for that step at start, not at the first look.
+- (owner, 2026-12-29) Thinking is a setting for each step, off by default: `CUTROOM_THINKING` names the steps that think (`plan`, `choose`, `stage`, `scene`, `fix`, `look` or `all`), each with a level where the model has levels, such as `stage=high,scene` or `all,look=off`. An unknown step or level is refused at start.
 - The limit of calls in flight is per service: 4 for MiniMax (it answers 429 near 10); settable for the others.
 - The run log records the model, and cost from the response where it reports one, else from the price table.
 - The build session makes its real runs on MiniMax-M3 only (HANDOFF §2). Other models are built and tested with the fake server; running them for real is the owner's to start.

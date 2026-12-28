@@ -15,7 +15,7 @@ import {
   type SceneCode,
   type Stage,
 } from './page.ts';
-import { FRAME, MAIN_WIDTH, show, type Plan, type Scene } from './plan.ts';
+import { edges, FRAME, MAIN_WIDTH, show, type Plan, type Scene } from './plan.ts';
 import { drawingsOf, sceneFindings, stageFindings } from './refusals.ts';
 
 /**
@@ -47,7 +47,7 @@ function values(look: Look): Record<string, string | number> {
   };
 }
 
-const drawn = z.object({ html: z.string('the answer has no html block') });
+const drawn = z.object({ html: z.string() });
 
 function stageOf(html: string): Stage {
   const all = drawingsOf(html);
@@ -75,7 +75,10 @@ export async function drawStage(options: {
 }): Promise<Stage> {
   const { model, run, plan, look, fix } = options;
   const messages: Message[] = [
-    { role: 'user', content: `The plan:\n${JSON.stringify(plan, null, 1)}` },
+    {
+      role: 'user',
+      content: `The plan:\n${JSON.stringify(plan, null, 1)}\n\nThe edges of each thing in the frame:\n${edges(plan.stage)}`,
+    },
   ];
   if (fix) {
     const { backdrop, things } = fix.stage;
@@ -99,9 +102,9 @@ export async function drawStage(options: {
       step: fix ? 'fix stage' : 'stage',
       system: guide('stage', values(look)),
       messages,
-      effort: 'medium',
     },
-    read: (text) => ({ html: fenced(text, 'html') }),
+    // Whatever its block is called: what is wrong with the drawing itself is found below.
+    read: (text) => ({ html: fenced(text, 'html|svg|xml') ?? text.replace(/```/g, '') }),
     schema: drawn,
     check: (answer) => [...stageFindings(answer.html, plan.stage), ...unfit(answer.html)],
     onCheck: run.addCheck,
@@ -143,10 +146,10 @@ function task(scene: Scene, plan: Plan, look: Look, stage: Stage, piece?: Piece)
       'It opens the reel: its first frame is what a viewer sees before playing. The words and the main thing are there from the start; neither arrives.',
     place === plan.scenes.length - 1 &&
       'It ends the reel: everything has landed well before the end, and the words can be read.',
-    `Shows: ${visual}\nMoves: ${motion}`,
+    `Behind it: ${plan.place}\nShows: ${visual}\nMoves: ${motion}`,
     words ? `Its words:\n${words}` : 'It has no words.',
     things
-      ? `The stage in this scene. Each div is a box in the frame; the shapes in it are in px of that box:\n${things}`
+      ? `The stage in this scene. It is already on the page: move its parts by their ids, and draw none of them:\n${things}\nIts edges:\n${edges(plan.stage.filter((one) => one.scenes.includes(id)))}`
       : 'Nothing of the stage is in this scene: draw all of it yourself.',
     piece && `A ready-made piece to start from, "${piece.name}":\n${piece.source}`,
   ]
@@ -194,9 +197,9 @@ export async function writeScene(options: {
         id,
         start: show(scene.start),
         end: show(scene.start + scene.duration),
+        middle: show(scene.start + (scene.duration - look.motion.change.seconds) / 2),
       }),
       messages,
-      effort: 'medium',
     },
     read: (text) => ({
       html: fenced(text, 'html'),

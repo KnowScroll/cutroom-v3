@@ -5,9 +5,12 @@ import { askJson } from './ask.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
 import type { Model } from './model.ts';
+import type { Look } from './page.ts';
 
 /** Every reel's size in px. */
 export const FRAME = { width: 1080, height: 1920 };
+/** Of every svg in the page: whatever is drawn, 1 unit is 1 px of the frame. */
+export const VIEW_BOX = `0 0 ${String(FRAME.width)} ${String(FRAME.height)}`;
 
 const MAX_WORDS = 12;
 /** In px. In the owner's first two reels the subject was too small. */
@@ -15,6 +18,8 @@ export const MAIN_WIDTH = 620;
 
 const planShape = z.object({
   title: z.string().min(1),
+  /** What lies behind every scene, from the top of the frame to the bottom. */
+  place: z.string().min(1),
   /** What stays from scene to scene, the main thing first. */
   stage: z.array(
     z.object({
@@ -52,6 +57,15 @@ export type Plan = z.infer<typeof planShape>;
 export type Scene = Plan['scenes'][number];
 export type StageThing = Plan['stage'][number];
 
+/** Where the plan puts its stage things, one line for each: a writer has no sum to do. */
+export const edges = (things: StageThing[]) =>
+  things
+    .map(
+      ({ id, x, y, width, height }) =>
+        `${id}: x ${show(x - width / 2)} to ${show(x + width / 2)}, y ${show(y - height / 2)} to ${show(y + height / 2)}`,
+    )
+    .join('\n');
+
 /** Seconds are typed by a model: 3.33 + 3.33 + 3.34 is 10. */
 const same = (a: number, b: number) => Math.abs(a - b) < 0.001;
 
@@ -87,10 +101,10 @@ function findings(plan: Plan, seconds: number): string[] {
   return found;
 }
 
-/** Seconds as a finding shows them. */
+/** Seconds, or px, as a text shows them. */
 export const show = (n: number) => String(Math.round(n * 1000) / 1000);
 
-function words(seconds: number): string {
+function words(seconds: number, look: Look): string {
   const between = (n: number) => Math.min(10, Math.max(2, Math.round(n)));
   return guide('plan', {
     ...FRAME,
@@ -100,6 +114,7 @@ function words(seconds: number): string {
     most: between(seconds / 3),
     words: MAX_WORDS,
     mainWidth: MAIN_WIDTH,
+    stageTop: look.spacing.stageTop,
   });
 }
 
@@ -109,15 +124,15 @@ export async function makePlan(options: {
   run: Run;
   brief: string;
   seconds: number;
+  look: Look;
 }): Promise<Plan> {
-  const { model, run, brief, seconds } = options;
+  const { model, run, brief, seconds, look } = options;
   const plan = await askJson({
     model,
     request: {
       step: 'plan',
-      system: words(seconds),
+      system: words(seconds, look),
       messages: [{ role: 'user', content: `Brief: ${brief}` }],
-      effort: 'medium',
     },
     schema: planShape,
     check: (answer) => findings(answer, seconds),

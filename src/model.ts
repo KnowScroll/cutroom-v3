@@ -1,6 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
-import { readApiKey, type Config } from './config.ts';
+import {
+  NO_THINKING,
+  readApiKey,
+  type Config,
+  type Level,
+  type Step,
+  type Thinking,
+} from './config.ts';
 import type { CallEntry } from './job.ts';
 import { llmHeaders, resolveLlm, type Llm, type Service } from './llm.ts';
 
@@ -14,10 +21,10 @@ export interface Message {
 }
 
 export interface ModelRequest {
-  step: string;
+  /** Its first word is the step, which decides how much the model thinks: "fix s2 again". */
+  step: Step | `${Step} ${string}`;
   system: string;
   messages: Message[];
-  effort: 'off' | 'low' | 'medium' | 'high';
   maxTokens?: number;
 }
 
@@ -172,8 +179,8 @@ function httpError(llm: Llm, status: number, body: string): ModelError {
 }
 
 /** The request body. 'off' is no thinking; any other effort is adaptive thinking at that effort. */
-function body(llm: Llm, request: ModelRequest): object {
-  let { effort, maxTokens = 64000 } = request;
+function body(llm: Llm, request: ModelRequest, effort: Level): object {
+  let { maxTokens = 64000 } = request;
   // Claude Sonnet 5.6 refuses 'disabled' (HTTP 400): 'off' is its lowest effort, with room for
   // that thinking beside the answer.
   if (effort === 'off' && llm.model === 'claude-sonnet-5-6') {
@@ -223,6 +230,8 @@ export function createModel(options: {
   apiKey: string;
   model: string;
   maxInFlight: number;
+  /** Left out, no step thinks. */
+  thinking?: Thinking;
   retryWaits?: number[];
   /** Shared with other clients of the same service; left out, this client has its own. */
   limit?: Limit;
@@ -231,7 +240,9 @@ export function createModel(options: {
   /** Told of every call, each failed attempt included. */
   onCall?: (entry: CallEntry) => void;
 }): Model {
-  const { apiKey, onCall } = options;
+  const { apiKey, onCall, thinking = NO_THINKING } = options;
+  // The type of a step's name says that its first word is a step.
+  const levelOf = ({ step }: ModelRequest) => thinking[step.split(' ')[0] as Step];
   const llm = resolveLlm(options.model);
   const limit = options.limit ?? limiter(inFlight(llm.service, options.maxInFlight));
 
@@ -240,7 +251,7 @@ export function createModel(options: {
       method: 'POST',
       redirect: 'error',
       headers: llmHeaders(llm, apiKey),
-      body: JSON.stringify(body(llm, request)),
+      body: JSON.stringify(body(llm, request, levelOf(request))),
     });
     if (!res.ok) throw httpError(llm, res.status, await res.text());
     if (!res.headers.get('content-type')?.includes('text/event-stream')) {
@@ -272,6 +283,7 @@ export function createModel(options: {
     const entry = (): CallEntry => ({
       step: request.step,
       model: llm.model,
+      thinking: levelOf(request),
       seconds: Math.round((performance.now() - started) / 100) / 10,
       inputTokens: inputOf(answer),
       cachedTokens: answer.cachedTokens,
@@ -344,6 +356,7 @@ export function createModels(
       apiKey: readApiKey(config.envFile, keyName),
       model,
       maxInFlight: config.maxInFlight,
+      thinking: config.thinking,
       limit,
       ...(onCall ? { onCall } : {}),
     });

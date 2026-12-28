@@ -64,7 +64,6 @@ export async function lookAtPage(options: {
             ],
           },
         ],
-        effort: 'medium',
       },
       schema: list,
       check: (answer) =>

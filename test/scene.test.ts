@@ -27,6 +27,7 @@ const scenes: Scene[] = ids.map((id, i) => ({
 }));
 const plan: Plan = {
   title: 'A title',
+  place: 'A field',
   stage: [{ id: 'thing', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: ids }],
   scenes,
 };
@@ -134,6 +135,10 @@ void test('what a scene or the stage may not hold is refused with the exact find
   const refused: [Partial<SceneCode> | string, string][] = [
     [{ html: '<p id="s3-words">Words</p>' }, 's2: the id "s3-words" does not start with "s2-"'],
     [
+      { html: `<div>${good.html}</div>` },
+      's2: class="words" is inside another element: put it on its own, outside it',
+    ],
+    [
       { js: 'tl.to("#s2-thing", { x: 9, duration: 1.5 }, 5);' },
       's2: tl.to("#s2-thing") runs from 5 s to 6.5 s, outside the scene, which is 3 s to 6 s',
     ],
@@ -221,7 +226,7 @@ void test('what a scene or the stage may not hold is refused with the exact find
     ],
     [
       '<svg id="backdrop"></svg><svg id="thing" viewBox="0 0 100 100"></svg>',
-      'thing: viewBox="0 0 100 100" is not its size in the plan: draw it in viewBox="0 0 700 700"',
+      'thing: viewBox="0 0 100 100" is not the frame: draw it in viewBox="0 0 1080 1920"',
     ],
   ];
   const answers = refused.flatMap(([change]) => {

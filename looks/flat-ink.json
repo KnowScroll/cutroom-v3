@@ -23,7 +23,7 @@
     "headline": { "size": 96, "weight": 900 },
     "label": { "size": 56, "weight": 800 }
   },
-  "line": { "outline": 7, "arrow": 8, "panel": 5, "background": 4 },
+  "line": { "outline": 7, "arrow": 8, "thick": 28, "panel": 5, "background": 4 },
   "backgroundOpacity": 0.55,
   "radius": 26,
   "spacing": {

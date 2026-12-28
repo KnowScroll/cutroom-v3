@@ -1,7 +1,7 @@
 // What model-written page code may hold. Each reader knows only the forms listed here and refuses
 // the rest with its exact text. So what is accepted is read by a browser the same way as here, and
 // a new way to load a file or to move without the timeline is refused without being listed.
-import { FRAME, show } from './plan.ts';
+import { FRAME, show, VIEW_BOX } from './plan.ts';
 
 const set = (words: string) => new Set(words.split(/\s+/));
 
@@ -89,6 +89,8 @@ const TAG =
 
 interface Tag {
   name: string;
+  /** It is inside another element. */
+  nested: boolean;
   attributes: [string, string][];
 }
 
@@ -112,6 +114,7 @@ export function readMarkup(html: string): { tags: Tag[]; findings: string[] } {
       continue;
     }
     const inside = open.includes('svg');
+    const nested = open.length > 0;
     if (!HTML.has(name) && !SVG.has(name)) findings.push(`<${name}> is not allowed in the html`);
     else if (name !== 'svg' && !(inside ? SVG : HTML).has(name)) {
       findings.push(`<${name}> is not allowed ${inside ? 'inside' : 'outside'} an <svg>`);
@@ -137,7 +140,7 @@ export function readMarkup(html: string): { tags: Tag[]; findings: string[] } {
         findings.push(`${key}="${value}" is not allowed on <${name}>`);
       }
     }
-    tags.push({ name, attributes });
+    tags.push({ name, nested, attributes });
   }
   if (open.length > 0) findings.push(`<${open.join('>, <')}> is not closed`);
   return { tags, findings };
@@ -445,6 +448,15 @@ export function sceneFindings(
     else if (ids.has(id)) found.push(`two elements have the id "${id}"`);
     ids.add(id);
   }
+  // The page can lay them on top of the drawing only there.
+  for (const value of valuesOf(
+    tags.filter(({ nested }) => nested),
+    'class',
+  )) {
+    const name = /(?<![\w-])(words|tag)(?![\w-])/.exec(value)?.[0];
+    if (name)
+      found.push(`class="${name}" is inside another element: put it on its own, outside it`);
+  }
   found.push(...findings, ...styleFindings(code.css));
 
   const { tweens, findings: broken } = readTweens(code.js);
@@ -496,15 +508,12 @@ export function drawingsOf(html: string): { id: string; svg: string }[] {
 const DRAWING = /(<svg\b[^>]*>)([\s\S]*?)<\/svg>/g;
 
 /** What is wrong with a stage answer. `things` are the plan's; the backdrop is asked for as well. */
-export function stageFindings(
-  html: string,
-  things: { id: string; width: number; height: number }[],
-): string[] {
-  const boxes = [{ id: 'backdrop', ...FRAME }, ...things];
+export function stageFindings(html: string, things: { id: string }[]): string[] {
+  const wanted = ['backdrop', ...things.map(({ id }) => id)];
   const { findings } = readMarkup(html);
   const drawings = [...html.matchAll(DRAWING)];
   const ids = drawingsOf(html).map(({ id }) => id);
-  for (const { id } of boxes) {
+  for (const id of wanted) {
     if (ids.filter((one) => one === id).length !== 1) {
       findings.push(`there must be one <svg id="${id}">`);
     }
@@ -517,14 +526,12 @@ export function stageFindings(
   for (const [, tag = '', svg = ''] of drawings) {
     const attributes = readMarkup(tag).tags[0]?.attributes ?? [];
     const id = attributes.find(([key]) => key === 'id')?.[1] ?? '';
-    const box = boxes.find((one) => one.id === id);
-    if (!box) {
+    if (!wanted.includes(id)) {
       findings.push(`<svg id="${id}"> is not in the plan`);
       continue;
     }
-    const size = `0 0 ${String(box.width)} ${String(box.height)}`;
     for (const [key, value] of attributes) {
-      // The page writes the svg's own tag, from the plan.
+      // The page writes the svg's own tag.
       const same =
         key === 'id' ||
         key === 'xmlns' ||
@@ -532,12 +539,12 @@ export function stageFindings(
           value
             .trim()
             .split(/[\s,]+/)
-            .join(' ') === size) ||
-        ((key === 'width' || key === 'height') && Number.parseFloat(value) === box[key]);
+            .join(' ') === VIEW_BOX) ||
+        ((key === 'width' || key === 'height') && Number.parseFloat(value) === FRAME[key]);
       if (same) continue;
       findings.push(
         /^(viewBox|width|height)$/.test(key)
-          ? `${id}: ${key}="${value}" is not its size in the plan: draw it in viewBox="${size}"`
+          ? `${id}: ${key}="${value}" is not the frame: draw it in viewBox="${VIEW_BOX}"`
           : `${id}: ${key}="${value}" on the <svg> would be lost: put it on a <g> inside`,
       );
     }

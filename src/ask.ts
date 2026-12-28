@@ -40,7 +40,7 @@ export async function ask<T>(options: Question<T> & { read: (text: string) => un
   const { model, request, read, schema, check, onCheck } = options;
   const messages: Message[] = [...request.messages];
   for (let again = false; ; again = true) {
-    const step = again ? `${request.step} again` : request.step;
+    const step: ModelRequest['step'] = again ? `${request.step} again` : request.step;
     const { text } = await model({ ...request, step, messages });
 
     let answer: T | undefined;

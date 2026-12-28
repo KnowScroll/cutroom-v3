@@ -21,6 +21,7 @@ const cli = path.join(import.meta.dirname, 'fixtures/fake-hyperframes.ts');
 const ids = ['s1', 's2', 's3', 's4'];
 const planOf = (names: string[]): Plan => ({
   title: 'A title',
+  place: 'A field',
   stage: [{ id: 'thing', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: names }],
   scenes: names.map((id, i) => ({
     id,

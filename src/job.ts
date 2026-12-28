@@ -1,10 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import type { Level } from './config.ts';
 
 export interface CallEntry {
   step: string;
   model: string;
+  /** The level that was asked for; a model that has no levels only knows it is not off. */
+  thinking: Level;
   seconds: number;
   inputTokens: number | null;
   cachedTokens: number | null;

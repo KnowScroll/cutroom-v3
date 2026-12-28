@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
 import { createRun } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
+import { readLook } from '../src/page.ts';
 import { makePlan } from '../src/plan.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
 
@@ -15,6 +16,7 @@ after(() => {
 
 const planOf = (durations: number[]) => ({
   title: 'A title',
+  place: 'A field',
   stage: [
     { id: 'main', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: ['s1', 's2'] },
   ],
@@ -44,7 +46,11 @@ async function plan(t: TestContext, slug: string, answers: string[]) {
     endpoint: server.url,
     onCall: run.addCall,
   });
-  return { run, requests, made: makePlan({ model, run, brief: 'x', seconds: 10 }) };
+  return {
+    run,
+    requests,
+    made: makePlan({ model, run, brief: 'x', seconds: 10, look: readLook() }),
+  };
 }
 
 void test('a valid plan is saved as plan.json', async (t) => {

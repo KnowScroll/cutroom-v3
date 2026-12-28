@@ -21,7 +21,6 @@ const request: ModelRequest = {
   step: 'plan',
   system: 'Answer.',
   messages: [{ role: 'user', content: 'hello' }],
-  effort: 'low',
 };
 const options = { apiKey: 'made-up-key', model: 'MiniMax-M3', maxInFlight: 4, retryWaits: [] };
 
@@ -190,4 +189,47 @@ void test('a model name gives its address, key name and auth header; an unknown 
     });
   }
   assert.throws(() => loadConfig({ CUTROOM_LLM_MODEL: 'gpt-9' }), /unknown model "gpt-9"/);
+});
+
+void test('CUTROOM_THINKING gives each step its level; an unknown step or level is refused', () => {
+  const off = { plan: 'off', choose: 'off', stage: 'off', scene: 'off', fix: 'off', look: 'off' };
+  const all = { plan: 'high', choose: 'high', stage: 'high', scene: 'high', fix: 'high' };
+  const forms: [string | undefined, object][] = [
+    [undefined, off],
+    ['', off],
+    ['stage, scene', { ...off, stage: 'medium', scene: 'medium' }],
+    ['stage=high,scene=low,fix=on', { ...off, stage: 'high', scene: 'low', fix: 'medium' }],
+    ['all=high,look=off', { ...all, look: 'off' }],
+  ];
+  for (const [form, levels] of forms) {
+    assert.deepEqual(loadConfig({ CUTROOM_THINKING: form }).thinking, levels);
+  }
+  for (const form of ['stages', 'stage=max', 'stage=', 'stage,']) {
+    assert.throws(
+      () => loadConfig({ CUTROOM_THINKING: form }),
+      /is no step and no step=level\. Steps: all, plan, .*, look\. Levels: off, on, .*\n.*CUTROOM_THINKING/,
+    );
+  }
+});
+
+void test('the level of a step reaches its request and the log', async (t) => {
+  const sent: unknown[] = [];
+  const server = await startFakeModel((res, _headers, _url, body) => {
+    const { thinking, output_config: config } = JSON.parse(body) as Record<string, unknown>;
+    sent.push([thinking, config]);
+    sendAnswer(res, 'the answer');
+  });
+  t.after(server.close);
+  const logged: string[] = [];
+  const { thinking } = loadConfig({ CUTROOM_THINKING: 'fix=high' });
+  const onCall = (entry: { thinking: string }) => logged.push(entry.thinking);
+  const model = createModel({ ...options, thinking, endpoint: server.url, onCall });
+
+  await model({ ...request, step: 'fix s2 again' });
+  await model({ ...request, step: 'scene s2' });
+  assert.deepEqual(sent, [
+    [{ type: 'adaptive' }, { effort: 'high' }],
+    [{ type: 'disabled' }, undefined],
+  ]);
+  assert.deepEqual(logged, ['high', 'off']);
 });
