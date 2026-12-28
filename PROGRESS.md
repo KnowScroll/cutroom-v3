@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #1 (sonnet)
-- Next action: review and merge #1, then CP0, then #2
+- In flight: #2 (sonnet)
+- Next action: review and merge #2, then #3
 - Ruling (issue 6): not made
 
 ## Real runs (budget 60)
@@ -30,3 +30,10 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 
 | issue | PR  | commit | verified |
 | ----- | --- | ------ | -------- |
+| 1     | #7  | a74575a | CP0: checks green on GitHub for the PR and for `main`; the four checks pass locally; no browser, no secret |
+
+## Notes for the orchestrator
+
+- **Issue numbers.** GitHub numbers issues and pull requests together, so from plan issue 7 on the GitHub number differs. Plan number, then GitHub number: 1 to 6 are the same.
+- **Merging.** `gh pr merge --squash` writes the account's display name into the public commit (it did for a74575a, PR #7). The owner does not approve sending their name anywhere, so pull requests are merged this way instead: squash the branch into one commit on top of `main` with the repository's no-reply identity, push it to the PR branch, wait for green, fast-forward `main` to that same commit. GitHub then marks the pull request merged.
+- **cutroom-v2-dev.** One `git fetch` was run there on 2026-12-28 before the read-only rule was applied to it. It refreshed remote branches only; no file, branch or commit of the owner's changed. Not repeated.
