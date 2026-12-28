@@ -25,8 +25,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 9   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the fixes | stopped after about 361 | 7k | 33k | stopped by the owner while the scenes were being written, since the plan needs thinking; no page | `20261228T205301592Z-sin-cos-r9-build-fix` |
 | 10  | 6     | sin-cos-circle | the owner's experiment: thinking for the plan, the stage, the scenes and the fixes | 1176 with the render | 62k | 299k | video made; 0 errors, 1 card: s5 thought until the limit of 64k tokens (488 s) and gave no answer. 6 look problems sent back, and the thinking fixes brought the triangle back in s3, s4, s6 and s7. Wrong: the circle is hardly visible, s1 covers it, the right angle in s4 is at the centre | `20261228T205959088Z-sin-cos-r10-plan-build-fix` |
 | 11  | 6     | sin-cos-circle | the owner's experiment: thinking for the plan, the stage, the scenes, the look and the fixes | 1522 with the render | 59k | 311k | video made; 0 errors, 0 cards; the circle shows in all 8 scenes. The look thought for 285 s and named 8 problems; the stage and 7 scenes were redrawn. Wrong: s7's height line points up, the 1 in s5 is on the wrong side, s8 lost its triangle | `20261228T211943123Z-sin-cos-r11-plan-build-review-fix` |
-| 12  | 6     | sky-blue | final, on the merged code (#15, #16): thinking as in run 11 | | | | started 2026-12-29 | |
-| 13  | 6     | sin-cos-circle | final, on the merged code (#15, #16): thinking as in run 11 | | | | after run 12 | |
+| 12  | 6     | sky-blue | final, on the merged code (#15, #16): thinking as in run 11 | 1305 with the render | 40k | 262k | video made; 0 errors, 0 cards, no scene hides the stage. The look named 5 problems; the stage and 3 scenes were redrawn. Wrong: in s1 the white ray points away from the sun, among eight yellow arrows that nothing explains | `20261228T214534242Z-sky-blue-r12-final` |
+| 13  | 6     | sin-cos-circle | final, on the merged code (#15, #16): thinking as in run 11 | | | | started 2026-12-29 | |
 
 ## The owner's runs, for comparison
 
