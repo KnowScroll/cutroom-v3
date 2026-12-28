@@ -6,9 +6,9 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
 - In flight: #6 (opus): second round of fixes from real reels 4 and 5, branch `claude/6-second-round`
-- Next action: finish runs 6 to 11, both briefs at the best setting, then stop and show the owner
+- Next action: finish runs 6 to 12, both briefs at the best setting, then stop and show the owner
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
-- Order set by the owner: finish the thinking test (runs 6 to 11), make both briefs at the best setting, then stop and show them. No later issue is started before that.
+- Order set by the owner: finish the thinking test (runs 6 to 12), make both briefs at the best setting, then stop and show them. No later issue is started before that.
 
 ## Real runs (budget 60)
 
@@ -24,7 +24,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 8   | 6     | sin-cos-circle | the owner's experiment: thinking for the plan, the stage and the scenes | | | | started 2026-12-29 | |
 | 9   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the fixes | | | | after run 8 | |
 | 10  | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the look | | | | after run 9 | |
-| 11  | 6     | sin-cos-circle | the owner's experiment: thinking in every step | | | | after run 10 | |
+| 11  | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes, the look and the fixes | | | | after run 10 | |
+| 12  | 6     | sin-cos-circle | the owner's experiment: thinking in every step | | | | after run 11 | |
 
 ## The owner's runs, for comparison
 
