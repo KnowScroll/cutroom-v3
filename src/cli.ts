@@ -54,9 +54,15 @@ async function make(args: string[]): Promise<void> {
   const config = loadConfig();
   const look = readLook();
   // Before the run folder: a missing key or a bad model name leaves nothing behind.
-  const { main, look: eyes } = createModels(config, (entry) => {
-    run.addCall(entry);
-  });
+  const { main, look: eyes } = createModels(
+    config,
+    (entry) => {
+      run.addCall(entry);
+    },
+    (note) => {
+      run.addNote(note);
+    },
+  );
   const run = createRun({
     varDir: config.varDir,
     slug,

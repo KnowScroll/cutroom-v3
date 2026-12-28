@@ -44,10 +44,13 @@ export interface ModelResult {
 export class ModelError extends Error {
   /** True for a 429, a server error or a broken connection: the same call may work later. */
   readonly retryable: boolean;
-  constructor(message: string, retryable: boolean) {
+  /** True for an answer that reached the token limit. */
+  readonly cutOff: boolean;
+  constructor(message: string, retryable: boolean, cutOff = false) {
     super(message);
     this.name = 'ModelError';
     this.retryable = retryable;
+    this.cutOff = cutOff;
   }
 }
 
@@ -151,7 +154,7 @@ function finished(llm: Llm, answer: Answer): string {
   }
   if (stop === null) throw new ModelError('the answer was cut off: the stream ended early', true);
   if (stop === 'max_tokens') {
-    throw new ModelError('the answer was cut off at the token limit', false);
+    throw new ModelError('the answer was cut off at the token limit', false, true);
   }
   if (stop !== 'end_turn' && stop !== 'stop_sequence') {
     throw new ModelError(`the answer did not finish (stop reason ${stop})`, false);
@@ -239,19 +242,21 @@ export function createModel(options: {
   endpoint?: string;
   /** Told of every call, each failed attempt included. */
   onCall?: (entry: CallEntry) => void;
+  /** Told of every step that went on without thinking, and why. */
+  onNote?: (note: string) => void;
 }): Model {
-  const { apiKey, onCall, thinking = NO_THINKING } = options;
+  const { apiKey, onCall, onNote, thinking = NO_THINKING } = options;
   // The type of a step's name says that its first word is a step.
   const levelOf = ({ step }: ModelRequest) => thinking[step.split(' ')[0] as Step];
   const llm = resolveLlm(options.model);
   const limit = options.limit ?? limiter(inFlight(llm.service, options.maxInFlight));
 
-  async function stream(request: ModelRequest, answer: Answer): Promise<void> {
+  async function stream(request: ModelRequest, level: Level, answer: Answer): Promise<void> {
     const res = await fetch(options.endpoint ?? llm.url, {
       method: 'POST',
       redirect: 'error',
       headers: llmHeaders(llm, apiKey),
-      body: JSON.stringify(body(llm, request, levelOf(request))),
+      body: JSON.stringify(body(llm, request, level)),
     });
     if (!res.ok) throw httpError(llm, res.status, await res.text());
     if (!res.headers.get('content-type')?.includes('text/event-stream')) {
@@ -269,7 +274,7 @@ export function createModel(options: {
     readLine(buffer.trim(), answer);
   }
 
-  async function call(request: ModelRequest): Promise<ModelResult> {
+  async function call(request: ModelRequest, level: Level): Promise<ModelResult> {
     const started = performance.now();
     const answer: Answer = {
       text: '',
@@ -283,7 +288,7 @@ export function createModel(options: {
     const entry = (): CallEntry => ({
       step: request.step,
       model: llm.model,
-      thinking: levelOf(request),
+      thinking: level,
       seconds: Math.round((performance.now() - started) / 100) / 10,
       inputTokens: inputOf(answer),
       cachedTokens: answer.cachedTokens,
@@ -294,12 +299,13 @@ export function createModel(options: {
 
     let stopReason: string;
     try {
-      await stream(request, answer);
+      await stream(request, level, answer);
       stopReason = finished(llm, answer);
     } catch (e) {
       let detail = String(e);
       let retryable = true;
-      if (e instanceof ModelError) ({ message: detail, retryable } = e);
+      let cutOff = false;
+      if (e instanceof ModelError) ({ message: detail, retryable, cutOff } = e);
       else if (e instanceof Error) {
         const cause = e.cause instanceof Error ? ` (${e.cause.message})` : '';
         detail = `network error (can be retried): ${e.message}${cause}`;
@@ -314,7 +320,7 @@ export function createModel(options: {
         .replaceAll(apiKey, '[redacted]')
         .slice(0, 600);
       onCall?.({ ...entry(), error: message });
-      throw new ModelError(message, retryable);
+      throw new ModelError(message, retryable, cutOff);
     }
 
     const done = entry();
@@ -324,18 +330,32 @@ export function createModel(options: {
     return { text, seconds, inputTokens, cachedTokens, outputTokens, costUsd, stopReason };
   }
 
+  async function callWithRetries(request: ModelRequest, level: Level): Promise<ModelResult> {
+    for (const wait of options.retryWaits ?? RETRY_WAITS) {
+      try {
+        return await call(request, level);
+      } catch (e) {
+        if (!(e instanceof ModelError && e.retryable)) throw e;
+      }
+      await sleep(wait);
+    }
+    return call(request, level);
+  }
+
   return (request) =>
     // A call keeps its place while it waits, so a busy service gets fewer calls and not more.
     limit(async () => {
-      for (const wait of options.retryWaits ?? RETRY_WAITS) {
-        try {
-          return await call(request);
-        } catch (e) {
-          if (!(e instanceof ModelError && e.retryable)) throw e;
-        }
-        await sleep(wait);
+      const level = levelOf(request);
+      try {
+        return await callWithRetries(request, level);
+      } catch (e) {
+        if (level === 'off' || !(e instanceof ModelError && e.cutOff)) throw e;
       }
-      return call(request);
+      // Real run 10: a scene thought for all of its 64,000 tokens. MiniMax-M3 has no lower level.
+      onNote?.(
+        `${request.step} went on without thinking: with it, the answer was cut off at the token limit`,
+      );
+      return callWithRetries(request, 'off');
     });
 }
 
@@ -346,6 +366,7 @@ export function createModel(options: {
 export function createModels(
   config: Config,
   onCall?: (entry: CallEntry) => void,
+  onNote?: (note: string) => void,
 ): { main: Model; look: Model } {
   const limits = new Map<Service, Limit>();
   const client = (model: string): Model => {
@@ -359,6 +380,7 @@ export function createModels(
       thinking: config.thinking,
       limit,
       ...(onCall ? { onCall } : {}),
+      ...(onNote ? { onNote } : {}),
     });
   };
   const main = client(config.model);

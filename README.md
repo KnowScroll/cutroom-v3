@@ -10,7 +10,8 @@ The model does not think before it answers. `CUTROOM_THINKING` turns that on for
 read from left to right: `stage,scene`, `stage=high,scene=low`, `all`, `all,look=off`. The steps are
 `plan`, `choose`, `stage`, `scene`, `fix` (a stage or a scene sent back) and `look`; the levels are
 `off`, `low`, `medium`, `high` and `on`, which is `medium`. MiniMax-M3 has no levels, only on and off.
-`log.json` keeps the level asked for in each call.
+`log.json` keeps the level asked for in each call. A call whose thinking reaches the token limit is
+made once more without thinking, with a note in `log.json`.
 
 Design: [docs/design.md](docs/design.md). Plan: [docs/plan.md](docs/plan.md). Agent rules:
 [AGENTS.md](AGENTS.md). Third-party material: [THIRD_PARTY.md](THIRD_PARTY.md).

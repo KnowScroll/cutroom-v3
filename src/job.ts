@@ -73,7 +73,10 @@ export interface RunLog {
   look: LookFinding[] | null;
   /** The video's place in the run folder; null while there is none that passed its check. */
   video: string | null;
-  /** What a person should know: each plain card and why, a look that failed, errors that are left. */
+  /**
+   * What a person should know: each plain card and why, a step that went on without thinking, a look
+   * that failed, errors that are left.
+   */
   notes: string[];
   totals: {
     calls: number;

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { loadConfig, readApiKey } from '../src/config.ts';
 import { childEnv } from '../src/env.ts';
-import { createRun } from '../src/job.ts';
+import { createRun, type RunLog } from '../src/job.ts';
 import { llmHeaders, resolveLlm } from '../src/llm.ts';
 import { createModel, type ModelRequest } from '../src/model.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
@@ -232,4 +232,46 @@ void test('the level of a step reaches its request and the log', async (t) => {
     [{ type: 'disabled' }, undefined],
   ]);
   assert.deepEqual(logged, ['high', 'off']);
+});
+
+void test('a call cut off while it thinks is made once more without thinking', async (t) => {
+  const sent: Record<string, unknown>[] = [];
+  const server = await startFakeModel((res, _headers, _url, body) => {
+    sent.push(JSON.parse(body) as Record<string, unknown>);
+    if (sent.length === 1) sendAnswer(res, '', 'max_tokens');
+    else sendAnswer(res, 'the answer');
+  });
+  t.after(server.close);
+  const run = createRun({
+    varDir: dir,
+    slug: 'cut-off',
+    brief: 'x',
+    secondsAsked: 20,
+    model: 'MiniMax-M3',
+  });
+  const { thinking } = loadConfig({ CUTROOM_THINKING: 'scene' });
+  const model = createModel({
+    ...options,
+    thinking,
+    endpoint: server.url,
+    onCall: run.addCall,
+    onNote: run.addNote,
+  });
+
+  assert.equal((await model({ ...request, step: 'scene s5' })).text, 'the answer');
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1]?.messages, sent[0]?.messages);
+  assert.deepEqual(sent[1]?.thinking, { type: 'disabled' });
+
+  const log = JSON.parse(readFileSync(path.join(run.dir, 'log.json'), 'utf8')) as RunLog;
+  assert.deepEqual(
+    log.calls.map(({ step, thinking, stopReason }) => [step, thinking, stopReason]),
+    [
+      ['scene s5', 'medium', 'max_tokens'],
+      ['scene s5', 'off', 'end_turn'],
+    ],
+  );
+  assert.deepEqual(log.notes, [
+    'scene s5 went on without thinking: with it, the answer was cut off at the token limit',
+  ]);
 });
