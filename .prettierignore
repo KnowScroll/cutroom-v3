@@ -1,0 +1,9 @@
+docs/research/
+var/
+node_modules/
+package-lock.json
+.claude/
+docs/design.md
+docs/plan.md
+HANDOFF.md
+PROGRESS.md
