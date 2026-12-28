@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #3 (opus)
-- Next action: review and merge #3, then #4
+- In flight: #3 (opus); #2 reopened for the owner's decision D21, the model is a setting (sonnet)
+- Next action: review and merge #2 (second part) and #3, whichever is ready first; then #4
 - Ruling (issue 6): not made
 
 ## Real runs (budget 60)
