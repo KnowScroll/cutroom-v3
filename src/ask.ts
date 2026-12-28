@@ -2,25 +2,36 @@ import { z } from 'zod';
 import type { CheckEntry } from './job.ts';
 import type { Message, Model, ModelRequest } from './model.ts';
 
-/** The last ```json block, or the whole answer when it has none. */
-function jsonOf(text: string): unknown {
-  const block = [...text.matchAll(/```json\s*\n([\s\S]*?)```/g)].at(-1)?.[1];
-  return JSON.parse(block ?? text);
+/** The last fenced block with this label; undefined when the answer has none. */
+export function fenced(text: string, label: string): string | undefined {
+  return [...text.matchAll(new RegExp(`\`\`\`(?:${label})\\s*\\n([\\s\\S]*?)\`\`\``, 'g'))].at(
+    -1,
+  )?.[1];
 }
 
-/**
- * Asks the model for JSON. An answer that does not fit goes back once with the exact findings;
- * a second one that does not fit is an error that carries them.
- */
-export async function askJson<T>(options: {
+/** What a model is told when its answer goes back to it. */
+export function sentBack(findings: string[]): Message {
+  return {
+    role: 'user',
+    content: `Your answer was refused:\n${findings.join('\n')}\n\nFix this, keep the rest, and give the whole answer again in the same form.`,
+  };
+}
+
+interface Question<T> {
   model: Model;
   request: ModelRequest;
   schema: z.ZodType<T>;
   /** What the schema cannot say: one sentence per finding. */
   check: (answer: T) => string[];
   onCheck: (entry: CheckEntry) => void;
-}): Promise<T> {
-  const { model, request, schema, check, onCheck } = options;
+}
+
+/**
+ * Asks the model and reads its answer. One that does not fit goes back once with the exact
+ * findings; a second one that does not fit is an error that carries them.
+ */
+export async function ask<T>(options: Question<T> & { read: (text: string) => unknown }) {
+  const { model, request, read, schema, check, onCheck } = options;
   const messages: Message[] = [...request.messages];
   for (let again = false; ; again = true) {
     const step = again ? `${request.step} again` : request.step;
@@ -29,7 +40,7 @@ export async function askJson<T>(options: {
     let answer: T | undefined;
     let findings: string[];
     try {
-      answer = schema.parse(jsonOf(text));
+      answer = schema.parse(read(text));
       findings = check(answer);
     } catch (e) {
       if (e instanceof z.ZodError) findings = [z.prettifyError(e)];
@@ -39,14 +50,14 @@ export async function askJson<T>(options: {
     onCheck({ step, seconds: 0, ok: findings.length === 0, findings });
     if (answer !== undefined && findings.length === 0) return answer;
 
-    const found = findings.join('\n');
-    if (again) throw new Error(`the ${request.step} step was refused twice:\n${found}`);
-    messages.push(
-      { role: 'assistant', content: text },
-      {
-        role: 'user',
-        content: `Your answer was refused:\n${found}\n\nFix this, keep the rest, and give the whole answer again in the same form.`,
-      },
-    );
+    if (again) {
+      throw new Error(`the ${request.step} step was refused twice:\n${findings.join('\n')}`);
+    }
+    messages.push({ role: 'assistant', content: text }, sentBack(findings));
   }
+}
+
+/** Asks for JSON: the last ```json block, or the whole answer when it has none. */
+export function askJson<T>(options: Question<T>): Promise<T> {
+  return ask({ ...options, read: (text) => JSON.parse(fenced(text, 'json') ?? text) as unknown });
 }

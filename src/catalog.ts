@@ -80,6 +80,13 @@ async function get(url: string): Promise<Response> {
   return res;
 }
 
+/** The catalogue is in English: a search line without an English word is an error to HyperFrames. */
+function unsearchable(e: unknown): boolean {
+  const cause = e instanceof Error ? e.cause : undefined;
+  if (!(cause instanceof Error && 'stdout' in cause)) return false;
+  return String(cause.stdout).includes('"unsearchable_query": true');
+}
+
 /**
  * Finds catalogue pieces for each scene, has the model pick one or none, and installs the picks
  * under pieces/ in the run folder. Returns the picked piece by scene id; a scene without one is
@@ -121,7 +128,15 @@ export async function choosePieces(options: {
     return canRun(row.tags, names, sources.join('\n'));
   };
   const search = async (scene: Scene): Promise<Row[]> => {
-    const said = await hyperframes(['catalog', `--query=${scene.visual}`, '--json'], home, cli);
+    let said: string;
+    try {
+      said = await hyperframes(['catalog', `--query=${scene.visual}`, '--json'], home, cli);
+    } catch (e) {
+      if (!unsearchable(e)) throw e;
+      const why = `${scene.id}: no English word to search for in "${scene.visual}", so no piece is offered`;
+      run.addCheck({ step: 'search the catalogue', seconds: 0, ok: false, findings: [why] });
+      return [];
+    }
     const found = searchAnswer
       .parse(JSON.parse(said))
       .results.filter((row) => canRun(row.tags, [], ''));

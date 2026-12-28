@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import type { ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, test, type TestContext } from 'node:test';
+import { createRun } from '../src/job.ts';
+import { createModel } from '../src/model.ts';
+import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
+import type { Plan, Scene } from '../src/plan.ts';
+import { drawStage, writeScene, writeScenes } from '../src/scene.ts';
+import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
+
+const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const ids = ['s1', 's2', 's3', 's4', 's5', 's6'];
+const scenes: Scene[] = ids.map((id, i) => ({
+  id,
+  start: i * 3,
+  duration: 3,
+  text: 'Words',
+  visual: 'A shape',
+  motion: 'It turns',
+}));
+const plan: Plan = {
+  title: 'A title',
+  stage: [{ id: 'thing', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: ids }],
+  scenes,
+};
+const stage: Stage = {
+  backdrop: '<rect width="1080" height="1920" fill="var(--open-1)"/>',
+  things: [{ id: 'thing', svg: '<circle id="thing-body" class="ink" r="300"/>' }],
+};
+const look = readLook();
+
+const sceneOf = (i: number): SceneCode => ({
+  id: ids[i] ?? '',
+  html: `<p id="${ids[i] ?? ''}-words" class="words">Words</p>`,
+  css: `.${ids[i] ?? ''}-dot { fill: var(--follow); }`,
+  js: `tl.to("#${ids[i] ?? ''}-thing-body", { x: 9, duration: 1 }, ${String(i * 3)});`,
+});
+const answerOf = ({ html, css, js }: SceneCode) =>
+  `\`\`\`html\n${html}\n\`\`\`\n\`\`\`css\n${css}\n\`\`\`\n\`\`\`js\n${js}\n\`\`\``;
+
+async function setUp(
+  t: TestContext,
+  slug: string,
+  reply: (res: ServerResponse, body: string, url: string) => void,
+) {
+  const server = await startFakeModel((res, _headers, url, body) => {
+    reply(res, body, url);
+  });
+  t.after(server.close);
+  const run = createRun({ varDir: dir, slug, brief: 'x', secondsAsked: 18, model: 'MiniMax-M3' });
+  const model = createModel({
+    apiKey: 'made-up-key',
+    model: 'MiniMax-M3',
+    maxInFlight: 4,
+    endpoint: server.url,
+  });
+  return { url: server.url, options: { model, run, plan, look, stage } };
+}
+
+void test('six scenes are asked for together, four at a time, and joined into one page', async (t) => {
+  const held: [string, ServerResponse][] = [];
+  let arrived = () => {};
+  const { url, options } = await setUp(t, 'six', (res, body, url) => {
+    if (url === '/probe') res.end();
+    else {
+      held.push([/Scene (s\d),/.exec(body)?.[1] ?? '', res]);
+      arrived();
+    }
+  });
+  const written = writeScenes({ ...options, pieces: new Map() });
+  for (const expected of [4, 2]) {
+    while (held.length < expected) await new Promise<void>((resolve) => (arrived = resolve));
+    // One more round trip to the server: a call over the limit would have arrived by now.
+    await fetch(`${url}/probe`);
+    assert.equal(held.length, expected);
+    for (const [id, res] of held.splice(0)) sendAnswer(res, answerOf(sceneOf(ids.indexOf(id))));
+  }
+  await written;
+
+  joinPage(options.run.dir, plan, look, stage);
+  const page = readFileSync(path.join(options.run.dir, 'index.html'), 'utf8');
+  assert.equal(page.match(/gsap\.timeline\(/g)?.length, 1);
+  assert.match(page, /window\.__timelines\["main"\] = tl;/);
+  const sections = [...page.matchAll(/<section class="clip" id="(\w+)" data-start="(\d+)"/g)];
+  assert.deepEqual(
+    sections.map(([, id, start]) => [id, Number(start)]),
+    scenes.map(({ id, start }) => [id, start]),
+  );
+  const known = readFileSync(path.join(import.meta.dirname, '../looks/flat-ink.json'), 'utf8');
+  const typed = page.match(/#[\da-f]{3,8}\b|\b(?:rgb|hsl)a?\([^)]*\)/gi) ?? [];
+  assert.deepEqual(
+    typed.filter((colour) => !known.includes(colour)),
+    [],
+  );
+});
+
+void test('what a scene or the stage may not hold is refused with the exact finding', async (t) => {
+  const good = sceneOf(1);
+  const calls =
+    's2: the js holds only tl.set, tl.to, tl.from and tl.fromTo calls with plain values: no second timeline, variables, loops, functions, sums or comments. Not allowed: ';
+  const html =
+    'it holds only text and plain tags, values in quotes and without & or \\, no comments';
+  const css =
+    'it holds only rules like .name { opacity: 1; }, no comments, no @ and no rule inside another';
+  const typed = 'write a colour as var(--name), never typed';
+  // What a scene has other than the good one, or a whole stage; then its finding.
+  const refused: [Partial<SceneCode> | string, string][] = [
+    [{ html: '<p id="s3-words">Words</p>' }, 's2: the id "s3-words" does not start with "s2-"'],
+    [
+      { js: 'tl.to("#s2-thing", { x: 9, duration: 1.5 }, 5);' },
+      's2: tl.to("#s2-thing") runs from 5 s to 6.5 s, outside the scene, which is 3 s to 6 s',
+    ],
+    [
+      { js: `${good.js}\ntl.to("#s2-thing", { x: Math.random() * 9 }, 4);` },
+      `${calls}Math.random (line 2)`,
+    ],
+    [
+      { js: `const other = gsap.timeline();\n${good.js}` },
+      `${calls}const (line 1), other (line 1), gsap.timeline (line 1)`,
+    ],
+    [
+      { css: '.s2-dot { background: url(https://example.com/a.png); }' },
+      's2: "https://example.com/a.png" is outside the page: nothing may be loaded',
+    ],
+    [
+      { js: 'tl.to("#s2-thing", { x: "+=random(-20, 20)" }, 3);' },
+      's2: tl.to("#s2-thing"): x may not have random(): give the value itself',
+    ],
+    [
+      { js: 'tl.to("#s2-thing", { clipPath: "circle(random(10,50)% at 50% 50%)" }, 3);' },
+      's2: tl.to("#s2-thing"): clipPath may not have random(): give the value itself',
+    ],
+    [
+      { js: 'tl.to("#s2-thing", { x: "calc(random(1,9))" }, 3);' },
+      's2: tl.to("#s2-thing"): x may not have random(): give the value itself',
+    ],
+    [
+      { css: '.s2-dot { background: var(--s2-none,url(https://example.com/a.png)); }' },
+      's2: "https://example.com/a.png" is outside the page: nothing may be loaded',
+    ],
+    [
+      { css: '.s2-dot { background: linear-gradient(rgba(255,0,0,.5), var(--ink)); }' },
+      `s2: background may not have rgba(): ${typed}`,
+    ],
+    [
+      { css: '.s2-dot { filter: drop-shadow(rgba(0,0,0,.3) 0 4px 6px); }' },
+      `s2: filter may not have rgba(): ${typed}`,
+    ],
+    [
+      { js: 'tl.set("#s2-thing", { transition: "opacity 1s" }, 3);' },
+      's2: tl.set("#s2-thing"): a tween may not change transition',
+    ],
+    [
+      { js: 'tl.to("#s2-thing", { x: 9, stagger: { each: 0.1, repeat: -1 } }, 3);' },
+      's2: tl.to("#s2-thing"): stagger must be a number of seconds, or { each: 0.1, from: "start" } with each or amount, and from start, center, edges or end, not {"each":0.1,"repeat":-1}',
+    ],
+    [
+      {
+        js: 'tl.to(".s2-dot", { x: 9, stagger: 0.5, repeat: 3 }, 3);',
+        html: `${good.html}<p class="s2-dot">a</p><p class="s2-dot">b</p>`,
+      },
+      's2: tl.to(".s2-dot") runs from 3 s to 7 s, outside the scene, which is 3 s to 6 s',
+    ],
+    [
+      { js: 'tl.to("#s2-thing > *", { x: 9, stagger: 0.5 }, 3);' },
+      's2: tl.to("#s2-thing > *") moves "#s2-thing > *": a target is one "#s2-..." or ".s2-...", so give what moves together one class',
+    ],
+    [
+      { js: 'tl.to("#s2-thing", { x: 9, duration: "9" }, 3);' },
+      's2: tl.to("#s2-thing"): duration must be a number of seconds, not "9"',
+    ],
+    [
+      { js: 'tl.to("#s2-thing", { x: 9 }, 3) tl.to("#s2-thing", { x: 0 }, 4)' },
+      's2: tl.to("#s2-thing") has no ";" after it',
+    ],
+    [
+      { js: 'tl.to("#s2-thing-body", { keyframes: [{ fill: "#fff", duration: 1 }] }, 3);' },
+      `s2: tl.to("#s2-thing-body"): fill has "#fff": ${typed}`,
+    ],
+    [{ html: `${good.html}<!-- words` }, `s2: the html cannot be read at "<!-- words": ${html}`],
+    [
+      { html: '<!--><img src=https://example.com/a.png>-->' },
+      `s2: the html cannot be read at "<!--><img src=https://example.com/a.png>-->": ${html}`,
+    ],
+    [{ css: '/* dots' }, `s2: the css cannot be read at "/* dots": ${css}`],
+    [
+      { css: '/* </style><img src=https://example.com/a.png> */' },
+      `s2: the css cannot be read at "/* </style><img src=https://example.com/a.png> */": ${css}`,
+    ],
+    [{ css: '.s2-dot { fill: khaki; }' }, `s2: fill has "khaki": ${typed}`],
+    [
+      '<svg id="backdrop"></svg><svg id="thing" viewBox="0 0 100 100"></svg>',
+      'thing: viewBox="0 0 100 100" is not its size in the plan: draw it in viewBox="0 0 700 700"',
+    ],
+  ];
+  const answers = refused.flatMap(([change]) => {
+    const answer =
+      typeof change === 'string'
+        ? `\`\`\`html\n${change}\n\`\`\``
+        : answerOf({ ...good, ...change });
+    return [answer, answer];
+  });
+  const { options } = await setUp(t, 'refused', (res) => {
+    sendAnswer(res, answers.shift() ?? '');
+  });
+  const scene = scenes[1];
+  assert.ok(scene);
+  for (const [change, finding] of refused) {
+    const asked =
+      typeof change === 'string' ? drawStage(options) : writeScene({ ...options, scene });
+    await assert.rejects(asked, (e: Error) => {
+      assert.ok(
+        e.message.split('\n').some((line) => line.startsWith(finding)),
+        e.message,
+      );
+      return true;
+    });
+  }
+});
+
+void test('a scene written again changes only its own part of the page', async (t) => {
+  const before = sceneOf(1);
+  const now = { ...before, html: '<b id="s2-new">New</b>', css: '.s2-new { top: 0; }' };
+  const requests: string[] = [];
+  const { options } = await setUp(t, 'again', (res, body) => {
+    requests.push(body);
+    sendAnswer(res, answerOf(now));
+  });
+  const { dir: folder } = options.run;
+  for (const i of ids.keys()) saveScene(folder, sceneOf(i));
+  const first = joinPage(folder, plan, look, stage);
+
+  const scene = scenes[1];
+  assert.ok(scene);
+  const fix = { code: before, findings: ['s2: the words are too small'] };
+  await writeScene({ ...options, scene, fix });
+  assert.match(requests[0] ?? '', /s2: the words are too small/);
+  const second = joinPage(folder, plan, look, stage);
+  assert.equal(second, first.replace(before.html, now.html).replace(before.css, now.css));
+  assert.notEqual(second, first);
+});

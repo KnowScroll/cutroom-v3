@@ -44,6 +44,6 @@ Answer with one json block and nothing else, in this form:
 }
 ```
 
-- Scene ids are s1, s2, s3 and so on, in order.
+- Scene ids are s1, s2, s3 and so on, in order. No stage id starts like one.
 - `x` and `y` are the centre of a stage thing, in px from the top left of the frame. `scenes` lists every scene it is seen in.
 - `visual` is one sentence in plain English, whatever the language of the text. It is also used to search a catalogue of ready-made motion pieces, so name the kind of picture and its movement.

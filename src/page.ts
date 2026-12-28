@@ -1,0 +1,188 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+import { FRAME, show, type Plan } from './plan.ts';
+
+const colour = z.string().regex(/^#[\da-f]{6}$/);
+const letters = z.object({ size: z.number(), weight: z.number() });
+const move = z.object({ seconds: z.number(), ease: z.string() });
+const lookShape = z.object({
+  palette: z.object({
+    hero: colour,
+    hero2: colour,
+    follow: colour,
+    other: colour,
+    strong: colour,
+    ink: colour,
+    paper: colour,
+  }),
+  grounds: z.record(z.string(), z.array(colour)),
+  type: z.object({ family: z.string(), headline: letters, label: letters }),
+  /** Widths in px. */
+  line: z.object({
+    outline: z.number(),
+    arrow: z.number(),
+    panel: z.number(),
+    background: z.number(),
+  }),
+  backgroundOpacity: z.number(),
+  radius: z.number(),
+  /** In px from the frame's edges; tops and bottoms from its top. */
+  spacing: z.object({
+    side: z.number(),
+    textTop: z.number(),
+    textBottom: z.number(),
+    stageTop: z.number(),
+    stageBottom: z.number(),
+  }),
+  motion: z.object({ arrive: move, change: move, travel: move, leave: move, stagger: z.number() }),
+});
+export type Look = z.infer<typeof lookShape>;
+
+/** Flat ink is the one look so far (design D5). */
+export function readLook(): Look {
+  const file = path.join(import.meta.dirname, '../looks/flat-ink.json');
+  return lookShape.parse(JSON.parse(readFileSync(file, 'utf8')));
+}
+
+/** The shared stage as it was drawn, the inside of one svg per drawing. */
+export interface Stage {
+  /** The place behind every scene, as large as the frame. */
+  backdrop: string;
+  /** The plan's stage things, back to front. */
+  things: { id: string; svg: string }[];
+}
+
+const sceneCode = z.object({ id: z.string(), html: z.string(), css: z.string(), js: z.string() });
+/** What a scene's writer made: what goes inside its section, that section's rules, its tweens. */
+export type SceneCode = z.infer<typeof sceneCode>;
+
+export function saveScene(dir: string, code: SceneCode): void {
+  mkdirSync(path.join(dir, 'scenes'), { recursive: true });
+  const file = path.join(dir, 'scenes', `${code.id}.json`);
+  writeFileSync(file, `${JSON.stringify(code, null, 2)}\n`);
+}
+
+/** The colours a model may use, by the variable that holds each. */
+export function colours(look: Look): { palette: [string, string][]; grounds: [string, string][] } {
+  return {
+    palette: Object.entries(look.palette).map(([name, value]) => [`--${name}`, value]),
+    grounds: Object.entries(look.grounds).flatMap(([name, values]) =>
+      values.map((value, i): [string, string] => [`--${name}-${String(i + 1)}`, value]),
+    ),
+  };
+}
+
+/**
+ * The stage as one scene shows it. The page holds the same drawing once per scene, its ids
+ * starting with the scene's: whatever a scene does to it, the next one finds it as drawn.
+ */
+export function stageIn(sceneId: string, plan: Plan, stage: Stage): string {
+  return stage.things
+    .flatMap(({ id, svg }) => {
+      const thing = plan.stage.find((one) => one.id === id);
+      if (!thing?.scenes.includes(sceneId)) return [];
+      const { x, y, width, height } = thing;
+      const box = `left:${px(x - width / 2)};top:${px(y - height / 2)};width:${px(width)};height:${px(height)}`;
+      const inside = svg.replace(
+        new RegExp(`((?<![\\w-])id\\s*=\\s*["']?|#)${id}-`, 'g'),
+        `$1${sceneId}-${id}-`,
+      );
+      return `<div class="thing" style="${box}"><svg id="${sceneId}-${id}" viewBox="0 0 ${String(width)} ${String(height)}">${inside}</svg></div>`;
+    })
+    .join('\n');
+}
+
+const px = (n: number) => `${String(Math.round(n * 100) / 100)}px`;
+
+/** The class for a scene's words: the large type when they fit two lines of their box. */
+export function wordsClass(text: string, look: Look): string {
+  // In the frames of Nunito 900 a letter was 0.49 to 0.53 of the type size wide.
+  const letter = 0.53 * look.type.headline.size;
+  const line = FRAME.width - 2 * look.spacing.side - 2 * BOARD_PADDING;
+  const longest = Math.max(...text.split(/\s+/).map((word) => word.length));
+  // 1.65, not 2: a wrapped line is seldom full.
+  const large = text.length * letter <= 1.65 * line && longest * letter <= line;
+  return large ? 'words headline' : 'words label';
+}
+
+const BOARD_PADDING = 30;
+
+function style(look: Look): string {
+  const { type, line, spacing } = look;
+  const { palette, grounds } = colours(look);
+  const variables = [...palette, ...grounds].map(([name, value]) => `${name}: ${value};`);
+  const letters = ({ size, weight }: Look['type']['label']) =>
+    `font-size: ${px(size)}; font-weight: ${String(weight)};`;
+  const board = `background: var(--paper); border: ${px(line.panel)} solid var(--ink); border-radius: ${px(look.radius)};`;
+  const stroke = (width: number) =>
+    `stroke: var(--ink); stroke-width: ${px(width)}; stroke-linejoin: round; stroke-linecap: round;`;
+  return `:root { ${variables.join(' ')} }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; overflow: hidden; }
+#root { position: relative; background: var(--paper); color: var(--ink); font-family: "${type.family}", sans-serif; }
+#backdrop, .clip, .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+svg { display: block; overflow: visible; }
+.thing { position: absolute; }
+.thing svg { width: 100%; height: 100%; }
+.words { position: absolute; left: ${px(spacing.side)}; right: ${px(spacing.side)}; bottom: ${px(FRAME.height - spacing.textBottom)}; min-height: ${px(spacing.textBottom - spacing.textTop)}; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; ${board} }
+.words span { display: inline-block; }
+.headline { ${letters(type.headline)} line-height: 1.05; }
+.label, .tag { ${letters(type.label)} line-height: 1.15; }
+.tag { position: absolute; padding: 6px 26px; white-space: nowrap; ${board} }
+.ink { ${stroke(line.outline)} }
+.arrow { fill: none; ${stroke(line.arrow)} }
+.quiet { opacity: ${String(look.backgroundOpacity)}; stroke-width: ${px(line.background)}; }
+.draw { stroke-dasharray: 100 120; stroke-dashoffset: 110; }`;
+}
+
+/** Joins the stage and the run's saved scenes into index.html and returns it. */
+export function joinPage(dir: string, plan: Plan, look: Look, stage: Stage): string {
+  const scenes = plan.scenes.map((scene) => {
+    const file = path.join(dir, 'scenes', `${scene.id}.json`);
+    return { scene, code: sceneCode.parse(JSON.parse(readFileSync(file, 'utf8'))) };
+  });
+  const seconds = Math.max(...plan.scenes.map(({ start, duration }) => start + duration));
+  const size = `data-width="${String(FRAME.width)}" data-height="${String(FRAME.height)}"`;
+  const title = plan.title.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const page = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>${title}</title>
+<style>
+${style(look)}
+${scenes
+  // The stage is out of reach of a scene's rules.
+  .map(({ scene, code }) => `@scope (#${scene.id}) to (.stage) {\n${code.css.trim()}\n}`)
+  .join('\n')}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="${show(seconds)}" ${size}>
+<div id="backdrop" data-layout-ignore><svg viewBox="0 0 ${String(FRAME.width)} ${String(FRAME.height)}">${stage.backdrop}</svg></div>
+${scenes
+  .map(
+    ({ scene, code }) =>
+      `<section class="clip" id="${scene.id}" data-start="${show(scene.start)}" data-duration="${show(scene.duration)}" data-track-index="0">
+<div class="stage">
+${stageIn(scene.id, plan, stage)}
+</div>
+${code.html.trim()}
+</section>`,
+  )
+  .join('\n')}
+</div>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+<script>
+window.__timelines = window.__timelines || {};
+const tl = gsap.timeline({ paused: true });
+${scenes.map(({ scene, code }) => `// ${scene.id}\n${code.js.trim()}`).join('\n')}
+window.__timelines["main"] = tl;
+</script>
+</body>
+</html>
+`;
+  writeFileSync(path.join(dir, 'index.html'), page);
+  return page;
+}

@@ -5,7 +5,9 @@ import { choosePieces } from './catalog.ts';
 import { loadConfig } from './config.ts';
 import { createRun, slugify } from './job.ts';
 import { createModels } from './model.ts';
+import { joinPage, readLook } from './page.ts';
 import { makePlan } from './plan.ts';
+import { drawStage, writeScenes } from './scene.ts';
 
 const usage = `cutroom: turn a request into a vertical reel
 
@@ -13,8 +15,9 @@ Usage:
   node src/cli.ts make "<brief>" [--name <slug>] [--seconds 20]
   node src/cli.ts [--help]
 
-make plans the reel and picks a catalogue piece for each scene, in a run folder under var/runs/.
-It does not make the video yet.
+make plans the reel, picks a catalogue piece for each scene, draws the shared stage, writes the
+scenes and joins them into index.html, in a run folder under var/runs/. It does not make the video
+yet.
 `;
 
 class UsageError extends Error {}
@@ -41,6 +44,7 @@ async function make(args: string[]): Promise<void> {
   if (!slug) throw new UsageError('give --name with letters or digits');
 
   const config = loadConfig();
+  const look = readLook();
   // Before the run folder: a missing key or a bad model name leaves nothing behind.
   const { main } = createModels(config, (entry) => {
     run.addCall(entry);
@@ -56,8 +60,16 @@ async function make(args: string[]): Promise<void> {
 
   const plan = await makePlan({ model: main, run, brief, seconds: seconds.data });
   process.stdout.write(`plan.json: "${plan.title}", ${String(plan.scenes.length)} scenes\n`);
-  const pieces = await choosePieces({ model: main, run, scenes: plan.scenes });
-  process.stdout.write(`pieces.json: a piece for ${String(pieces.size)} of them\n`);
+  // Both need only the plan, so drawing the stage costs a call but little waiting.
+  const [stage, pieces] = await Promise.all([
+    drawStage({ model: main, run, plan, look }),
+    choosePieces({ model: main, run, scenes: plan.scenes }),
+  ]);
+  process.stdout.write(`stage.json: ${String(stage.things.length)} shared things\n`);
+  process.stdout.write(`pieces.json: a piece for ${String(pieces.size)} of the scenes\n`);
+  await writeScenes({ model: main, run, plan, look, stage, pieces });
+  joinPage(run.dir, plan, look, stage);
+  process.stdout.write('index.html: the page\n');
 }
 
 const [command, ...rest] = process.argv.slice(2);

@@ -1,7 +1,8 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { askJson } from './ask.ts';
+import { guide } from './guide.ts';
 import type { Run } from './job.ts';
 import type { Model } from './model.ts';
 
@@ -10,14 +11,17 @@ export const FRAME = { width: 1080, height: 1920 };
 
 const MAX_WORDS = 12;
 /** In px. In the owner's first two reels the subject was too small. */
-const MAIN_WIDTH = 620;
+export const MAIN_WIDTH = 620;
 
 const planShape = z.object({
   title: z.string().min(1),
   /** What stays from scene to scene, the main thing first. */
   stage: z.array(
     z.object({
-      id: z.string().regex(/^(?!s\d)[a-z][a-z0-9-]*$/, 'use small letters, digits and "-"'),
+      id: z
+        .string()
+        .regex(/^[a-z][a-z0-9-]*$/, 'use small letters, digits and "-", a letter first')
+        .regex(/^(?!s\d|backdrop$)/, '"backdrop" and names that start like a scene id are taken'),
       what: z.string().min(1),
       /** The centre, in px from the frame's top left. */
       x: z.number().min(0).max(FRAME.width),
@@ -83,11 +87,12 @@ function findings(plan: Plan, seconds: number): string[] {
   return found;
 }
 
-const show = (n: number) => String(Math.round(n * 1000) / 1000);
+/** Seconds as a finding shows them. */
+export const show = (n: number) => String(Math.round(n * 1000) / 1000);
 
-function guide(seconds: number): string {
+function words(seconds: number): string {
   const between = (n: number) => Math.min(10, Math.max(2, Math.round(n)));
-  const values: Record<string, number> = {
+  return guide('plan', {
     ...FRAME,
     seconds,
     // A scene of 3 to 5 seconds, except in the longest reels: 10 scenes is the most.
@@ -95,12 +100,6 @@ function guide(seconds: number): string {
     most: between(seconds / 3),
     words: MAX_WORDS,
     mainWidth: MAIN_WIDTH,
-  };
-  const words = readFileSync(path.join(import.meta.dirname, '../guide/plan.md'), 'utf8');
-  return words.replace(/\{\{(\w+)\}\}/g, (_, name: string) => {
-    const value = values[name];
-    if (value === undefined) throw new Error(`guide/plan.md asks for an unknown {{${name}}}`);
-    return String(value);
   });
 }
 
@@ -116,7 +115,7 @@ export async function makePlan(options: {
     model,
     request: {
       step: 'plan',
-      system: guide(seconds),
+      system: words(seconds),
       messages: [{ role: 'user', content: `Brief: ${brief}` }],
       effort: 'medium',
     },
