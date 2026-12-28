@@ -24,11 +24,13 @@ export function sendAnswer(res: ServerResponse, text: string, stopReason = 'end_
 }
 
 export async function startFakeModel(
-  answer: (res: ServerResponse, headers: IncomingHttpHeaders, path: string) => void,
+  answer: (res: ServerResponse, headers: IncomingHttpHeaders, path: string, body: string) => void,
 ): Promise<{ url: string; close: () => void }> {
   const server = createServer((req, res) => {
-    req.resume().on('end', () => {
-      answer(res, req.headers, req.url ?? '/');
+    let body = '';
+    req.setEncoding('utf8').on('data', (chunk: string) => (body += chunk));
+    req.on('end', () => {
+      answer(res, req.headers, req.url ?? '/', body);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

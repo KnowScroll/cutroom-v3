@@ -17,7 +17,8 @@ export interface CheckEntry {
   step: string;
   seconds: number;
   ok: boolean;
-  findings: number;
+  /** The findings themselves, one sentence each. */
+  findings: string[];
 }
 
 export interface RunLog {

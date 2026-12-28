@@ -1,0 +1,45 @@
+{
+  "palette": {
+    "hero": "#3f46c8",
+    "hero2": "#5b7cf0",
+    "follow": "#ffc61a",
+    "other": "#158a78",
+    "strong": "#c8321f",
+    "ink": "#1d1a4a",
+    "paper": "#fffaf0"
+  },
+  "grounds": {
+    "open": ["#fff1cf", "#ffd9a6", "#f0a27e", "#8fc27c"],
+    "room": ["#fff6df", "#ffb7a8", "#f58e80"],
+    "metal": ["#dfe6e4", "#b9c7c6", "#f0c27a"],
+    "low": ["#d9b8d6", "#c79ac6"],
+    "cold": ["#d3e6da", "#a9cbb4"],
+    "solid": ["#f58a63", "#c94f36"],
+    "warm": ["#fbc5ba", "#e58a86"],
+    "plain": ["#f3ead6"]
+  },
+  "type": {
+    "family": "Nunito",
+    "headline": { "size": 96, "weight": 900 },
+    "label": { "size": 56, "weight": 800 }
+  },
+  "line": { "outline": 7, "arrow": 8, "panel": 5, "background": 4 },
+  "backgroundOpacity": 0.55,
+  "radius": 26,
+  "spacing": {
+    "side": 60,
+    "textTop": 330,
+    "textBottom": 560,
+    "stageTop": 620,
+    "stageBottom": 1400
+  },
+  "motion": {
+    "arrive": { "seconds": 0.5, "ease": "power4.out" },
+    "change": { "seconds": 1, "ease": "power2.inOut" },
+    "travel": { "seconds": 0.75, "ease": "power2.inOut" },
+    "leave": { "seconds": 0.3, "ease": "power3.in" },
+    "stagger": 0.3,
+    "pushScale": 1.07,
+    "groundPxPerSecond": 100
+  }
+}

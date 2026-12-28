@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
+import { choosePieces } from './catalog.ts';
 import { loadConfig } from './config.ts';
 import { createRun, slugify } from './job.ts';
+import { createModels } from './model.ts';
+import { makePlan } from './plan.ts';
 
 const usage = `cutroom: turn a request into a vertical reel
 
@@ -10,14 +13,15 @@ Usage:
   node src/cli.ts make "<brief>" [--name <slug>] [--seconds 20]
   node src/cli.ts [--help]
 
-make creates the run folder and its log under var/runs/. It does not make the video yet.
+make plans the reel and picks a catalogue piece for each scene, in a run folder under var/runs/.
+It does not make the video yet.
 `;
 
 class UsageError extends Error {}
 
 const secondsAsked = z.coerce.number().min(5).max(90);
 
-function make(args: string[]): void {
+async function make(args: string[]): Promise<void> {
   let parsed;
   try {
     parsed = parseArgs({
@@ -37,6 +41,10 @@ function make(args: string[]): void {
   if (!slug) throw new UsageError('give --name with letters or digits');
 
   const config = loadConfig();
+  // Before the run folder: a missing key or a bad model name leaves nothing behind.
+  const { main } = createModels(config, (entry) => {
+    run.addCall(entry);
+  });
   const run = createRun({
     varDir: config.varDir,
     slug,
@@ -45,12 +53,17 @@ function make(args: string[]): void {
     model: config.model,
   });
   process.stdout.write(`${run.dir}\n`);
+
+  const plan = await makePlan({ model: main, run, brief, seconds: seconds.data });
+  process.stdout.write(`plan.json: "${plan.title}", ${String(plan.scenes.length)} scenes\n`);
+  const pieces = await choosePieces({ model: main, run, scenes: plan.scenes });
+  process.stdout.write(`pieces.json: a piece for ${String(pieces.size)} of them\n`);
 }
 
 const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === undefined || command === '--help') process.stdout.write(usage);
-  else if (command === 'make') make(rest);
+  else if (command === 'make') await make(rest);
   else throw new UsageError(`unknown command "${command}"`);
 } catch (e) {
   const hint = e instanceof UsageError ? `\n\n${usage}` : '\n';
