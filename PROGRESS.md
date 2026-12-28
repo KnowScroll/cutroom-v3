@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #6 (opus): the render step first, then the real runs
-- Next action: review and merge the render step, run both briefs, blind review, ruling (CP1)
+- In flight: #6 (opus): second round of fixes from real reels 4 and 5, branch `claude/6-second-round`
+- Next action: review and merge it, run both briefs again without thinking, then the comparison, the blind review and the ruling (CP1)
 - Ruling (issue 6): not made
 
 ## Real runs (budget 60)
@@ -41,6 +41,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 3     | #10 | 72ec6d7 | the four checks pass locally and on GitHub; the leave-out rule was run on all 452 pieces (109 blocks, 235 components stay). Not verified: no real model has planned or chosen yet |
 | 4     | #11 | 378b7e1 | the four checks pass locally and on GitHub; a hand-written three-scene page passes the real HyperFrames check (0 errors) and renders 1080x1920; two review rounds closed six gaps in what scene code may hold. Not verified: no model has written a stage or a scene yet |
 | 5     | #12 | 806a623 | the four checks pass locally and on GitHub (22 tests, 3 s); the loop was run against the real HyperFrames check with a fake model; three review rounds. Not verified: no real model has fixed a scene or looked at a still |
+| 6, part 1 | #13 | 80ab19a | the render step: 24 tests; real renders of 20 s took 27 to 41 s, and the videos of runs 1 and 2 play |
+| 6, part 2 | #14 | 45f722c | causes seen in runs 1 and 2, and `CUTROOM_THINKING`: 26 tests; runs 4 and 5 were made on it (9bc6ad3) and show words never covered and one place through the reel; the pictures and the facts are not good enough yet |
 
 ## Notes for the orchestrator
 
