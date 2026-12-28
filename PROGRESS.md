@@ -15,7 +15,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | --- | ----- | ----- | ------- | ------ | --------- | ---------- | ------ | ------------------------ |
 | 1   | 6     | sky-blue | A, thinking `medium` (`low` for the choice) | 1292 | 61k | 253k | video made; 0 errors, 0 cards, 4 look problems sent back. The fix of s5 painted a blue wash over its own words and no check saw it | `20261228T192606217Z-sky-blue` |
 | 2   | 6     | sky-blue | A, thinking `off` in every step | 67, render 30 | 30k | 13k | video made; 0 errors, 0 cards, 2 look problems sent back, one not cured (rays across the words of s3). The pictures do not explain the subject | `20261228T194830049Z-sky-blue-off` |
-| 3   | 6     | sky-blue | A, thinking `low` in every step, with the render | | | | started 2026-12-29 | |
+| 3   | 6     | sky-blue | A, thinking `low` in every step | stopped after 764 | 35k | 166k | stopped by the owner while the scenes were being written; no page. The same setup as run 1 in effect: MiniMax-M3 ignores the thinking level, it is only on or off | `20261228T195240387Z-sky-blue-low` |
 
 ## The owner's runs, for comparison
 
@@ -47,3 +47,5 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 - **cutroom-v2-dev.** One `git fetch` was run there on 2026-12-28 before the read-only rule was applied to it. It refreshed remote branches only; no file, branch or commit of the owner's changed. Not repeated.
 - **How the shared stage is held (#4).** One extra model call draws the shared things and the backdrop. The page holds that drawing once per scene, so a scene can move it but not redraw it, and nothing carries over a cut. Design §3 describes one layer outside the scenes; that is an implementation detail the coder may change. The first real runs must show whether a thing jumping back at a cut is visible.
 - **For plan issue 15 (still stretches).** `#pulse`, a 1 px point that paints nothing, jumps once per scene so that HyperFrames does not call a reel of standing scenes broken. A clean check therefore does not prove movement; our own check must ignore `#pulse`.
+- **Thinking is off in every real run from run 4 on** (the owner, 2026-12-29). MiniMax's documentation: "`MiniMax-M3` does not support tuning thinking depth and ignores `output_config.effort`".
+- **For the owner at the end.** After the fixes that follow the look nobody looks again, so a fix that makes a scene worse is kept unless the check finds an error. A second look at the changed scenes would be a new step in design §3.
