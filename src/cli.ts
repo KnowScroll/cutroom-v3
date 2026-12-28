@@ -1,26 +1,31 @@
 #!/usr/bin/env node
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { choosePieces } from './catalog.ts';
 import { loadConfig } from './config.ts';
 import { pageFixer } from './fix.ts';
-import { createRun, slugify } from './job.ts';
+import { createRun, openRun, secondsSince, slugify } from './job.ts';
 import { lookAtPage } from './look.ts';
 import { createModels } from './model.ts';
 import { readLook } from './page.ts';
 import { makePlan } from './plan.ts';
+import { renderVideo } from './render.ts';
 import { drawStage, writeScenes } from './scene.ts';
 
 const usage = `cutroom: turn a request into a vertical reel
 
 Usage:
   node src/cli.ts make "<brief>" [--name <slug>] [--seconds 20]
+  node src/cli.ts render <run folder>
   node src/cli.ts [--help]
 
 make plans the reel, picks a catalogue piece for each scene, draws the shared stage, writes the
 scenes and joins them into index.html, in a run folder under var/runs/. It checks that page, has a
-model look at it, and sends what is wrong back to the writer of that scene. It does not make the
-video yet.
+model look at it, and sends what is wrong back to the writer of that scene. Then it renders the
+page to out.mp4 and checks the video.
+
+render makes the video of a run again from its index.html. It calls no model.
 `;
 
 class UsageError extends Error {}
@@ -88,14 +93,34 @@ async function make(args: string[]): Promise<void> {
     await page.fix(problems);
     return (await page.check()).filter(({ severity }) => severity === 'error');
   });
-  if (left.length > 0) run.addNote(`the last check still has ${String(left.length)} errors`);
+  if (left.length > 0) {
+    const errors = left.map(({ text }) => text).join('\n');
+    run.addNote(`the reel was rendered with errors the last check still has:\n${errors}`);
+  }
   say(`index.html: ${String(left.length)} errors left, ${String(cards.size)} plain cards`);
+
+  const video = await run.timed('render', () =>
+    renderVideo({ dir: run.dir, seconds: seconds.data }),
+  );
+  run.setVideo(video);
+  say(path.join(run.dir, video));
+}
+
+async function renderAgain(args: string[]): Promise<void> {
+  const [dir, ...more] = args;
+  if (dir === undefined || more.length > 0) throw new UsageError('render needs one run folder');
+  const run = openRun(dir);
+  const started = performance.now();
+  const video = await renderVideo({ dir, seconds: run.secondsAsked });
+  run.addRender(video, secondsSince(started));
+  process.stdout.write(`${path.resolve(dir, video)}\n`);
 }
 
 const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === undefined || command === '--help') process.stdout.write(usage);
   else if (command === 'make') await make(rest);
+  else if (command === 'render') await renderAgain(rest);
   else throw new UsageError(`unknown command "${command}"`);
 } catch (e) {
   const hint = e instanceof UsageError ? `\n\n${usage}` : '\n';

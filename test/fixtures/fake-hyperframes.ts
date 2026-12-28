@@ -2,8 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pieces } from './catalogue.ts';
 
-// Stands in for the HyperFrames CLI: every search finds the whole fixture catalogue, and a check
-// finds what the ids in the page say, in the shapes of hyperframes@0.8.34's report.
+// Stands in for the HyperFrames CLI: every search finds the whole fixture catalogue, a check finds
+// what the ids in the page say, in the shapes of hyperframes@0.8.34's report, and a render makes a
+// video of the size and length that the page gives.
 const off = ['HYPERFRAMES_NO_TELEMETRY', 'DO_NOT_TRACK', 'HYPERFRAMES_SKIP_SKILLS'];
 if (off.some((name) => process.env[name] !== '1')) throw new Error('telemetry is not off');
 
@@ -106,4 +107,19 @@ if (command === 'catalog') {
     const name = `frame-${String(i).padStart(2, '0')}-at-${time}s.png`;
     writeFileSync(path.join('snapshots', name), 'a still');
   }
+} else if (command === 'render') {
+  const args = process.argv.slice(2).join(' ');
+  if (!args.includes('--no-best-effort')) throw new Error('a page that never starts would pass');
+  const page = readFileSync('index.html', 'utf8');
+  if (page.includes('unrenderable')) {
+    for (let i = 1; i <= 100; i += 1) console.error(`[INFO] line ${String(i)}`);
+    console.error('Render failed\n\n   Composition has zero duration.');
+    process.exit(1);
+  }
+  // Its video says what fake-ffprobe finds in it.
+  const [width, height, duration] = ['width', 'height', 'duration'].map((name) =>
+    Number(new RegExp(`data-${name}="([\\d.]+)"`).exec(page)?.[1]),
+  );
+  const [, fps, file = ''] = /--fps (\d+).* --output (\S+)/.exec(args) ?? [];
+  writeFileSync(file, JSON.stringify({ width, height, duration, fps: Number(fps) }));
 } else throw new Error(`not a command this tool may run: ${String(command)}`);

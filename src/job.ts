@@ -1,5 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { z } from 'zod';
 
 export interface CallEntry {
   step: string;
@@ -64,6 +65,8 @@ export interface RunLog {
   scenes: Record<string, PartLog>;
   /** null when there was no answer that could be read. */
   look: LookFinding[] | null;
+  /** The video's place in the run folder; null while there is none that passed its check. */
+  video: string | null;
   /** What a person should know: each plain card and why, a look that failed, errors that are left. */
   notes: string[];
   totals: {
@@ -85,6 +88,7 @@ export interface Run {
   addTry: (id: string, entry: TryEntry) => void;
   setEnd: (id: string, end: PartLog['end']) => void;
   setLook: (findings: LookFinding[]) => void;
+  setVideo: (file: string) => void;
   addNote: (note: string) => void;
   /** Does a step of the run and logs the time it took, also when it fails. */
   timed: <T>(step: string, work: () => Promise<T>) => Promise<T>;
@@ -130,6 +134,7 @@ export function createRun(options: {
     checks: [],
     scenes: {},
     look: null,
+    video: null,
     notes: [],
     totals: {
       calls: 0,
@@ -175,6 +180,10 @@ export function createRun(options: {
       log.look = findings;
       save();
     },
+    setVideo(file) {
+      log.video = file;
+      save();
+    },
     addNote(note) {
       log.notes.push(note);
       save();
@@ -187,6 +196,24 @@ export function createRun(options: {
         log.steps.push({ step, seconds: secondsSince(from) });
         save();
       }
+    },
+  };
+}
+
+const pastLog = z.looseObject({ secondsAsked: z.number(), steps: z.array(z.unknown()) });
+
+/** A run that is over: the length that was asked for, and a way to log one more render of it. */
+export function openRun(dir: string): {
+  secondsAsked: number;
+  addRender: (file: string, seconds: number) => void;
+} {
+  const file = path.join(dir, 'log.json');
+  const log = pastLog.parse(JSON.parse(readFileSync(file, 'utf8')));
+  return {
+    secondsAsked: log.secondsAsked,
+    addRender(video, seconds) {
+      const steps = [...log.steps, { step: 'render again', seconds }];
+      writeFileSync(file, `${JSON.stringify({ ...log, steps, video }, null, 2)}\n`);
     },
   };
 }
