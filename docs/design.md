@@ -29,6 +29,7 @@ A change to any line here is the owner's, recorded as a dated line.
 | D18 | Every HyperFrames block and component that can run is offered, found by word search per scene (§6). Left out by rule for now: pieces that need a graphics card, 3D, and pieces that need media we lack. |
 | D19 | (2026-12-28) **No making model is set today, so the make step is skipped every time** and the order runs find, then build in code. The step stays in the design and in the code as one setting; it turns on only when the owner names a model. A picture or drawing that passes its check is kept in the library. |
 | D20 | (2026-12-28) Voice, cheap first, through OpenRouter: `qwen-tts`, `gemini-tts`, `mai`, `eleven-v4-turbo`, then the free `heygen` voice as the last fallback. No other HeyGen service. |
+| D21 | (2026-12-28) **The model is a setting, not a fixture.** `CUTROOM_LLM_MODEL` as in cutroom-v2: unset is MiniMax-M3; an id with a `/` is an OpenRouter model (DeepSeek and others); `claude-haiku-5-5` or `claude-sonnet-5-6` is Claude on Anthropic's API. A new model is one line in a price table. Nothing in the guide, the checks or the code may depend on one model's habits. |
 
 D8 (a separate free-code lane as a second step) was replaced by D17.
 
@@ -127,7 +128,11 @@ A look file holds numbers only: palette, type sizes and weights, line widths, co
 
 ## 9. Models and paid services
 
-- MiniMax-M3 plans, chooses, writes, fixes and looks. Endpoint `https://api.minimax.io/anthropic/v1/messages`, Bearer auth, streamed, as in the owner's script.
+- One model setting drives every step (D21). All three services speak the Anthropic Messages format, streamed, so there is one client. The picker, the price table, the headers and the error reading are taken from cutroom-v2's `engine/llm.mjs` and `engine/llm.d.mts`. Read them from the working tree of `C:\Users\XZNON\cutroom-v2-dev` (its Claude support is not yet on `origin/dev`); never write there.
+- The look step needs a model that reads pictures. `CUTROOM_LOOK_MODEL` names it; unset, it is the main model. A model that cannot read pictures is refused for that step at start, not at the first look.
+- The limit of calls in flight is per service: 4 for MiniMax (it answers 429 near 10); settable for the others.
+- The run log records the model, and cost from the response where it reports one, else from the price table.
+- The build session makes its real runs on MiniMax-M3 only (HANDOFF §2). Other models are built and tested with the fake server; running them for real is the owner's to start.
 - The key is read from the file named by `CUTROOM_ENV_FILE` (the owner's existing `.env`). It is never printed, logged, copied or committed, and never handed to a child process.
 - Any other model name, price or timing in the research record is **[R]**: verify at the source before use.
 
