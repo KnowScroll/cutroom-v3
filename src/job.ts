@@ -25,6 +25,8 @@ export interface CheckEntry {
   errors?: number;
   /** The findings themselves, one sentence each. */
   findings: string[];
+  /** The file in the run folder with the answer they were found in. */
+  answer?: string;
 }
 
 /** One time a scene, or the shared stage, went back to its writer. */
@@ -42,7 +44,8 @@ export interface TryEntry {
 
 export interface PartLog {
   tries: TryEntry[];
-  end: 'as written' | 'fixed' | 'plain card';
+  /** Nobody looks again after a change for the look: whether it is better is not known. */
+  end: 'as written' | 'fixed' | 'changed after the look' | 'plain card';
 }
 
 export interface LookFinding {
@@ -87,7 +90,8 @@ export interface RunLog {
 export interface Run {
   dir: string;
   addCall: (entry: CallEntry) => void;
-  addCheck: (entry: CheckEntry) => void;
+  /** `refused` is an answer with something wrong in it; it is kept in the run folder. */
+  addCheck: (entry: CheckEntry, refused?: string) => void;
   addTry: (id: string, entry: TryEntry) => void;
   setEnd: (id: string, end: PartLog['end']) => void;
   setLook: (findings: LookFinding[]) => void;
@@ -167,8 +171,15 @@ export function createRun(options: {
       log.totals.costUsd = Math.round((log.totals.costUsd + (entry.costUsd ?? 0)) * 1e10) / 1e10;
       save();
     },
-    addCheck(entry) {
-      log.checks.push(entry);
+    addCheck(entry, refused) {
+      if (refused === undefined) log.checks.push(entry);
+      else {
+        const number = String(log.checks.length + 1).padStart(2, '0');
+        const answer = `refused/${number}-${slugify(entry.step)}.txt`;
+        mkdirSync(path.join(dir, 'refused'), { recursive: true });
+        writeFileSync(path.join(dir, answer), refused);
+        log.checks.push({ ...entry, answer });
+      }
       save();
     },
     addTry(id, entry) {

@@ -21,6 +21,8 @@ const scenes = ['s1', 's2'].map((id, i) => ({
   text: 'Words',
   visual: 'A line',
   motion: 'It draws itself',
+  says: 1,
+  names: [],
 }));
 
 /** Chooses for two scenes, with one server as the registry and as a model that gives these answers. */

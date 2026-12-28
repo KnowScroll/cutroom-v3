@@ -21,6 +21,8 @@ const cli = path.join(import.meta.dirname, 'fixtures/fake-hyperframes.ts');
 const ids = ['s1', 's2', 's3', 's4'];
 const planOf = (names: string[]): Plan => ({
   title: 'A title',
+  explanation: ['One', 'So two'],
+  example: 'It is in the middle',
   place: 'A field',
   stage: [{ id: 'thing', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: names }],
   scenes: names.map((id, i) => ({
@@ -30,14 +32,18 @@ const planOf = (names: string[]): Plan => ({
     text: 'Words',
     visual: 'A shape',
     motion: 'It turns',
+    says: 1,
+    names: [],
   })),
 });
 const plan = planOf(ids);
-const drawing = (part: string) => `<circle id="thing-body" r="300"/><g id="${part}"></g>`;
+const drawing = (part: string) =>
+  `<circle id="thing-body" cx="540" cy="960" r="300"/><g id="${part}"></g>`;
 
 /** A scene; `mark` ends in what the fake renderer finds in it. */
 const sceneOf = (id: string, mark = ''): SceneCode => ({
   id,
+  notes: '',
   html: `<p id="${id}-words" class="words">Words</p>${mark && `<b id="${id}-${mark}">x</b>`}`,
   css: '',
   js: `tl.to("#${id}-thing-body", { x: 9, duration: 1 }, ${String(Number(id.slice(1)) * 3 - 3)});`,
@@ -100,6 +106,43 @@ void test('a finding in one scene is one new call, and the other scenes stay as 
   assert.notEqual(now[2], before[2]);
   assert.deepEqual(now.toSpliced(2, 1), before.toSpliced(2, 1));
   assert.equal(log().scenes['s3']?.end, 'fixed');
+
+  await page.fix([{ scene: 's1', problem: 'the thing is too low' }]);
+  assert.equal(log().scenes['s1']?.end, 'changed after the look');
+});
+
+const sheet =
+  '<svg class="frame" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="var(--paper)"/></svg>';
+
+void test('a fault in a picture never costs a scene its fix, unless the fix hides the stage', async (t) => {
+  const withPart = (id: string, part: string, mark = ''): SceneCode => {
+    const code = sceneOf(id, mark);
+    return { ...code, html: `${part}${code.html}` };
+  };
+  const flawed = (id: string, mark = '') =>
+    withPart(id, '<svg class="frame"><text>a</text></svg>', mark);
+  const { options, page, requests, saved, log } = await setUp(t, 'flawed', {}, (id) =>
+    answerOf(id === 's3' ? withPart(id, sheet) : flawed(id)),
+  );
+  const broken = flawed('s2', 'overflow');
+  options.scenes.set('s2', broken);
+  saveScene(options.run.dir, broken);
+  await page.fix();
+  // It is told both, and the error is cured.
+  assert.equal(requests.length, 1);
+  assert.match(requests[0] ?? '', /s2: <text> has not the look of the page/);
+  assert.equal(log().scenes['s2']?.end, 'fixed');
+
+  const before = saved();
+  await page.fix(['s1', 's3'].map((scene) => ({ scene, problem: 'the thing is too low' })));
+  assert.equal(log().scenes['s1']?.end, 'changed after the look');
+  assert.equal(log().scenes['s3']?.end, 'as written');
+  assert.equal(saved()[2], before[2]);
+  const left = page.picture();
+  assert.deepEqual(
+    left.map((one) => one.slice(0, 10)),
+    ['s1: <text>', 's2: <text>'],
+  );
 });
 
 void test('two tries for each scene, all of a round together; the best stays, or a plain card', async (t) => {
@@ -160,6 +203,23 @@ void test('a finding on the shared stage goes to its writer, and the scenes stay
   assert.match(requests[1] ?? '', /the html has no \\"#s1-thing-body\\"/);
   assert.deepEqual(saved(), before);
   assert.match(read('index.html'), /id="s4-thing-mark"/);
+});
+
+void test('a stage that a scene lies over is a problem of that scene too', async (t) => {
+  const { options, page, requests, log } = await setUp(t, 'hidden', {}, (id) =>
+    id
+      ? answerOf(sceneOf(id))
+      : `\`\`\`html\n<svg id="backdrop"></svg><svg id="thing">${drawing('thing-mark')}</svg>\n\`\`\``,
+  );
+  const code = sceneOf('s3');
+  options.scenes.set('s3', { ...code, html: `${sheet}${code.html}` });
+  await page.fix([{ scene: 'stage', problem: 'the thing is missing from a scene' }]);
+
+  assert.equal(requests.length, 2);
+  assert.match(requests[0] ?? '', /stage: the thing is missing from a scene/);
+  assert.match(requests[1] ?? '', /Scene s3,.*s3: the thing is missing from a scene/s);
+  assert.equal(log().scenes['s3']?.end, 'changed after the look');
+  assert.deepEqual(page.picture(), []);
 });
 
 void test('a stage drawn again that spoils the scenes loses to the one before', async (t) => {

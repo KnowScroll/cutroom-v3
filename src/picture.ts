@@ -1,0 +1,537 @@
+// What a viewer would not see of a scene, would see twice or in the wrong place, as far as its code
+// says so for certain. What is not certain is not refused.
+import {
+  attribute,
+  edgesOf,
+  inside,
+  onLine,
+  outlineOf,
+  spaced,
+  transformed,
+  type Line,
+  type Point,
+} from './outline.ts';
+import { readLook, type Stage } from './page.ts';
+import { FRAME, VIEW_BOX, type Scene } from './plan.ts';
+import {
+  isValues,
+  readMarkup,
+  readStyles,
+  readTweens,
+  type Rule,
+  type Tag,
+  type Tween,
+} from './refusals.ts';
+
+const classesOf = (tag: Tag) => (attribute(tag, 'class') ?? '').split(/\s+/);
+/** The element and all that holds it, from the inside out. */
+const chain = (tag: Tag): Tag[] => [tag, ...(tag.parent ? chain(tag.parent) : [])];
+const nameOf = (tag: Tag) => {
+  const id = attribute(tag, 'id');
+  const written = tag.attributes.map(([key, value]) => `${key}="${value}"`).join(' ');
+  return id ? `"#${id}"` : `<${tag.name} ${written.slice(0, 50)}>`;
+};
+
+/** Every value a tween gives one of these; of a tl.from that is where it starts, not its end. */
+const valuesIn = ({ vars }: Tween, keys: string[]) =>
+  vars
+    .flatMap((one) => {
+      const steps = one['keyframes'];
+      return [one, ...(Array.isArray(steps) ? steps.filter(isValues) : [])];
+    })
+    .flatMap((one) => keys.flatMap((key) => one[key] ?? []));
+const amount = (value: unknown) =>
+  typeof value === 'string' ? Number.parseFloat(value) : Number(value);
+
+/** Where a thing is that has not been moved. */
+const REST: Record<string, number> = {
+  x: 0,
+  y: 0,
+  xPercent: 0,
+  yPercent: 0,
+  rotation: 0,
+  skewX: 0,
+  skewY: 0,
+  scale: 1,
+  scaleX: 1,
+  scaleY: 1,
+};
+const ALPHA = ['opacity', 'autoAlpha'];
+const SEEN_THROUGH = ['fill-opacity', 'clip-path', 'mask'];
+const REPAINTS = ['fill', 'stroke', 'strokeWidth', 'attr', 'clipPath', 'filter', 'width', 'height'];
+
+/** One part of a selector: names of a tag, ids and classes, and no more. */
+function fits(tag: Tag, compound: string): boolean {
+  const parts = compound.match(/[#.]?[\w-]+|\*/g) ?? [];
+  return (
+    compound !== '' &&
+    parts.join('') === compound &&
+    parts.every((part) => {
+      if (part.startsWith('#')) return attribute(tag, 'id') === part.slice(1);
+      if (part.startsWith('.')) return classesOf(tag).includes(part.slice(1));
+      return part === '*' || tag.name === part;
+    })
+  );
+}
+
+/** By the last part of each selector; which elements must hold it is not looked at. */
+const reaches = ({ selector }: Rule, tag: Tag) =>
+  selector.split(',').some((one) => fits(tag, /[^\s>]*$/.exec(one.trim())?.[0] ?? ''));
+
+interface Shape {
+  tag: Tag;
+  /** Its outline in px of the frame; undefined when it is not known. */
+  lines: Line[] | undefined;
+  /** The same for two shapes that run the same way, from whichever end each is drawn. */
+  run: string;
+  fill: string;
+  stroke: string;
+  width: number;
+  /** Its outline is known, and it is solid. */
+  sure: boolean;
+}
+
+const { line: LINE } = readLook();
+const SHAPES = new Set(['path', 'line', 'polyline', 'polygon', 'circle', 'ellipse', 'rect']);
+const UNDRAWN = new Set(['defs', 'clipPath', 'mask', 'marker', 'pattern', 'symbol']);
+
+/** Reads a piece of markup with the rules and tweens that reach it. */
+function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
+  const { tags } = readMarkup(html);
+  const inTime = tweens.toSorted((a, b) => a.at - b.at);
+
+  /** What the style attribute or the last rule says. */
+  function styled(tag: Tag, property: string): string | undefined {
+    const own = new RegExp(`(?:^|;)\\s*${property}\\s*:([^;]*)`).exec(
+      attribute(tag, 'style') ?? '',
+    );
+    if (own?.[1]) return own[1].trim();
+    return rules
+      .filter((rule) => reaches(rule, tag))
+      .flatMap(({ declarations }) => declarations)
+      .findLast(([name]) => name === property)?.[1];
+  }
+  const said = (tag: Tag, property: string) => styled(tag, property) ?? attribute(tag, property);
+
+  const tweensOn = (tag: Tag) =>
+    inTime.filter(({ targets }) =>
+      targets.flatMap((one) => one.split(',')).some((one) => fits(tag, one.trim())),
+    );
+  const given = (tag: Tag, keys: string[]) =>
+    tweensOn(tag).flatMap((tween) => valuesIn(tween, keys));
+  /** What the tweens leave it at. */
+  const last = (tag: Tag, keys: string[], natural: number) =>
+    amount(
+      tweensOn(tag)
+        .filter(({ call }) => !call.startsWith('tl.from('))
+        .flatMap((tween) => valuesIn(tween, keys).slice(-1))
+        .at(-1) ?? natural,
+    );
+  /** Its opacity before any tween, and after all of them. */
+  const opacity = (tag: Tag) =>
+    classesOf(tag).includes('quiet') ? 0.5 : amount(said(tag, 'opacity') ?? 1);
+  const endOpacity = (tag: Tag) => last(tag, ALPHA, opacity(tag));
+  /** It ends in its place, in its colours, and nothing shows through. */
+  const solid = (tag: Tag) =>
+    chain(tag).every(
+      (one) =>
+        SEEN_THROUGH.every((name) => said(one, name) === undefined) &&
+        offRest(one).length === 0 &&
+        given(one, REPAINTS).length === 0 &&
+        endOpacity(one) === 1,
+    );
+  const offRest = (tag: Tag) =>
+    Object.entries(REST).flatMap(([key, rest]) => {
+      const end = last(tag, [key], rest);
+      const off = key === 'rotation' ? end % 360 : end - rest;
+      return Math.abs(off) < 0.001 ? [] : [{ key, end, rest }];
+    });
+
+  function placed(tag: Tag): Line[] | undefined {
+    let lines = outlineOf(tag);
+    for (const one of chain(tag)) {
+      if (one !== tag && !/^(svg|g)$/.test(one.name)) return undefined;
+      if (one.name === 'svg' && attribute(one, 'viewBox') !== VIEW_BOX) return undefined;
+      if (['transform', 'translate', 'rotate', 'scale'].some((name) => styled(one, name))) {
+        return undefined;
+      }
+      const transform = attribute(one, 'transform');
+      if (transform === undefined) continue;
+      const moved = lines?.map((line) => line.map((point) => transformed(point, transform)));
+      if (moved?.some((line) => line.includes(undefined))) return undefined;
+      lines = moved?.map((line) => line.filter((point) => point !== undefined));
+    }
+    return lines?.flat().every((point) => point.every(Number.isFinite))
+      ? lines.map(spaced)
+      : undefined;
+  }
+
+  function shapeOf(tag: Tag): Shape {
+    const all = chain(tag);
+    /** Of the nearest element that says it; the page's classes for lines say `ofLines`. */
+    const inherited = (property: string, ofLines?: string) => {
+      for (const one of all) {
+        const isLine = classesOf(one).some((name) => name === 'arrow' || name === 'thick');
+        const found = styled(one, property) ?? ((isLine && ofLines) || attribute(one, property));
+        if (found && found !== 'inherit') return found;
+      }
+      return undefined;
+    };
+    const has = (name: string) => all.some((one) => classesOf(one).includes(name));
+    let [stroke, width] = ['none', 1];
+    if (has('thick')) [stroke, width] = ['var(--follow)', LINE.thick];
+    else if (has('arrow')) [stroke, width] = ['var(--ink)', LINE.arrow];
+    else if (has('ink')) [stroke, width] = ['var(--ink)', LINE.outline];
+    const lines = placed(tag);
+    const points = (lines ?? []).flat().map((point) => point.map(Math.round).join());
+    return {
+      tag,
+      lines,
+      run: points.sort().join(' '),
+      fill: inherited('fill', 'none') ?? 'black',
+      stroke: inherited('stroke') ?? stroke,
+      width: amount(inherited('stroke-width') ?? width),
+      sure: lines !== undefined && solid(tag),
+    };
+  }
+
+  const shapes = tags
+    .filter((tag) => SHAPES.has(tag.name) && !chain(tag).some(({ name }) => UNDRAWN.has(name)))
+    .map(shapeOf);
+  /** Html boxes that fill the frame with a colour. */
+  const sheets = tags.filter((tag) => {
+    const is = (name: string, value: RegExp) => value.test(styled(tag, name) ?? '');
+    const whole =
+      classesOf(tag).includes('frame') ||
+      is('inset', /^0(px)?$/) ||
+      (is('width', /^(100%|1080px)$/) && is('height', /^(100%|1920px)$/));
+    const painted = ['background', 'background-color'].some((name) => is(name, /^var\([^()]*\)$/));
+    return !tag.parent && whole && painted && solid(tag);
+  });
+  return { tags, shapes, sheets, styled, given, opacity, endOpacity, offRest };
+}
+type Reader = ReturnType<typeof reader>;
+
+/** A drawing is the inside of an svg of the page. */
+const drawing = (svg: string, tweens: Tween[] = []) =>
+  reader(`<svg viewBox="${VIEW_BOX}">${svg}</svg>`, [], tweens);
+
+/** The colour that a point of a shape lies on; undefined when that is not certain. */
+function under(point: Point, width: number, layers: Shape[]): string | undefined {
+  for (const { lines, fill, stroke, width: wide, sure } of layers.toReversed()) {
+    if (!lines) return undefined;
+    // A line is a ground only for what it shows on both sides of.
+    if (stroke !== 'none' && wide > width + 5 && onLine(point, lines, wide)) {
+      return sure ? stroke : undefined;
+    }
+    // At its very edge a point is half on it.
+    if (fill !== 'none' && onLine(point, lines, 0)) return undefined;
+    if (fill !== 'none' && inside(point, lines)) return sure ? fill : undefined;
+  }
+  return undefined;
+}
+
+const share = (points: Line, test: (point: Point) => boolean) =>
+  points.filter(test).length / Math.max(1, points.length);
+const listed = (names: string[]) =>
+  names.length > 6 ? `${names.slice(0, 6).join(', ')} and more` : names.join(', ');
+
+/** The shape of the stage that a scene's shape draws once more, in the same place and colour. */
+const twinOf = (shape: Shape, stage: Reader) =>
+  stage.shapes.find(
+    (one) =>
+      shape.sure &&
+      one.run === shape.run &&
+      ((shape.fill !== 'none' && one.fill === shape.fill) ||
+        (shape.stroke !== 'none' && one.stroke === shape.stroke)),
+  );
+
+function drawnAgain(own: Reader, stage: Reader): string[] {
+  return own.shapes.flatMap((shape) => {
+    const twin = twinOf(shape, stage);
+    return twin
+      ? [
+          `${nameOf(shape.tag)} is ${nameOf(twin.tag)} of the stage drawn again: take it out; the stage's own is on the page, to be shown and moved by its id`,
+        ]
+      : [];
+  });
+}
+
+/** Points all over the frame, none on its edge. */
+const ALL_OVER: Line = Array.from({ length: 21 * 12 }, (_, i) => [
+  ((i % 12) + 0.5) * (FRAME.width / 12),
+  (Math.floor(i / 12) + 0.5) * (FRAME.height / 21),
+]);
+const WHOLE: Line = [
+  [0, 0],
+  [FRAME.width, 0],
+  [FRAME.width, FRAME.height],
+  [0, FRAME.height],
+];
+
+/** What solid things that never move lie over: things of the stage, or the place itself. */
+function covers(own: Reader, stage: Reader) {
+  const walls = [
+    ...own.sheets.map((tag) => ({ tag, lines: [WHOLE] })),
+    ...own.shapes
+      .filter((shape) => shape.sure && shape.fill.startsWith('var(') && !twinOf(shape, stage))
+      .map(({ tag, lines = [] }) => ({ tag, lines })),
+  ].filter(({ tag }) => chain(tag).every((one) => own.given(one, Object.keys(REST)).length === 0));
+  const things = stage.tags.flatMap((thing) => {
+    if (chain(thing).length !== 2) return [];
+    const parts = stage.shapes.filter(({ tag }) => chain(tag).includes(thing));
+    // The scene itself fades it or takes it away.
+    const leaves = parts.some(({ tag, lines }) =>
+      chain(tag).some(
+        (one) =>
+          !lines ||
+          stage.endOpacity(one) === 0 ||
+          stage.offRest(one).some(({ key }) => key !== 'rotation'),
+      ),
+    );
+    const points = parts.flatMap(({ lines }) => lines?.flat() ?? []);
+    return leaves ? [] : [{ name: nameOf(thing), points, most: 0.7 }];
+  });
+  return [{ name: 'the place', points: ALL_OVER, most: 0.9 }, ...things].flatMap(
+    ({ name, points, most }) => {
+      const over = walls.filter(({ lines }) => share(points, (one) => inside(one, lines)) > 0.1);
+      const hidden = share(points, (one) => over.some(({ lines }) => inside(one, lines)));
+      return hidden < most ? [] : [{ name, by: listed(over.map(({ tag }) => nameOf(tag))) }];
+    },
+  );
+}
+
+function hidden(own: Reader, stage: Reader): string[] {
+  const all = covers(own, stage);
+  return [...new Set(all.map(({ by }) => by))].map((by) => {
+    const names = all.filter((one) => one.by === by).map(({ name }) => name);
+    return `${by} hides ${listed(names)}: take it out; the place and the stage are the ground of your picture, and what you draw lies on top of them`;
+  });
+}
+
+/** Shapes in the very colour of what is under most of their outline, other than their own scene's. */
+function lost(own: Reader, stage: Reader, ground: Reader): string[] {
+  const found = new Map<string, string[]>();
+  for (const [i, { tag, lines, fill, stroke, width }] of own.shapes.entries()) {
+    const colours = [...new Set([fill, stroke])].filter((one) => one !== 'none');
+    const colour = colours[0];
+    const moved = chain(tag).some((one) => own.offRest(one).length > 0);
+    if (!lines || moved || colours.length !== 1 || !colour?.startsWith('var(')) continue;
+    // Several shapes of one colour can be one silhouette.
+    const before = own.shapes.slice(0, i).map((one) => ({ ...one, sure: false }));
+    const layers = [...ground.shapes, ...stage.shapes, ...before];
+    if (share(lines.flat(), (point) => under(point, width, layers) === colour) > 0.5) {
+      found.set(colour, [...(found.get(colour) ?? []), nameOf(tag)]);
+    }
+  }
+  return [...found].map(
+    ([colour, names]) =>
+      `${listed(names)}: ${colour} on ${colour}, so nobody can see it. Take another colour, or draw the same shape under it first, wider and in var(--paper)`,
+  );
+}
+
+function neverShown(own: Reader): string[] {
+  return own.tags
+    .filter(
+      (tag) => own.opacity(tag) === 0 && !own.given(tag, ALPHA).some((one) => amount(one) > 0),
+    )
+    .map(
+      (tag) =>
+        `${nameOf(tag)} is at opacity 0 and no call shows it, so all that is in it stays hidden: show it by its own id, or take the opacity 0 out`,
+    );
+}
+
+/** Lines drawn with a dash of 100 that are not 100 long. */
+function inPieces(own: Reader): string[] {
+  const names = own.shapes
+    .filter(({ tag }) => {
+      const dashes = [
+        own.styled(tag, 'stroke-dasharray') ?? attribute(tag, 'stroke-dasharray'),
+        ...own.given(tag, ['strokeDasharray']),
+      ].map(String);
+      const whole = dashes.some((dash) => /^100(px)?([\s,]+[1-9]\d\d.*)?$/.test(dash));
+      return !attribute(tag, 'pathLength') && (whole || classesOf(tag).includes('draw'));
+    })
+    .map(({ tag }) => nameOf(tag));
+  return names.length > 0
+    ? [
+        `${listed(names)}: a dash of 100 shows only pieces of the line: put pathLength="100" on it in the html`,
+      ]
+    : [];
+}
+
+/** GSAP counts a transformOrigin from the corner of the thing's box: one outside it is of the frame. */
+function wrongTurns(on: Reader, pivotOf: (tag: Tag) => string | undefined): string[] {
+  const boxOf = (tag: Tag) => {
+    const parts = on.shapes.filter((one) => chain(one.tag).includes(tag));
+    if (parts.some(({ lines }) => !lines)) return undefined;
+    const points = parts.flatMap(({ lines }) => lines?.flat() ?? []);
+    return [0, 1].map((k) => {
+      const all = points.map((point) => point[k] ?? 0);
+      return Math.max(...all) - Math.min(...all);
+    });
+  };
+  return on.tags.flatMap((tag) => {
+    const points = on.given(tag, ['svgOrigin']).map(String);
+    const turns = on.given(tag, ['rotation']).some((one) => amount(one) !== 0);
+    const pivot = turns ? pivotOf(tag) : undefined;
+    if (pivot !== undefined) {
+      return points.length > 0 && points.every((one) => one.trim() === pivot)
+        ? []
+        : [
+            `${nameOf(tag)} turns around a point of the frame: write svgOrigin: "${pivot}" in the call`,
+          ];
+    }
+    if (points.length > 0) return [];
+    const origin = on.given(tag, ['transformOrigin']).map(String).join();
+    const [px, x, y] = /^\s*([\d.]+)px\s+([\d.]+)px/.exec(origin) ?? [];
+    const [width = Infinity, height = Infinity] = boxOf(tag) ?? [];
+    return px && (Number(x) > width + 1 || Number(y) > height + 1)
+      ? [
+          `${nameOf(tag)}: transformOrigin "${px.trim()}" counts from the corner of the thing itself. For that point of the frame write svgOrigin: "${String(x)} ${String(y)}"`,
+        ]
+      : [];
+  });
+}
+
+interface Code {
+  html: string;
+  css: string;
+  js: string;
+}
+/** Text as a viewer reads it, without its spaces. */
+const bare = (html: string) =>
+  html
+    .replace(/<[^>]*>|\s+/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&#42;/g, '*')
+    .replace(/&amp;/g, '&');
+
+/** The words are there as given. */
+export function wordsFindings({ id, text }: Pick<Scene, 'id' | 'text'>, html: string): string[] {
+  const line = new RegExp(`<p\\b[^>]*\\bid="${id}-words"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1];
+  return text.trim() && (line === undefined || bare(line) !== text.replace(/\s+/g, ''))
+    ? [`${id}: the html has not the words as they were given, <p id="${id}-words" ...>`]
+    : [];
+}
+
+/** Where tweens leave the words: all else about their place and size is out of a scene's reach. */
+function misplaced({ tags, offRest }: Reader): string[] {
+  return tags
+    .filter((tag) => chain(tag).some((one) => classesOf(one).includes('words')))
+    .flatMap((tag) =>
+      offRest(tag)
+        .filter(({ end }) => !Number.isNaN(end))
+        .map(
+          ({ key, end, rest }) =>
+            `${nameOf(tag)} is left at ${key} ${String(end)}: words may come from anywhere, but they end where the page puts them, at ${key} ${String(rest)}`,
+        ),
+    );
+}
+
+/** What is on the page before a scene draws anything; `pivots` has the point of the frame that a thing
+ * of the stage turns around, by the thing's id in this scene. */
+interface Shared {
+  stage: string;
+  backdrop: string;
+  pivots: Map<string, string>;
+}
+
+/** Whether a scene that has a stage lies over it. */
+export function hidesStage({ html, css, js }: Code, shared: Shared): boolean {
+  const { tweens } = readTweens(js);
+  const own = reader(html, readStyles(css).rules, tweens);
+  return shared.stage !== '' && covers(own, drawing(shared.stage, tweens)).length > 0;
+}
+
+/** Of a name that counts, which number it shows is not looked at. */
+const uncounted = (text: string) => text.replace(/\s+/g, '').replace(/[-−]?\d+([.,]\d+)?/g, '0');
+
+/**
+ * What the code of a scene hides, repeats or puts in the wrong place. None of this makes a scene
+ * unusable: it is worth one more call, never a plain card.
+ */
+export function pictureFindings(
+  { id, names }: Pick<Scene, 'id' | 'names'>,
+  { html, css, js }: Code,
+  shared: Shared,
+): string[] {
+  const { tweens } = readTweens(js);
+  const own = reader(html, readStyles(css).rules, tweens);
+  const stage = drawing(shared.stage, tweens);
+  const texts = [...html.matchAll(/<p\b[^>]*\btag\b[^>]*>([\s\S]*?)<\/p>/g)].map(([, one = '']) =>
+    uncounted(bare(one)),
+  );
+  const found = [
+    ...misplaced(own),
+    ...drawnAgain(own, stage),
+    ...hidden(own, stage),
+    ...lost(own, stage, drawing(shared.backdrop)),
+    ...neverShown(own),
+    ...inPieces(own),
+    ...wrongTurns(stage, (tag) => shared.pivots.get(attribute(tag, 'id') ?? '')),
+    ...wrongTurns(
+      { ...own, tags: own.tags.filter((tag) => chain(tag).some(({ name }) => name === 'svg')) },
+      () => undefined,
+    ),
+    ...(own.tags.some(({ name }) => name === 'text')
+      ? ['<text> has not the look of the page: write it as <p class="tag">, outside the svg']
+      : []),
+    ...names
+      .filter(({ text }) => !texts.includes(uncounted(text)))
+      .map(({ text }) => `the name "${text}" is missing: <p class="tag"> beside its part`),
+  ];
+  return [...new Set(found)].map((one) => `${id}: ${one}`);
+}
+
+/** Lines of a stage that nobody can see or tell apart. */
+export function drawingFindings({ backdrop, things }: Stage): string[] {
+  const how = 'draw the stage in a position where every part has a length and a place of its own';
+  const lines = [{ id: 'backdrop', svg: backdrop }, ...things].flatMap(({ id, svg }) =>
+    drawing(svg)
+      .shapes.filter(({ fill, run }) => fill === 'none' && run !== '')
+      .map((shape) => ({ id, shape, name: nameOf(shape.tag) })),
+  );
+  return lines.flatMap(({ id, shape, name }, i) => {
+    if (shape.stroke === 'none' || shape.width === 0) {
+      return [
+        `${id}: ${name} has no fill and no line, so nobody can see it: leave stroke-width out`,
+      ];
+    }
+    if (new Set(shape.run.split(' ')).size === 1) {
+      return [`${id}: ${name} has no length, so nobody can see it: ${how}`];
+    }
+    const twin = lines.slice(0, i).find((one) => one.id !== id && one.shape.run === shape.run);
+    return twin ? [`${id}: ${name} lies exactly on ${twin.name} of ${twin.id}: ${how}`] : [];
+  });
+}
+
+const paint = ({ fill, stroke }: Shape) =>
+  [fill !== 'none' && `fill ${fill}`, stroke !== 'none' && `stroke ${stroke}`]
+    .filter(Boolean)
+    .join(', ');
+
+/** The parts of a scene's stage told in lines. Given as markup, a writer copies them into its html. */
+export function partsOf(stage: string): string[] {
+  const { tags, shapes } = drawing(stage);
+  return tags.slice(1).flatMap((tag) => {
+    const id = attribute(tag, 'id');
+    const indent = '  '.repeat(chain(tag).length - 2);
+    const shape = shapes.find((one) => one.tag === tag);
+    if (!shape) {
+      const parts = shapes.filter((one) => chain(one.tag).includes(tag));
+      return id ? [`${indent}#${id}: ${edgesOf(parts.flatMap(({ lines = [] }) => lines))}`] : [];
+    }
+    const numbers = tag.attributes
+      .filter(([key]) => /^(d|points|[cr]?[xy][12]?|r|width|height|transform)$/.test(key))
+      .map(([key, value]) => `${key} ${value}`)
+      .join(', ');
+    const where = numbers.length > 80 ? edgesOf(shape.lines ?? []) : numbers;
+    return [`${indent}${id ? `#${id}` : 'without an id'}: ${tag.name}, ${where}; ${paint(shape)}`];
+  });
+}
+
+/** The colours of a drawing and their places, back to front. */
+export const groundsOf = (svg: string): string[] => [
+  ...new Set(drawing(svg).shapes.map((shape) => `${paint(shape)}: ${edgesOf(shape.lines ?? [])}`)),
+];

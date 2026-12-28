@@ -8,6 +8,7 @@ import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
 import type { Plan, Scene } from '../src/plan.ts';
+import { pictureFindings } from '../src/picture.ts';
 import { drawStage, writeScene, writeScenes } from '../src/scene.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
 
@@ -24,9 +25,13 @@ const scenes: Scene[] = ids.map((id, i) => ({
   text: 'Words',
   visual: 'A shape',
   motion: 'It turns',
+  says: 1,
+  names: [],
 }));
 const plan: Plan = {
   title: 'A title',
+  explanation: ['One', 'So two'],
+  example: 'It is in the middle',
   place: 'A field',
   stage: [{ id: 'thing', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: ids }],
   scenes,
@@ -39,12 +44,13 @@ const look = readLook();
 
 const sceneOf = (i: number): SceneCode => ({
   id: ids[i] ?? '',
+  notes: 'Moves: the thing',
   html: `<p id="${ids[i] ?? ''}-words" class="words">Words</p>`,
   css: `.${ids[i] ?? ''}-dot { fill: var(--follow); }`,
   js: `tl.to("#${ids[i] ?? ''}-thing-body", { x: 9, duration: 1 }, ${String(i * 3)});`,
 });
-const answerOf = ({ html, css, js }: SceneCode) =>
-  `\`\`\`html\n${html}\n\`\`\`\n\`\`\`css\n${css}\n\`\`\`\n\`\`\`js\n${js}\n\`\`\``;
+const answerOf = ({ notes, html, css, js }: SceneCode) =>
+  `${notes}\n\`\`\`html\n${html}\n\`\`\`\n\`\`\`css\n${css}\n\`\`\`\n\`\`\`js\n${js}\n\`\`\``;
 
 async function setUp(
   t: TestContext,
@@ -150,6 +156,7 @@ void test('what a scene or the stage may not hold is refused with the exact find
       { js: `const other = gsap.timeline();\n${good.js}` },
       `${calls}const (line 1), other (line 1), gsap.timeline (line 1)`,
     ],
+    [{ html: '<b id="s2-new">New</b>' }, 's2: the html has not the words as they were given'],
     [
       { css: '.s2-dot { background: url(https://example.com/a.png); }' },
       's2: "https://example.com/a.png" is outside the page: nothing may be loaded',
@@ -256,7 +263,11 @@ void test('what a scene or the stage may not hold is refused with the exact find
 
 void test('a scene written again changes only its own part of the page', async (t) => {
   const before = sceneOf(1);
-  const now = { ...before, html: '<b id="s2-new">New</b>', css: '.s2-new { top: 0; }' };
+  const now = {
+    ...before,
+    html: `${before.html}<b id="s2-new">New</b>`,
+    css: '.s2-new { top: 0; }',
+  };
   const requests: string[] = [];
   const { options } = await setUp(t, 'again', (res, body) => {
     requests.push(body);
@@ -274,4 +285,110 @@ void test('a scene written again changes only its own part of the page', async (
   const second = joinPage(folder, plan, look, stage);
   assert.equal(second, first.replace(before.html, now.html).replace(before.css, now.css));
   assert.notEqual(second, first);
+});
+
+void test('what a scene hides, repeats or turns around the wrong point is found in its code', () => {
+  const shared = {
+    stage:
+      '<g id="s2-disc"><circle id="s2-disc-body" cx="540" cy="1000" r="200" fill="var(--hero)"/></g><g id="s2-arm"><path id="s2-arm-line" fill="none" stroke="var(--ink)" d="M540 1000L800 900"/></g>',
+    backdrop: '<rect width="1080" height="1920" fill="var(--open-1)"/>',
+    pivots: new Map([['s2-arm', '540 1000']]),
+  };
+  const svg = (inside: string) =>
+    `<svg class="frame" viewBox="0 0 1080 1920">${inside}</svg><p class="tag">far</p><p id="s2-words" class="words">Words</p>`;
+  const wall = '<rect id="s2-a" x="0" y="600" width="1080" height="900" fill="var(--paper)"/>';
+  const found: [Partial<SceneCode>, string][] = [
+    [
+      { js: 'tl.fromTo("#s2-words", { y: -40 }, { y: 30, duration: 1 }, 3);' },
+      '"#s2-words" is left at y 30: words may come from anywhere, but they end where the page puts them, at y 0',
+    ],
+    [
+      { html: svg('<circle id="s2-a" cx="540" cy="1000" r="200" fill="var(--hero)"/>') },
+      '"#s2-a" is "#s2-disc-body" of the stage drawn again',
+    ],
+    [{ html: svg(wall) }, '"#s2-a" hides "#s2-disc", "#s2-arm": take it out'],
+    [
+      {
+        html: `<div id="s2-a" class="s2-sheet"></div>${svg('')}`,
+        css: '.s2-sheet { position: absolute; inset: 0; background: var(--paper); }',
+      },
+      '"#s2-a" hides the place, "#s2-disc", "#s2-arm": take it out',
+    ],
+    [
+      { html: svg('<path id="s2-a" class="thick" stroke="var(--hero)" d="M450 1000H620"/>') },
+      '"#s2-a": var(--hero) on var(--hero), so nobody can see it',
+    ],
+    [
+      {
+        html: svg('<g id="s2-a"><path id="s2-b" class="ink" d="M0 0H9V9Z"/></g>'),
+        css: '#s2-a { opacity: 0; }',
+        js: 'tl.to("#s2-b", { opacity: 1 }, 3);',
+      },
+      '"#s2-a" is at opacity 0 and no call shows it',
+    ],
+    [
+      { html: svg('<path id="s2-a" class="arrow draw" d="M60 700H900"/>') },
+      '"#s2-a": a dash of 100 shows only pieces of the line',
+    ],
+    [
+      { js: 'tl.to("#s2-arm", { rotation: 40, transformOrigin: "50% 50%" }, 3);' },
+      '"#s2-arm" turns around a point of the frame: write svgOrigin: "540 1000"',
+    ],
+    [
+      { js: 'tl.to("#s2-disc", { rotation: 40, transformOrigin: "540px 900px" }, 3);' },
+      '"#s2-disc": transformOrigin "540px 900px" counts from the corner of the thing itself',
+    ],
+    [{ html: svg('<text x="9" y="9">far</text>') }, '<text> has not the look of the page'],
+    [{ html: '' }, 'the name "far" is missing'],
+  ];
+  const good = {
+    html: svg('<path id="s2-a" class="thick" stroke="var(--follow)" d="M450 1000H620"/>'),
+    css: '',
+    js: 'tl.to("#s2-arm", { rotation: 40, svgOrigin: "540 1000" }, 3);',
+  };
+  const scene = { id: 's2', names: [{ text: 'far' }].map((one) => ({ ...one, beside: 'arm' })) };
+  assert.deepEqual(pictureFindings(scene, good, shared), []);
+  const clipped = { ...good, html: svg(`<g clip-path="url(#s2-hole)">${wall}</g>`) };
+  assert.deepEqual(pictureFindings(scene, clipped, shared), []);
+  for (const [change, finding] of found) {
+    const all = pictureFindings(scene, { ...good, ...change }, shared);
+    assert.equal(all.length, 1, all.join('\n'));
+    assert.ok(all[0]?.startsWith(`s2: ${finding}`), all[0]);
+  }
+});
+
+void test('a scene with a fault in its picture goes back once and is then used; its answers are kept', async (t) => {
+  const requests: string[] = [];
+  const html =
+    '<p id="s2-words" class="words">Words</p>\n<svg class="frame"><text x="9" y="9">a</text></svg>';
+  // The model often leaves out the first fence.
+  const answer = `Moves: nothing\n\n${html}\n\`\`\`\n\n\`\`\`js\n\`\`\``;
+  const { options } = await setUp(t, 'wish', (res, body) => {
+    requests.push(body);
+    sendAnswer(res, answer);
+  });
+  const scene = scenes[1];
+  assert.ok(scene);
+  const made = await writeScene({ ...options, scene });
+  assert.deepEqual([made.notes, made.html], ['Moves: nothing', html]);
+  assert.equal(requests.length, 2);
+  assert.match(requests[1] ?? '', /<text> has not the look of the page/);
+  const { dir: folder } = options.run;
+  const log = JSON.parse(readFileSync(path.join(folder, 'log.json'), 'utf8')) as RunLog;
+  assert.equal(readFileSync(path.join(folder, log.checks[0]?.answer ?? ''), 'utf8'), answer);
+});
+
+void test('a stage inside a page of its own is read, and a line nobody can see goes back', async (t) => {
+  const answerWith = (d: string) =>
+    `<html>\n<svg id="backdrop"></svg>\n<svg id="thing"><path id="thing-line" class="arrow" d="${d}"/></svg>\n</html>`;
+  const answers = [answerWith('M540 900H540'), answerWith('M540 900H700')];
+  const requests: string[] = [];
+  const { options } = await setUp(t, 'stage', (res, body) => {
+    requests.push(body);
+    sendAnswer(res, answers.shift() ?? '');
+  });
+  const { things } = await drawStage(options);
+  assert.match(requests[1] ?? '', /thing-line\\" has no length, so nobody can see it/);
+  // Its lines are 100 long for the scene that draws them.
+  assert.match(things[0]?.svg ?? '', /<path pathLength="100" id="thing-line"/);
 });

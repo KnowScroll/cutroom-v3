@@ -10,10 +10,12 @@ Every svg is the whole frame, viewBox `0 0 {{width}} {{height}}`: 1 unit is 1 px
 How to draw
 
 - A viewer knows each thing at once, without a label. First its true outline, then only the parts the scenes need. Large plain shapes; no small detail, no tangle of lines, no text.
-- Draw each thing as it is when the reel starts. What a scene adds later, that scene draws.
-- Read what each scene moves or changes. Every part it moves is one `<g>` or one shape with its own id, whole, with nothing else in it.
+- Draw each thing where the plan's `example` has it, complete: every part has its full length, and none lies on another. A scene that starts otherwise moves it there first. What only one scene adds, that scene draws.
+- Read what each scene moves or changes. Every part it moves is one `<g>` or one shape with its own id, whole, with nothing else in it. What stays together when it moves is in one `<g>`.
+- What repeats around a middle is one shape and its copies, each turned: `<path d="M540 760L560 820H520Z" transform="rotate(45 540 960)" ... />`. Never one path of many points.
+- A name or a number that the plan puts on a thing is not yours: leave it out, and any box for it. A scene writes it.
 - Every id inside a drawing starts with that drawing's id and a "-".
-- `class="ink"` gives a filled shape the look's outline: put it on every one that matters. What is a line in life, such as a wire, a path or a stream, is one path with `class="thick"` and its colour: `stroke="var(--follow)"`. `class="quiet"` makes a shape in the backdrop fainter. Do not set stroke widths for outlines yourself.
+- `class="ink"` gives a filled shape the look's outline: put it on every one that matters. What is a line in life, such as a wire, a path or a stream, is one path with `class="thick"` and its colour: `stroke="var(--follow)"`. `class="quiet"` makes a shape in the backdrop fainter. These classes give a line its width: write no `stroke-width`.
 
 Colours
 

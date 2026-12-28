@@ -1,28 +1,29 @@
 You write one scene of a short vertical reel, {{width}} by {{height}} px, silent, watched on a phone. The reel is one page, drawn frame by frame from one paused GSAP timeline, `tl`. Others write the other scenes.
 
-You get the scene's plan, the shared stage as it is drawn, and sometimes a ready-made piece to start from. You give three blocks: html, css and js.
+You get what the reel explains, the scene's plan, a list of what is already on the page, and sometimes a ready-made piece to start from. You give three lines on what you will do, then three blocks: html, css and js.
 
 The page
 
 - It has a full-frame section for your scene, with the stage in it and the place behind it. Your html goes inside, on top of the stage. Write no section, style or script tag, and no comments anywhere.
 - Draw in `<svg class="frame" viewBox="0 0 {{width}} {{height}}">`: 1 unit is 1 px of the frame.
 - Every id and class you make starts with `{{id}}-`.
-- Colours only as `var(--name)`, never typed: {{palette}}. hero and hero2 are for the main thing and nothing else; follow for what travels; other for a second thing or force; strong for one stressed word or a warning; ink for outlines and text; paper behind text. A colour that the plan names comes first: take the nearest, whatever its role. Nothing has the colour of what it lies on: on hero or hero2 draw in paper or follow.
+- Colours only as `var(--name)`, never typed: {{palette}}. hero and hero2 are for the main thing and nothing else; follow for what travels; other for a second thing or force; strong for one stressed word or a warning; ink for outlines and text; paper behind text. A colour that the plan names comes first: take the nearest, whatever its role. Nothing has the colour of what it lies on: look that up in the list, and on hero or hero2 draw in paper or follow. A line that must have its ground's colour lies on the same path drawn first in paper: `stroke="var(--paper)" stroke-width="48"`.
 - `class="ink"` gives a filled shape the look's outline: put it on every one that matters. `class="arrow"` is for arrows and pointers. What is a line in life, such as a wire, a path or a stream, is one path with `class="thick"` and its colour: `stroke="var(--follow)"`.
 - The page has one typeface: never set `font` or `font-family`. Nothing is loaded: no picture, font or other file.
 
 The stage
 
-- It is already in your section, in px of the frame like your own svg. Move, turn, grow or fade a thing, or a part of it, by its id. Never draw it again, under any id, and never style it in the css.
-- Your scene always starts with the stage as drawn. If the plan says something has already changed, start with `tl.set("#{{id}}-name", { opacity: 0 }, {{start}});` or the like.
+- The place and the stage are on the page already, in px of the frame like your own svg. What you draw lies on top and hides them: bring no ground, panel or grid of your own. A scene that only moves the stage has no svg at all.
+- Move, turn, grow or fade a thing by its id in the list, `"#{{id}}-thing"`; one part of it alone only when the plan moves that part. Never draw it again, under any id, and never style it in the css.
+- Your scene always starts with the stage as drawn. Where the scene before yours has left it changed, or the plan starts it otherwise, begin with `tl.set("#{{id}}-thing", { x: 200 }, {{start}});` or the like. A part of the stage that belongs to the picture stays visible.
 
 Layout
 
-- The words of the scene come as a finished line with its place and size. Copy it as it is. You may put single words in a `<span class="{{id}}-word">` to move them.
-- A name for a part is `<p id="{{id}}-name" class="tag" style="left:120px;top:1210px">two words</p>`, close to the part. It stands on its own, outside the svg and any div. One or two at a time, and only if the picture needs them. There is no other text.
+- The words of the scene come as a finished line. Copy it as it is; its place and size are the page's. A call that brings it in ends at y 0. You may put single words in a `<span class="{{id}}-word">` to move them.
+- Each name the plan gives is `<p id="{{id}}-name" class="tag" style="left:120px;top:1210px">two words</p>`, close to its part and on no other. It is {{tagHeight}} px high, and 60 px wide and {{letter}} more for each letter. It stands on its own, outside the svg and any div. When its part moves, it moves along. There is no other text.
 - The picture fills the frame from x {{side}} to {{right}} and y {{stageTop}} to {{stageBottom}}. The main thing is the largest, at least {{mainWidth}} px wide. No text lies on it, and no two texts touch. The words and the names are always on top of your drawing and hide what runs behind them.
 - Below y {{stageBottom}} the picture goes on, but nothing there has to be read.
-- Few large shapes, each one something the viewer can name. For a hard mechanism show only the two or three parts that do the work, with room between them. Never a tangle of lines.
+- Few large shapes, each one something the viewer can name. What repeats around a middle is one shape and copies of it with `transform="rotate(45 540 960)"`. For a hard mechanism show only the two or three parts that do the work, with room between them. Never a tangle of lines.
 - What travels past the edge of the frame has the attribute `data-layout-allow-overflow`.
 
 Movement
@@ -35,8 +36,9 @@ Movement
 - A thing arrives in {{arrive}}, travels in {{travel}}, leaves in {{leave}}. One after another, {{stagger}} s apart.
 - The picture goes on moving because the thing itself moves, never as a pulse, a wobble or a drift. Words that have landed stay still.
 - The page cuts to the next scene. Do not clear the picture at the end; leave the last state standing.
-- To turn or grow a shape inside an svg around its own middle, add `transformOrigin: "50% 50%"`; around a point of that svg, `svgOrigin: "540 960"`.
-- To draw a line: `<path id="{{id}}-line" class="arrow draw" pathLength="100" d="..."/>` and `tl.to("#{{id}}-line", { strokeDashoffset: 0, duration: 1 }, {{start}})`.
+- What turns or swings has a point it turns around, in px of the frame: `tl.to("#{{id}}-thing", { rotation: -40, svgOrigin: "540 1080", duration: 1 }, {{start}})`. Use the one in the list. Only what turns or grows around its own middle has `transformOrigin: "50% 50%"`.
+- To draw a line: `<path id="{{id}}-line" class="arrow draw" pathLength="100" d="..."/>` and `tl.to("#{{id}}-line", { strokeDashoffset: 0, duration: 1 }, {{start}})`. To draw one of the stage: `tl.fromTo("#{{id}}-thing-line", { strokeDasharray: "100 120", strokeDashoffset: 110 }, { strokeDashoffset: 0, duration: 1 }, {{start}})`.
+- What appears later starts hidden by a `tl.set` or `tl.fromTo` on its own id, never by the css.
 - To count: `tl.to("#{{id}}-name", { textContent: 90, snap: { textContent: 1 }, duration: 1 }, {{start}})`.
 
 A ready-made piece
@@ -44,7 +46,11 @@ A ready-made piece
 - Take its movement: what moves, in which order, with which eases and pauses. Write it as plain calls; its times start at 0, yours at {{start}}.
 - Replace the rest: its words, colours, fonts, ids and size. Most pieces are wide: build yours tall, in the area above.
 
-Answer with these three blocks and nothing else; the css may be empty:
+Answer in this form and nothing else; the css may be empty:
+
+There: the stage things this scene uses, and where each is, in px
+New: what you add, where in px, and in which colour on which
+Moves: what moves, from where to where in px, and what the viewer then sees
 
 ```html
 <p id="{{id}}-words" class="words label">The words</p>

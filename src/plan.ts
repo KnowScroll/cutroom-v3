@@ -18,6 +18,10 @@ export const MAIN_WIDTH = 620;
 
 const planShape = z.object({
   title: z.string().min(1),
+  /** The whole explanation in full sentences, in order; the last is the answer to the brief. */
+  explanation: z.array(z.string().min(1)).min(2).max(8),
+  /** The one case the reel draws: where its parts are, so that each can be told from the others. */
+  example: z.string().min(1),
   /** What lies behind every scene, from the top of the frame to the bottom. */
   place: z.string().min(1),
   /** What stays from scene to scene, the main thing first. */
@@ -33,6 +37,8 @@ const planShape = z.object({
       y: z.number().min(0).max(FRAME.height),
       width: z.number().positive(),
       height: z.number().positive(),
+      /** The point of the frame it turns around, when a scene turns it. */
+      pivot: z.object({ x: z.number(), y: z.number() }).nullish(),
       /** The ids of the scenes it is seen in. */
       scenes: z.array(z.string()).min(1),
     }),
@@ -48,6 +54,12 @@ const planShape = z.object({
         text: z.string(),
         visual: z.string().min(1),
         motion: z.string().min(1),
+        /** The number of the sentence of the explanation that it shows; 0 for none. */
+        says: z.number().int().min(0).default(0),
+        /** What is written beside the parts of the picture. */
+        names: z
+          .array(z.object({ text: z.string().min(1), beside: z.string().min(1) }))
+          .default([]),
       }),
     )
     .min(1),
@@ -101,6 +113,27 @@ function findings(plan: Plan, seconds: number): string[] {
   return found;
 }
 
+/** What a viewer would miss or stumble over in a plan that can be made as it is. */
+function gaps({ explanation, scenes, stage }: Plan, stageTop: number): string[] {
+  const found = explanation.flatMap((sentence, i) =>
+    scenes.some(({ says }) => says === i + 1)
+      ? []
+      : [`no scene shows sentence ${String(i + 1)} of the explanation, "${sentence}"`],
+  );
+  if (scenes.at(-1)?.says !== explanation.length) {
+    found.push('the last scene must say the last sentence of the explanation, the answer');
+  }
+  for (const { id, y, width, height } of stage) {
+    const top = y - height / 2;
+    if (width >= FRAME.width && top > 0 && top < stageTop) {
+      found.push(
+        `stage thing "${id}" is as wide as the frame and starts at y ${show(top)}, with a strip of something else above it: a part of the place that reaches the top starts at y 0, any other at y ${show(stageTop)} or lower`,
+      );
+    }
+  }
+  return found;
+}
+
 /** Seconds, or px, as a text shows them. */
 export const show = (n: number) => String(Math.round(n * 1000) / 1000);
 
@@ -112,6 +145,8 @@ function words(seconds: number, look: Look): string {
     // A scene of 3 to 5 seconds, except in the longest reels: 10 scenes is the most.
     fewest: between(seconds / 5),
     most: between(seconds / 3),
+    // A scene for each, and one more for the question.
+    sentences: Math.min(6, Math.max(2, between(seconds / 3) - 1)),
     words: MAX_WORDS,
     mainWidth: MAIN_WIDTH,
     stageTop: look.spacing.stageTop,
@@ -136,6 +171,7 @@ export async function makePlan(options: {
     },
     schema: planShape,
     check: (answer) => findings(answer, seconds),
+    wish: (answer) => gaps(answer, look.spacing.stageTop),
     onCheck: run.addCheck,
   });
   writeFileSync(path.join(run.dir, 'plan.json'), `${JSON.stringify(plan, null, 2)}\n`);

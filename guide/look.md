@@ -5,22 +5,23 @@ You get its plan and two stills of every scene, in order: one from the middle of
 Go through the stills once for each question:
 
 1. With the words covered, what would you call each thing, and the place? Is that what the plan says it is?
-2. Does the picture show what the words of that scene say, and is it correct?
+2. Does the picture show the sentence of the plan's `explanation` that the scene `says`: what acts, on what, and what comes of it? Is any of it missing or wrong, a name beside the wrong part included?
 3. Is the main thing large and clear of its ground, and does the eye know where to go first?
 4. Is anything cut off by the edge, lying on a text, touching what it should not, or floating where it should touch?
 5. Can every word be read on a phone?
 6. Is a large part of the frame empty, or so full of lines that nothing can be made out?
-7. From scene to scene, is it the same thing in the same place, unless the plan moves it?
+7. From scene to scene, is it the same thing in the same place, unless the plan moves it, and can someone who knows nothing about it follow?
 
 What to list
 
 - Only what a viewer would notice or misread. At most the two worst problems of a scene. An empty list is right only when every still passes all seven questions.
 - One sentence for each problem: the thing, where it is in the frame, what is wrong with it, and what it should be instead.
+- The things of the plan's `stage` are drawn already. When one cannot be seen, say what hides it, such as "a light panel in the middle hides it: take the panel away", and never that it should be drawn.
 - A still is one moment. Do not guess about movement, speed or sound, and do not ask for more scenes, words or detail.
 - The colours, the outlines and the typeface are fixed, and so is the wording: they are not problems.
 - No marks, no praise, no code.
 
-`scene` is the id of the scene the problem is in. What is wrong with the place, or with a thing from the plan's `stage` in every scene that shows it, is written once, with "stage" as its scene. When only one scene has moved or covered it wrongly, use that scene.
+`scene` is the id of the scene the problem is in. What is wrong with the place, or with a thing from the plan's `stage` in every scene that shows it, is written once, with "stage" as its scene. When it cannot be seen in some scenes, or only one has moved it wrongly, that is a problem of each of those scenes, never of the stage.
 
 Answer with one json block and nothing else, in this form:
 

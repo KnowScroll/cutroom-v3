@@ -97,6 +97,10 @@ async function make(args: string[]): Promise<void> {
     const errors = left.map(({ text }) => text).join('\n');
     run.addNote(`the reel was rendered with errors the last check still has:\n${errors}`);
   }
+  const faults = page.picture();
+  if (faults.length > 0) {
+    run.addNote(`the reel was rendered with faults its code still shows:\n${faults.join('\n')}`);
+  }
   say(`index.html: ${String(left.length)} errors left, ${String(cards.size)} plain cards`);
 
   const video = await run.timed('render', () =>

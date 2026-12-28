@@ -16,6 +16,8 @@ after(() => {
 
 const planOf = (durations: number[]) => ({
   title: 'A title',
+  explanation: ['One', 'So two'],
+  example: 'It is in the middle',
   place: 'A field',
   stage: [
     { id: 'main', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: ['s1', 's2'] },
@@ -27,6 +29,8 @@ const planOf = (durations: number[]) => ({
     text: 'Words',
     visual: 'A shape',
     motion: 'It turns',
+    says: Math.min(i + 1, 2),
+    names: [],
   })),
 });
 
@@ -72,4 +76,23 @@ void test('a plan whose times do not add up goes back once, then fails the run',
   assert.match(requests[1] ?? '', /s3 ends at 9 s, but the reel is 10 s long/);
   const log = readFileSync(path.join(run.dir, 'log.json'), 'utf8');
   assert.match(log, /s3 ends at 11 s, but the reel is 10 s long/);
+});
+
+void test('a plan that leaves out a step or a strip of the frame goes back once, and is not lost', async (t) => {
+  const good = planOf([5, 5]);
+  const [thing] = good.stage;
+  const answer = {
+    ...good,
+    explanation: ['One', 'So two', 'So three'],
+    stage: [{ ...thing, y: 900, width: 1080, height: 1200 }],
+  };
+  // The second answer cannot be used, so the first is.
+  const { requests, made } = await plan(t, 'gaps', [
+    JSON.stringify(answer),
+    JSON.stringify(planOf([3, 3, 3])),
+  ]);
+  assert.deepEqual((await made).explanation, answer.explanation);
+  assert.equal(requests.length, 2);
+  assert.match(requests[1] ?? '', /no scene shows sentence 3 of the explanation/);
+  assert.match(requests[1] ?? '', /\\"main\\" is as wide as the frame and starts at y 300/);
 });

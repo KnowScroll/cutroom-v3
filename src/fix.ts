@@ -2,9 +2,10 @@ import { gaveUp } from './ask.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
 import { secondsSince, type LookFinding, type Run } from './job.ts';
 import type { Model } from './model.ts';
-import { joinPage, saveScene, type Look, type SceneCode, type Stage } from './page.ts';
+import { joinPage, saveScene, stageIn, type Look, type SceneCode, type Stage } from './page.ts';
+import { drawingFindings, hidesStage, pictureFindings } from './picture.ts';
 import type { Plan } from './plan.ts';
-import { drawStage, plainCard, saveStage, useCard, writeScene } from './scene.ts';
+import { drawStage, plainCard, saveStage, sharedWith, useCard, writeScene } from './scene.ts';
 
 const TRIES = 2;
 
@@ -14,8 +15,13 @@ interface Version<T> {
   /** What its writer is told, and how many of those are errors. */
   findings: string[];
   errors: number;
-  /** Its errors and its findings; for the stage those of the whole page. The fewer the better. */
-  score: [number, number];
+  /**
+   * Its errors, whether it hides the stage, its other findings and the faults in its picture that
+   * its code shows; for the stage the errors and findings of the whole page. The fewer the better,
+   * the first before the next: nothing the check or the look finds is worse than a hidden stage,
+   * and any of it is worse than what the code alone shows, which can be wrong.
+   */
+  score: [number, number, number, number];
   /** It has to go back to its writer. */
   open: boolean;
 }
@@ -24,6 +30,9 @@ interface Version<T> {
 interface Part<T> {
   id: string;
   code: T;
+  /** What its code shows to be wrong with its picture. It is told, but never opens a part. */
+  picture: (code: T) => string[];
+  hides: (code: T) => boolean;
   rewrite: (code: T, findings: string[]) => Promise<T>;
   /** Puts a version in the page. */
   use: (code: T) => void;
@@ -32,7 +41,7 @@ interface Part<T> {
 }
 
 const better = <T>({ score: a }: Version<T>, { score: b }: Version<T>) =>
-  a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
+  (a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]) < 0;
 
 const errorsIn = (found: Finding[]) => found.filter(({ severity }) => severity === 'error').length;
 
@@ -49,7 +58,12 @@ export function pageFixer(options: {
   cards: Set<string>;
   /** For tests only: another HyperFrames CLI. */
   cli?: string;
-}): { check: () => Promise<Finding[]>; fix: (problems?: LookFinding[]) => Promise<void> } {
+}): {
+  check: () => Promise<Finding[]>;
+  fix: (problems?: LookFinding[]) => Promise<void>;
+  /** The faults in the pictures, as they are now, that their code shows. */
+  picture: () => string[];
+} {
   const { run, plan, look, scenes, cards, cli } = options;
   let { stage } = options;
   let checks = 0;
@@ -105,7 +119,8 @@ export function pageFixer(options: {
   async function settle<T>(parts: Part<T>[], problems?: LookFinding[]): Promise<void> {
     const found = await check();
     const before = new Set(found.map(({ key }) => key));
-    const versionOf = (id: string, code: T, now: Finding[], seen: string[]): Version<T> => {
+    const versionOf = (part: Part<T>, code: T, now: Finding[], seen: string[]): Version<T> => {
+      const { id } = part;
       const all = now.filter(({ sent }) => sent);
       const own = all.filter(({ where }) => where === id);
       // The stage lies behind every scene: it answers for what a new one breaks in them.
@@ -113,20 +128,25 @@ export function pageFixer(options: {
         id === STAGE ? all.filter(({ where, key }) => where !== id && !before.has(key)) : [];
       const told = [...own, ...broken];
       const judged = id === STAGE ? all : own;
-      const findings = [...told.map(({ text }) => text), ...seen];
+      const picture = part.picture(code);
       return {
         code,
-        findings,
+        findings: [...told.map(({ text }) => text), ...seen, ...picture],
         errors: errorsIn(told),
-        score: [errorsIn(judged), judged.length + seen.length],
-        open: errorsIn(own) + broken.length + (problems ? seen : findings).length > 0,
+        score: [
+          errorsIn(judged),
+          Number(part.hides(code)),
+          judged.length + seen.length,
+          picture.length,
+        ],
+        open: errorsIn(own) + broken.length + (problems ? seen : own).length > 0,
       };
     };
 
     const all = parts.map((part) => {
       const seen = (problems ?? []).filter(({ scene }) => scene === part.id);
       const now = versionOf(
-        part.id,
+        part,
         part.code,
         found,
         seen.map(({ problem }) => `${part.id}: ${problem}`),
@@ -151,7 +171,7 @@ export function pageFixer(options: {
       const after = await check();
       for (const { one, code, refused } of answers) {
         const sent = one.now.findings;
-        if (!refused) one.now = versionOf(one.part.id, code, after, []);
+        if (!refused) one.now = versionOf(one.part, code, after, []);
         if (better(one.now, one.best)) one.best = one.now;
         const { errors, findings } = one.now;
         run.addTry(one.part.id, {
@@ -165,16 +185,34 @@ export function pageFixer(options: {
     }
 
     for (const { part, first, now, best } of all) {
-      if (best !== first) run.setEnd(part.id, 'fixed');
+      if (best !== first) run.setEnd(part.id, problems ? 'changed after the look' : 'fixed');
       if (best !== now) part.use(best.code);
       if (best.errors > 0) part.giveUp(best.findings);
     }
   }
 
-  async function fix(problems?: LookFinding[]): Promise<void> {
+  /**
+   * What is wrong with the stage may be that a scene lies over it, so the writer of that scene gets
+   * it too. When no scene leaves it in sight, its own writer can do nothing about it.
+   */
+  function sentTo(problems: LookFinding[]): LookFinding[] {
+    const showing = [...scenes].filter(([id]) => stageIn(id, plan, stage) !== '');
+    const hiding = showing.filter(([id, code]) => hidesStage(code, sharedWith(id, plan, stage)));
+    const inSight = hiding.length < showing.length || showing.length === 0;
+    return problems.flatMap((one) =>
+      one.scene === STAGE
+        ? [...(inSight ? [one] : []), ...hiding.map(([scene]) => ({ ...one, scene }))]
+        : [one],
+    );
+  }
+
+  async function fix(seen?: LookFinding[]): Promise<void> {
+    const problems = seen && sentTo(seen);
     const drawing: Part<Stage> = {
       id: STAGE,
       code: stage,
+      picture: drawingFindings,
+      hides: () => false,
       async rewrite(code, findings) {
         stage = await drawStage({ ...options, fix: { stage: code, findings, scenes } });
         return stage;
@@ -200,6 +238,8 @@ export function pageFixer(options: {
         {
           id,
           code,
+          picture: (now) => pictureFindings(scene, now, sharedWith(id, plan, stage)),
+          hides: (now) => hidesStage(now, sharedWith(id, plan, stage)),
           async rewrite(before, findings) {
             const made = await writeScene({
               ...options,
@@ -227,5 +267,13 @@ export function pageFixer(options: {
     joinPage(run.dir, plan, look, stage);
   }
 
-  return { check, fix };
+  const picture = () => [
+    ...drawingFindings(stage),
+    ...plan.scenes.flatMap((scene) => {
+      const code = scenes.get(scene.id);
+      return code ? pictureFindings(scene, code, sharedWith(scene.id, plan, stage)) : [];
+    }),
+  ];
+
+  return { check, fix, picture };
 }

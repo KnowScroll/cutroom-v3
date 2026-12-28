@@ -17,6 +17,7 @@ import {
 } from './page.ts';
 import { edges, FRAME, MAIN_WIDTH, show, type Plan, type Scene } from './plan.ts';
 import { drawingsOf, sceneFindings, stageFindings } from './refusals.ts';
+import { drawingFindings, groundsOf, partsOf, pictureFindings, wordsFindings } from './picture.ts';
 
 /**
  * In characters, about 12,000 tokens. Of the 344 pieces that can run 14 are longer, most of them
@@ -44,16 +45,32 @@ function values(look: Look): Record<string, string | number> {
     travel: move(travel),
     leave: move(leave),
     stagger,
+    // Of a name in the look's label type, whose letters are about 0.55 of its size wide.
+    letter: Math.round(0.55 * look.type.label.size),
+    tagHeight: Math.round(1.6 * look.type.label.size),
   };
 }
 
 const drawn = z.object({ html: z.string() });
 
+/** The page around the scenes is ours; an answer that has one of its own is read without it. */
+const unwrapped = (html: string) =>
+  html.replace(/<!doctype html>|<\/?(?:html|body)\b[^<>]*>/gi, '').trim();
+
+/** Every line of a drawing is 100 long, so a scene can draw it with one dash of 100. */
+const measured = (svg: string) =>
+  svg.replace(
+    /<(?:path|line|polyline|polygon|circle|ellipse|rect)\b(?![^>]*(?:pathLength|dasharray))/g,
+    '$& pathLength="100"',
+  );
+
 function stageOf(html: string): Stage {
   const all = drawingsOf(html);
   return {
     backdrop: all.find(({ id }) => id === 'backdrop')?.svg ?? '',
-    things: all.filter(({ id }) => id !== 'backdrop'),
+    things: all
+      .filter(({ id }) => id !== 'backdrop')
+      .map(({ id, svg }) => ({ id, svg: measured(svg) })),
   };
 }
 
@@ -104,9 +121,12 @@ export async function drawStage(options: {
       messages,
     },
     // Whatever its block is called: what is wrong with the drawing itself is found below.
-    read: (text) => ({ html: fenced(text, 'html|svg|xml') ?? text.replace(/```/g, '') }),
+    read: (text) => ({
+      html: unwrapped(fenced(text, 'html|svg|xml') ?? text.replace(/```/g, '')),
+    }),
     schema: drawn,
     check: (answer) => [...stageFindings(answer.html, plan.stage), ...unfit(answer.html)],
+    wish: (answer) => drawingFindings(stageOf(answer.html)),
     onCheck: run.addCheck,
   });
   const stage = stageOf(html);
@@ -115,10 +135,26 @@ export async function drawStage(options: {
 }
 
 const written = z.object({
+  notes: z.string(),
   html: z.string('the answer has no html block'),
   css: z.string().default(''),
   js: z.string('the answer has no js block'),
 });
+
+/** The parts of a scene's answer. Its first fence is often missing: then the html follows the notes. */
+function partsOfAnswer(text: string): Record<string, string | undefined> {
+  const [head = ''] = text.split(/```(?:html|svg|xml|css|js|javascript)\b/i);
+  const html = fenced(text, 'html|svg|xml') ?? /^[ \t]*<[\s\S]*/m.exec(head)?.[0];
+  return {
+    notes: head
+      .replace(/^[ \t]*<[\s\S]*/m, '')
+      .replace(/```\w*/g, '')
+      .trim(),
+    html: html && unwrapped(html.replace(/```\w*/g, '')),
+    css: fenced(text, 'css'),
+    js: fenced(text, 'js|javascript'),
+  };
+}
 
 /** A scene's words as the page shows them; empty when it has none. */
 function wordsLine({ id, text }: Scene, look: Look): string {
@@ -132,25 +168,63 @@ function wordsLine({ id, text }: Scene, look: Look): string {
 
 /** The scene that takes the place of one its writer could not make: its words, the stage, no movement. */
 export function plainCard(scene: Scene, look: Look): SceneCode {
-  return { id: scene.id, html: wordsLine(scene, look), css: '', js: '' };
+  return { id: scene.id, notes: '', html: wordsLine(scene, look), css: '', js: '' };
+}
+
+/** Told that a thing cannot be seen, a writer draws it once more, on top of what hides it. */
+const ON_STAGE =
+  'What is on the stage is drawn already. If it cannot be seen, something of yours lies over it or has faded it: take that away, and do not draw the thing again.';
+
+/** The points of the frame that things turn around, as GSAP's svgOrigin, by their ids in a scene. */
+const pivotsIn = (id: string, plan: Plan) =>
+  new Map(
+    plan.stage.flatMap((one): [string, string][] =>
+      one.pivot ? [[`${id}-${one.id}`, `${show(one.pivot.x)} ${show(one.pivot.y)}`]] : [],
+    ),
+  );
+
+/** What each scene draws on. */
+export const sharedWith = (id: string, plan: Plan, stage: Stage) => ({
+  stage: stageIn(id, plan, stage),
+  backdrop: stage.backdrop,
+  pivots: pivotsIn(id, plan),
+});
+
+/** What is on the page before a scene draws anything, told in lines. */
+function present(id: string, plan: Plan, stage: Stage): string {
+  const things = plan.stage.filter((one) => one.scenes.includes(id));
+  const pivots = pivotsIn(id, plan);
+  const place = `The place behind it: ${plan.place}\nIts colours, back to front:\n${groundsOf(stage.backdrop).join('\n')}`;
+  if (things.length === 0) {
+    return `${place}\n\nNothing of the stage is in this scene: draw all else yourself.`;
+  }
+  const what = things.map((one) => {
+    const pivot = pivots.get(`${id}-${one.id}`);
+    return `#${id}-${one.id}: ${one.what}${pivot ? ` It turns with svgOrigin: "${pivot}".` : ''}`;
+  });
+  return `${place}\n\nThe stage on top of it:\n${what.join('\n')}\nIts parts as drawn:\n${partsOf(stageIn(id, plan, stage)).join('\n')}`;
 }
 
 function task(scene: Scene, plan: Plan, look: Look, stage: Stage, piece?: Piece): string {
-  const { id, start, duration, visual, motion } = scene;
+  const { id, start, duration, visual, motion, says, names } = scene;
   const place = plan.scenes.indexOf(scene);
+  const before = plan.scenes[place - 1];
+  const sentence = plan.explanation[says - 1];
   const words = wordsLine(scene, look);
-  const things = stageIn(id, plan, stage);
   return [
     `Scene ${id}, ${String(place + 1)} of ${String(plan.scenes.length)}. It runs from ${show(start)} s to ${show(start + duration)} s.`,
     place === 0 &&
       'It opens the reel: its first frame is what a viewer sees before playing. The words and the main thing are there from the start; neither arrives.',
     place === plan.scenes.length - 1 &&
       'It ends the reel: everything has landed well before the end, and the words can be read.',
-    `Behind it: ${plan.place}\nShows: ${visual}\nMoves: ${motion}`,
+    `What the reel explains; no picture says otherwise:\n${plan.explanation.map((one, i) => `${String(i + 1)}. ${one}`).join('\n')}\nIts example: ${plan.example}`,
+    before && `The scene before yours ended after this: ${before.motion}`,
+    `${sentence ? `Your scene lets the viewer see sentence ${String(says)}: ${sentence}\n` : ''}The whole picture: ${visual}\nWhat moves in it: ${motion}`,
+    `Of that picture this is on the page already. Your html has none of it, only what is missing.\n${present(id, plan, stage)}`,
     words ? `Its words:\n${words}` : 'It has no words.',
-    things
-      ? `The stage in this scene. It is already on the page: move its parts by their ids, and draw none of them:\n${things}\nIts edges:\n${edges(plan.stage.filter((one) => one.scenes.includes(id)))}`
-      : 'Nothing of the stage is in this scene: draw all of it yourself.',
+    names.length > 0
+      ? `Its names, and what each stands beside:\n${names.map(({ text, beside }) => `"${text}": ${beside}`).join('\n')}`
+      : 'It has no names.',
     piece && `A ready-made piece to start from, "${piece.name}":\n${piece.source}`,
   ]
     .filter(Boolean)
@@ -182,12 +256,14 @@ export async function writeScene(options: {
 
   const messages: Message[] = [{ role: 'user', content: task(scene, plan, look, stage, piece) }];
   if (fix) {
-    const { html, css, js } = fix.code;
-    const before = Object.entries({ html, css, js })
-      .map(([label, code]) => `\`\`\`${label}\n${code}\n\`\`\``)
-      .join('\n\n');
-    messages.push({ role: 'assistant', content: before }, sentBack(fix.findings));
+    const { notes, html, css, js } = fix.code;
+    const blocks = Object.entries({ html, css, js }).map(
+      ([label, code]) => `\`\`\`${label}\n${code}\n\`\`\``,
+    );
+    const before = [notes, ...blocks].filter(Boolean).join('\n\n');
+    messages.push({ role: 'assistant', content: before }, sentBack([...fix.findings, ON_STAGE]));
   }
+  const shared = sharedWith(id, plan, stage);
   const code = await ask({
     model,
     request: {
@@ -201,13 +277,15 @@ export async function writeScene(options: {
       }),
       messages,
     },
-    read: (text) => ({
-      html: fenced(text, 'html'),
-      css: fenced(text, 'css'),
-      js: fenced(text, 'js|javascript'),
-    }),
+    read: partsOfAnswer,
     schema: written,
-    check: (answer) => sceneFindings(scene, answer, stageIn(id, plan, stage)),
+    check: (answer) => [
+      ...sceneFindings(scene, answer, shared.stage),
+      ...wordsFindings(scene, answer.html),
+    ],
+    // What a fix was told and still has is not worth another call.
+    wish: (answer) =>
+      pictureFindings(scene, answer, shared).filter((one) => !fix?.findings.includes(one)),
     onCheck: run.addCheck,
   });
   const made = { id, ...code };

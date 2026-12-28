@@ -54,7 +54,14 @@ export interface Stage {
   things: { id: string; svg: string }[];
 }
 
-const sceneCode = z.object({ id: z.string(), html: z.string(), css: z.string(), js: z.string() });
+const sceneCode = z.object({
+  id: z.string(),
+  /** What its writer said, before the code, that it would do. */
+  notes: z.string().default(''),
+  html: z.string(),
+  css: z.string(),
+  js: z.string(),
+});
 /** What a scene's writer made: what goes inside its section, that section's rules, its tweens. */
 export type SceneCode = z.infer<typeof sceneCode>;
 
@@ -107,11 +114,9 @@ export function wordsClass(text: string, look: Look): string {
 const BOARD_PADDING = 30;
 
 function style(look: Look): string {
-  const { type, line, spacing } = look;
+  const { type, line } = look;
   const { palette, grounds } = colours(look);
   const variables = [...palette, ...grounds].map(([name, value]) => `${name}: ${value};`);
-  const letters = ({ size, weight }: Look['type']['label']) =>
-    `font-size: ${px(size)}; font-weight: ${String(weight)};`;
   const board = `background: var(--paper); border: ${px(line.panel)} solid var(--ink); border-radius: ${px(look.radius)};`;
   // An attribute loses to any rule. So a line drawn in a colour and width of its own is left alone.
   const without = (attribute: string) => `:where(:not([${attribute}], [${attribute}] *))`;
@@ -122,11 +127,9 @@ html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; over
 #backdrop, .clip, .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 #pulse { position: absolute; width: 1px; height: 1px; }
 svg { display: block; overflow: visible; }
-.words { position: absolute; left: ${px(spacing.side)}; right: ${px(spacing.side)}; bottom: ${px(FRAME.height - spacing.textBottom)}; min-height: ${px(spacing.textBottom - spacing.textTop)}; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; ${board} }
+.words { ${board} }
 .words span { display: inline-block; }
-.headline { ${letters(type.headline)} line-height: 1.05; }
-.label, .tag { ${letters(type.label)} line-height: 1.15; }
-.tag { position: absolute; padding: 6px 26px; white-space: nowrap; ${board} }
+.tag { padding: 6px 26px; white-space: nowrap; ${board} }
 .ink, .arrow, .thick { stroke-linejoin: round; stroke-linecap: round; }
 .ink${without('stroke')}, .arrow${without('stroke')} { stroke: var(--ink); }
 .ink${without('stroke-width')} { stroke-width: ${px(line.outline)}; }
@@ -136,19 +139,31 @@ svg { display: block; overflow: visible; }
 .thick${without('stroke-width')} { stroke-width: ${px(line.thick)}; }
 .quiet { opacity: ${String(look.backgroundOpacity)}; stroke-width: ${px(line.background)}; }
 .draw { stroke-dasharray: 100 120; stroke-dashoffset: 110; }
-${ORDER}`;
+${fixed(look)}`;
 }
 
 /**
+ * What no scene can change: in a layer `!important` wins over every rule of a scene, its own
+ * `!important` too, and over what a tween sets.
+ *
  * What a scene writes lies in the order it wrote it, and the words and names on top of it all.
  * HyperFrames cannot find words that a drawing covers: it takes only html boxes for covers, and
- * measures contrast with what is behind the words. In a layer `!important` wins over every rule of
- * a scene, its own `!important` too.
+ * measures contrast with what is behind the words. The words have the place, size and type of the
+ * look, the names its type. Only `transform` is left to the scene: tweens move the words with it.
  */
-const ORDER = `@layer order {
-.clip, .clip > * { z-index: auto !important; isolation: isolate !important; }
-.clip > .words, .clip > .tag { position: absolute !important; z-index: 1 !important; }
-}`;
+function fixed({ type, spacing }: Look): string {
+  const letters = ({ size, weight }: Look['type']['label'], height: number) =>
+    `font-size: ${px(size)}; font-weight: ${String(weight)}; line-height: ${String(height)}; letter-spacing: normal;`;
+  const rules = `.clip, .clip > * { z-index: auto; isolation: isolate; }
+.clip > .words, .clip > .tag { position: absolute; z-index: 1; ${letters(type.label, 1.15)} }
+.clip > .headline { ${letters(type.headline, 1.05)} }
+.clip > .words { display: block; inset: auto ${px(spacing.side)} ${px(FRAME.height - spacing.textBottom)}; width: auto; min-width: 0; max-width: none; height: auto; min-height: ${px(spacing.textBottom - spacing.textTop)}; max-height: none; margin: 0; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; translate: none; rotate: none; scale: none; }
+.clip > .words * { position: static; width: auto; height: auto; margin: 0; padding: 0; font: inherit; }`;
+  return `@layer fixed {\n${rules.replace(/;/g, ' !important;')}\n}`;
+}
+
+/** In a style attribute it would win even over the rules that no scene can change. */
+const IMPORTANT = /(?<=\sstyle=(?:"[^"]*|'[^']*))!\s*important/gi;
 
 /**
  * Makes `#pulse`, a point that paints nothing, jump once in every scene, between two moments of a
@@ -197,7 +212,7 @@ ${scenes
 <div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
 ${stageIn(scene.id, plan, stage)}
 </svg></div>
-${code.html.trim()}
+${code.html.trim().replace(IMPORTANT, '')}
 </section>`,
   )
   .join('\n')}

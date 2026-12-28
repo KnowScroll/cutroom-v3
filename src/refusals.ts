@@ -87,10 +87,10 @@ const drawable = (name: string) => ATTRIBUTES.has(name) || ATTRIBUTE_FAMILY.test
 const TAG =
   /[^<]+|<(\/?)([a-z][a-z\d]*)((?:[ \t\r\n]+[a-z][\w:-]*(?:="[^"<>&\\]*"|='[^'<>&\\]*')?)*)[ \t\r\n]*(\/?)>/iy;
 
-interface Tag {
+export interface Tag {
   name: string;
-  /** It is inside another element. */
-  nested: boolean;
+  /** The element it is in. */
+  parent: Tag | undefined;
   attributes: [string, string][];
 }
 
@@ -98,7 +98,7 @@ interface Tag {
 export function readMarkup(html: string): { tags: Tag[]; findings: string[] } {
   const findings = codeFindings(html, CODE);
   const tags: Tag[] = [];
-  const open: string[] = [];
+  const open: Tag[] = [];
   const parts = readAll(html, TAG, /</y, (rest) => {
     findings.push(
       `the html cannot be read at "${rest}": it holds only text and plain tags, values in quotes and without & or \\, no comments`,
@@ -106,25 +106,21 @@ export function readMarkup(html: string): { tags: Tag[]; findings: string[] } {
   });
   for (const [, slash, name, rest = '', single] of parts) {
     if (name === undefined) continue;
+    const parent = open.at(-1);
     if (slash) {
-      if (open.at(-1) === name) open.pop();
-      else {
-        findings.push(`</${name}> closes ${open.length ? `<${String(open.at(-1))}>` : 'nothing'}`);
-      }
+      if (parent?.name === name) open.pop();
+      else findings.push(`</${name}> closes ${parent ? `<${parent.name}>` : 'nothing'}`);
       continue;
     }
-    const inside = open.includes('svg');
-    const nested = open.length > 0;
+    const inside = open.some((one) => one.name === 'svg');
     if (!HTML.has(name) && !SVG.has(name)) findings.push(`<${name}> is not allowed in the html`);
     else if (name !== 'svg' && !(inside ? SVG : HTML).has(name)) {
       findings.push(`<${name}> is not allowed ${inside ? 'inside' : 'outside'} an <svg>`);
     }
     // A browser ends a <p> or a heading where one of these starts.
-    if (/^(div|p|h\d)$/.test(name) && open.some((one) => /^(p|h\d)$/.test(one))) {
-      findings.push(`<${name}> is not allowed inside <${String(open.at(-1))}>`);
+    if (/^(div|p|h\d)$/.test(name) && open.some((one) => /^(p|h\d)$/.test(one.name))) {
+      findings.push(`<${name}> is not allowed inside <${String(parent?.name)}>`);
     }
-    // In html only <br> has no end; a browser would leave any other open.
-    if (name !== 'br' && !(single && inside)) open.push(name);
 
     const attributes = [...rest.matchAll(/([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'))?/g)].map(
       ([, key = '', double, quoted]): [string, string] => [key, double ?? quoted ?? ''],
@@ -140,9 +136,14 @@ export function readMarkup(html: string): { tags: Tag[]; findings: string[] } {
         findings.push(`${key}="${value}" is not allowed on <${name}>`);
       }
     }
-    tags.push({ name, nested, attributes });
+    const tag = { name, parent, attributes };
+    tags.push(tag);
+    // In html only <br> has no end; a browser would leave any other open.
+    if (name !== 'br' && !(single && inside)) open.push(tag);
   }
-  if (open.length > 0) findings.push(`<${open.join('>, <')}> is not closed`);
+  if (open.length > 0) {
+    findings.push(`<${open.map((one) => one.name).join('>, <')}> is not closed`);
+  }
   return { tags, findings };
 }
 
@@ -179,7 +180,14 @@ function declarationFindings(text: string): string[] {
   });
 }
 
-function styleFindings(css: string): string[] {
+export interface Rule {
+  selector: string;
+  declarations: [string, string][];
+}
+
+/** The rules of a scene's css, and what is wrong with it. */
+export function readStyles(css: string): { rules: Rule[]; findings: string[] } {
+  const rules: Rule[] = [];
   const findings: string[] = [];
   const parts = readAll(css, RULE, /[^}]*\}?/y, (rest) => {
     findings.push(
@@ -190,18 +198,23 @@ function styleFindings(css: string): string[] {
     if (selector === undefined || body === undefined) continue;
     if (!balanced(selector)) findings.push(`the css cannot be read at "${selector.trim()}"`);
     findings.push(...declarationFindings(body));
+    const declarations = body.split(';').flatMap((one): [string, string][] => {
+      const at = one.indexOf(':');
+      return at < 0 ? [] : [[one.slice(0, at).trim(), one.slice(at + 1).trim()]];
+    });
+    rules.push({ selector: selector.trim(), declarations });
   }
-  return findings;
+  return { rules, findings };
 }
 
 type Value = string | number | boolean | Value[] | Values;
 interface Values {
   [key: string]: Value;
 }
-const isValues = (value: Value | undefined): value is Values =>
+export const isValues = (value: Value | undefined): value is Values =>
   typeof value === 'object' && !Array.isArray(value);
 
-interface Tween {
+export interface Tween {
   /** Its method and target, as written. */
   call: string;
   targets: string[];
@@ -226,7 +239,8 @@ const NUMBER = /^(?:(?:0|[1-9]\d*)(?:\.\d+)?|\.\d+)$/;
 
 class Unexpected extends Error {}
 
-function readTweens(js: string): { tweens: Tween[]; findings: string[] } {
+/** The calls of a scene's js, and what is wrong with it. */
+export function readTweens(js: string): { tweens: Tween[]; findings: string[] } {
   let line = 1;
   const tokens: { text: string; line: number }[] = [];
   for (const [text] of js.matchAll(TOKEN)) {
@@ -399,6 +413,9 @@ function varsFindings(vars: Values, settings: (key: string) => boolean): string[
       );
     }
     if (PROPERTIES.has(key)) return changeFindings(key, value);
+    if (key === 'pathLength') {
+      return ['pathLength is an attribute, not a change: write pathLength="100" in the html'];
+    }
     return [`a tween may not change ${key}; it may change ${[...PROPERTIES].join(', ')} and attr`];
   });
 }
@@ -444,20 +461,23 @@ export function sceneFindings(
   const found: string[] = [];
   for (const id of valuesOf(tags, 'id')) {
     if (!own(id)) found.push(`the id "${id}" does not start with "${prefix}"`);
-    else if (sharedIds.has(id)) found.push(`"${id}" is on the shared stage: do not draw it again`);
-    else if (ids.has(id)) found.push(`two elements have the id "${id}"`);
+    else if (sharedIds.has(id)) {
+      found.push(
+        `"${id}" is on the page already, as part of the stage: take it out of the html, and show or move it by its id`,
+      );
+    } else if (ids.has(id)) found.push(`two elements have the id "${id}"`);
     ids.add(id);
   }
   // The page can lay them on top of the drawing only there.
   for (const value of valuesOf(
-    tags.filter(({ nested }) => nested),
+    tags.filter(({ parent }) => parent),
     'class',
   )) {
     const name = /(?<![\w-])(words|tag)(?![\w-])/.exec(value)?.[0];
     if (name)
       found.push(`class="${name}" is inside another element: put it on its own, outside it`);
   }
-  found.push(...findings, ...styleFindings(code.css));
+  found.push(...findings, ...readStyles(code.css).findings);
 
   const { tweens, findings: broken } = readTweens(code.js);
   found.push(...broken);
