@@ -6,9 +6,9 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
 - In flight: #6 (opus): second round of fixes from real reels 4 and 5, branch `claude/6-second-round`
-- Next action: finish runs 6 to 9, both briefs at the best setting, then stop and show the owner
+- Next action: finish runs 6 to 10, both briefs at the best setting, then stop and show the owner
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
-- Order set by the owner: finish the thinking test (runs 6 to 9), make both briefs at the best setting, then stop and show them. No later issue is started before that.
+- Order set by the owner: finish the thinking test (runs 6 to 10), make both briefs at the best setting, then stop and show them. No later issue is started before that.
 
 ## Real runs (budget 60)
 
@@ -21,8 +21,9 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 5   | 6     | sin-cos-circle | A, thinking off, PR #14 (9bc6ad3) | 97 with the render | 60k | 12k | video made; 0 errors, 0 cards, 2 look problems sent back. One circle through the whole reel. Wrong: the words swap sine and cosine, the dot starts at the top so no triangle forms, two empty names, a disc over the lines in s4, words moved in s6 | `20261228T201200157Z-sin-cos-r5` |
 | 6   | 6     | sin-cos-circle | the owner's experiment: thinking for the plan only | 348 with the render | 43k | 54k | video made; 0 errors, 0 cards, 5 look problems sent back. The plan and all its words are right. The drawing is broken: s1 and s7 paint over the circle, s6 fades it out, the radius lands in the corner in s3 | `20261228T201842856Z-sin-cos-r6-plan` |
 | 7   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage and the scenes | | | | started 2026-12-29 | |
-| 8   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the look | | | | after run 7 | |
-| 9   | 6     | sin-cos-circle | the owner's experiment: thinking in every step | | | | after run 8 | |
+| 8   | 6     | sin-cos-circle | the owner's experiment: thinking for the plan, the stage and the scenes | | | | after run 7 | |
+| 9   | 6     | sin-cos-circle | the owner's experiment: thinking for the stage, the scenes and the look | | | | after run 8 | |
+| 10  | 6     | sin-cos-circle | the owner's experiment: thinking in every step | | | | after run 9 | |
 
 ## The owner's runs, for comparison
 
