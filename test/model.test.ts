@@ -5,9 +5,10 @@ import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { readApiKey } from '../src/config.ts';
+import { loadConfig, readApiKey } from '../src/config.ts';
 import { childEnv } from '../src/env.ts';
 import { createRun } from '../src/job.ts';
+import { llmHeaders, resolveLlm } from '../src/llm.ts';
 import { createModel, type ModelRequest } from '../src/model.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
 
@@ -22,7 +23,7 @@ const request: ModelRequest = {
   messages: [{ role: 'user', content: 'hello' }],
   effort: 'low',
 };
-const options = { apiKey: 'made-up-key', model: 'fake', maxInFlight: 4 };
+const options = { apiKey: 'made-up-key', model: 'MiniMax-M3', maxInFlight: 4 };
 
 void test('a call returns the text and the usage', async (t) => {
   const server = await startFakeModel((res) => {
@@ -34,7 +35,9 @@ void test('a call returns the text and the usage', async (t) => {
   assert.deepEqual(result, {
     text: 'the answer',
     inputTokens: 12,
+    cachedTokens: null,
     outputTokens: 7,
+    costUsd: 0.000012,
     stopReason: 'end_turn',
   });
 });
@@ -92,13 +95,19 @@ void test('ten calls started together never exceed the limit in flight', async (
 void test('the key stays out of the error, the log and a child environment', async (t) => {
   const envFile = path.join(dir, '.env');
   writeFileSync(envFile, 'MINIMAX_API_KEY=made-up-secret-1234\n');
-  const apiKey = readApiKey(envFile);
+  const apiKey = readApiKey(envFile, 'MINIMAX_API_KEY');
   // A service that echoes the request's credentials back.
   const server = await startFakeModel((res, headers) => {
     res.writeHead(500).end(`bad credentials: ${headers.authorization ?? ''}`);
   });
   t.after(server.close);
-  const run = createRun({ varDir: dir, slug: 'x', brief: 'x', secondsAsked: 20, model: 'fake' });
+  const run = createRun({
+    varDir: dir,
+    slug: 'x',
+    brief: 'x',
+    secondsAsked: 20,
+    model: 'MiniMax-M3',
+  });
   const model = createModel({ ...options, apiKey, endpoint: server.url, onCall: run.addCall });
 
   await assert.rejects(model(request), (e: Error) => {
@@ -119,4 +128,33 @@ void test('the key stays out of the error, the log and a child environment', asy
   assert.equal(child.status, 0);
   assert.ok(!child.stdout.includes(apiKey));
   assert.ok(!child.stdout.includes('CUTROOM_ENV_FILE'));
+});
+
+void test('a model name gives its address, key name and auth header; an unknown one is refused', () => {
+  const bearer = { Authorization: 'Bearer k' };
+  const kinds = [
+    ['MiniMax-M3', 'https://api.minimax.io/anthropic/v1/messages', 'MINIMAX_API_KEY', bearer],
+    [
+      'deepseek/deepseek-v4.1-flash-1017',
+      'https://openrouter.ai/api/v1/messages',
+      'OPENROUTER_API_KEY',
+      bearer,
+    ],
+    [
+      'claude-haiku-5-5',
+      'https://api.anthropic.com/v1/messages',
+      'ANTHROPIC_API_KEY',
+      { 'x-api-key': 'k' },
+    ],
+  ] as const;
+  for (const [model, url, keyName, auth] of kinds) {
+    const llm = resolveLlm(model);
+    assert.deepEqual([llm.url, llm.keyName], [url, keyName]);
+    assert.deepEqual(llmHeaders(llm, 'k'), {
+      ...auth,
+      'Content-Type': 'application/json',
+      'anthropic-version': '2023-06-01',
+    });
+  }
+  assert.throws(() => loadConfig({ CUTROOM_LLM_MODEL: 'gpt-9' }), /unknown model "gpt-9"/);
 });

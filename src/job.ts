@@ -3,9 +3,12 @@ import path from 'node:path';
 
 export interface CallEntry {
   step: string;
+  model: string;
   seconds: number;
   inputTokens: number | null;
+  cachedTokens: number | null;
   outputTokens: number | null;
+  costUsd: number | null;
   stopReason: string | null;
   error?: string;
 }
@@ -29,7 +32,10 @@ export interface RunLog {
     /** Summed over calls; calls made together overlap, so this is more than the time that passed. */
     callSeconds: number;
     inputTokens: number;
+    cachedTokens: number;
     outputTokens: number;
+    /** A call whose cost is unknown (no usage came back) adds nothing. */
+    costUsd: number;
   };
 }
 
@@ -70,7 +76,14 @@ export function createRun(options: {
     started,
     calls: [],
     checks: [],
-    totals: { calls: 0, callSeconds: 0, inputTokens: 0, outputTokens: 0 },
+    totals: {
+      calls: 0,
+      callSeconds: 0,
+      inputTokens: 0,
+      cachedTokens: 0,
+      outputTokens: 0,
+      costUsd: 0,
+    },
   };
   const save = () => {
     writeFileSync(path.join(dir, 'log.json'), `${JSON.stringify(log, null, 2)}\n`);
@@ -84,7 +97,9 @@ export function createRun(options: {
       log.totals.calls += 1;
       log.totals.callSeconds = Math.round((log.totals.callSeconds + entry.seconds) * 10) / 10;
       log.totals.inputTokens += entry.inputTokens ?? 0;
+      log.totals.cachedTokens += entry.cachedTokens ?? 0;
       log.totals.outputTokens += entry.outputTokens ?? 0;
+      log.totals.costUsd = Math.round((log.totals.costUsd + (entry.costUsd ?? 0)) * 1e10) / 1e10;
       save();
     },
     addCheck(entry) {

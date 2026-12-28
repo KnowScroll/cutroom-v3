@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { readApiKey, type Config } from './config.ts';
 import type { CallEntry } from './job.ts';
-
-const ENDPOINT = 'https://api.minimax.io/anthropic/v1/messages';
+import { llmHeaders, resolveLlm, type Llm, type Service } from './llm.ts';
 
 export type ContentBlock =
   | { type: 'text'; text: string }
@@ -25,7 +25,11 @@ export interface ModelResult {
   seconds: number;
   /** null when the service did not say. */
   inputTokens: number | null;
+  /** Input read from the service's cache; not part of inputTokens. */
+  cachedTokens: number | null;
   outputTokens: number | null;
+  /** US dollars: the service's own figure, else from the price table. */
+  costUsd: number | null;
   stopReason: string;
 }
 
@@ -43,6 +47,10 @@ export type Model = (request: ModelRequest) => Promise<ModelResult>;
 
 const usage = z.object({
   input_tokens: z.number().nullish(),
+  cache_read_input_tokens: z.number().nullish(),
+  cache_creation_input_tokens: z.number().nullish(),
+  // OpenRouter reports what the call cost.
+  cost: z.number().nonnegative().nullish(),
   output_tokens: z.number().nullish(),
 });
 
@@ -66,8 +74,27 @@ const READ = new Set<string>(events.options.map((o) => o.shape.type.value));
 interface Answer {
   text: string;
   inputTokens: number | null;
+  cachedTokens: number | null;
+  cacheWriteTokens: number;
   outputTokens: number | null;
+  cost: number | null;
   stopReason: string | null;
+}
+
+/** Tokens written to the cache are input tokens too. */
+function inputOf(answer: Answer): number | null {
+  return answer.inputTokens === null ? null : answer.inputTokens + answer.cacheWriteTokens;
+}
+
+function costOf(llm: Llm, answer: Answer): number | null {
+  if (answer.cost !== null) return answer.cost;
+  const input = inputOf(answer);
+  if (input === null && answer.outputTokens === null) return null;
+  const perMillion =
+    (input ?? 0) * llm.in +
+    (answer.cachedTokens ?? 0) * llm.cached +
+    (answer.outputTokens ?? 0) * llm.out;
+  return Math.round(perMillion * 1e4) / 1e10;
 }
 
 function readLine(line: string, answer: Answer): void {
@@ -98,15 +125,22 @@ function readLine(line: string, answer: Answer): void {
   }
   const used = event.type === 'message_start' ? event.message.usage : event.usage;
   answer.inputTokens = used?.input_tokens ?? answer.inputTokens;
+  answer.cachedTokens = used?.cache_read_input_tokens ?? answer.cachedTokens;
+  answer.cacheWriteTokens = used?.cache_creation_input_tokens ?? answer.cacheWriteTokens;
   answer.outputTokens = used?.output_tokens ?? answer.outputTokens;
+  answer.cost = used?.cost ?? answer.cost;
   if (event.type === 'message_delta') {
     answer.stopReason = event.delta?.stop_reason ?? answer.stopReason;
   }
 }
 
 /** Throws unless the answer is whole and has text; returns its stop reason. */
-function finished(answer: Answer): string {
+function finished(llm: Llm, answer: Answer): string {
   const stop = answer.stopReason;
+  // Claude's safety check can decline a request; asking again gives the same.
+  if (llm.service === 'anthropic' && stop === 'refusal') {
+    throw new ModelError('the request was declined (stop reason refusal)', false);
+  }
   if (stop === null) throw new ModelError('the answer was cut off: the stream ended early', true);
   if (stop === 'max_tokens') {
     throw new ModelError('the answer was cut off at the token limit', false);
@@ -118,7 +152,53 @@ function finished(answer: Answer): string {
   return stop;
 }
 
-function limiter(max: number): <T>(task: () => Promise<T>) => Promise<T> {
+function httpError(llm: Llm, status: number, body: string): ModelError {
+  if (llm.service === 'openrouter' && status === 402) {
+    return new ModelError(
+      `HTTP 402: out of credits, add credits at https://openrouter.ai/settings/credits (${body})`,
+      false,
+    );
+  }
+  if (llm.service === 'anthropic' && /credit balance is too low/i.test(body)) {
+    return new ModelError(
+      `HTTP ${String(status)}: out of credits, add credits in the Claude Console under Billing (${body})`,
+      false,
+    );
+  }
+  const retryable = status === 429 || status >= 500;
+  const hint = retryable ? ' (can be retried)' : '';
+  return new ModelError(`HTTP ${String(status)}${hint} ${body}`, retryable);
+}
+
+/** The request body. 'off' is no thinking; any other effort is adaptive thinking at that effort. */
+function body(llm: Llm, request: ModelRequest): object {
+  let { effort, maxTokens = 64000 } = request;
+  // Claude Sonnet 5.6 refuses 'disabled' (HTTP 400): 'off' is its lowest effort, with room for
+  // that thinking beside the answer.
+  if (effort === 'off' && llm.model === 'claude-sonnet-5-6') {
+    effort = 'low';
+    maxTokens += 8000;
+  }
+  return {
+    model: llm.model,
+    max_tokens: maxTokens,
+    ...(effort === 'off'
+      ? { thinking: { type: 'disabled' } }
+      : { thinking: { type: 'adaptive' }, output_config: { effort } }),
+    system: request.system,
+    messages: request.messages,
+    stream: true,
+  };
+}
+
+type Limit = <T>(task: () => Promise<T>) => Promise<T>;
+
+/** MiniMax answers 429 near 10 concurrent requests; design §3 caps it at 4. */
+function inFlight(service: Service, asked: number): number {
+  return service === 'minimax' ? Math.min(asked, 4) : asked;
+}
+
+function limiter(max: number): Limit {
   let active = 0;
   const waiting: (() => void)[] = [];
   return async (task) => {
@@ -139,39 +219,25 @@ export function createModel(options: {
   apiKey: string;
   model: string;
   maxInFlight: number;
+  /** Shared with other clients of the same service; left out, this client has its own. */
+  limit?: Limit;
   /** For tests only. No setting reaches this, so the key cannot be sent elsewhere by accident. */
   endpoint?: string;
   /** Told of every call, failed ones included. */
   onCall?: (entry: CallEntry) => void;
 }): Model {
   const { apiKey, onCall } = options;
-  const limit = limiter(options.maxInFlight);
+  const llm = resolveLlm(options.model);
+  const limit = options.limit ?? limiter(inFlight(llm.service, options.maxInFlight));
 
   async function stream(request: ModelRequest, answer: Answer): Promise<void> {
-    const res = await fetch(options.endpoint ?? ENDPOINT, {
+    const res = await fetch(options.endpoint ?? llm.url, {
       method: 'POST',
       redirect: 'error',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: options.model,
-        max_tokens: request.maxTokens ?? 64000,
-        ...(request.effort === 'off'
-          ? { thinking: { type: 'disabled' } }
-          : { thinking: { type: 'adaptive' }, output_config: { effort: request.effort } }),
-        system: request.system,
-        messages: request.messages,
-        stream: true,
-      }),
+      headers: llmHeaders(llm, apiKey),
+      body: JSON.stringify(body(llm, request)),
     });
-    if (!res.ok) {
-      const retryable = res.status === 429 || res.status >= 500;
-      const hint = retryable ? ' (can be retried)' : '';
-      throw new ModelError(`HTTP ${String(res.status)}${hint} ${await res.text()}`, retryable);
-    }
+    if (!res.ok) throw httpError(llm, res.status, await res.text());
     if (!res.headers.get('content-type')?.includes('text/event-stream')) {
       throw new ModelError(`the answer is not a stream: ${await res.text()}`, false);
     }
@@ -189,19 +255,30 @@ export function createModel(options: {
 
   async function call(request: ModelRequest): Promise<ModelResult> {
     const started = performance.now();
-    const answer: Answer = { text: '', inputTokens: null, outputTokens: null, stopReason: null };
+    const answer: Answer = {
+      text: '',
+      inputTokens: null,
+      cachedTokens: null,
+      cacheWriteTokens: 0,
+      outputTokens: null,
+      cost: null,
+      stopReason: null,
+    };
     const entry = (): CallEntry => ({
       step: request.step,
+      model: llm.model,
       seconds: Math.round((performance.now() - started) / 100) / 10,
-      inputTokens: answer.inputTokens,
+      inputTokens: inputOf(answer),
+      cachedTokens: answer.cachedTokens,
       outputTokens: answer.outputTokens,
+      costUsd: costOf(llm, answer),
       stopReason: answer.stopReason,
     });
 
     let stopReason: string;
     try {
       await stream(request, answer);
-      stopReason = finished(answer);
+      stopReason = finished(llm, answer);
     } catch (e) {
       let detail = String(e);
       let retryable = true;
@@ -211,7 +288,7 @@ export function createModel(options: {
         detail = `network error (can be retried): ${e.message}${cause}`;
       }
       // Redact before shortening, so that no part of the key survives the cut.
-      const message = `MiniMax ${request.step}: ${detail}`
+      const message = `${llm.label} ${request.step}: ${detail}`
         .replaceAll(apiKey, '[redacted]')
         .slice(0, 600);
       onCall?.({ ...entry(), error: message });
@@ -220,9 +297,35 @@ export function createModel(options: {
 
     const done = entry();
     onCall?.(done);
-    const { seconds, inputTokens, outputTokens } = done;
-    return { text: answer.text, seconds, inputTokens, outputTokens, stopReason };
+    const { seconds, inputTokens, cachedTokens, outputTokens, costUsd } = done;
+    const { text } = answer;
+    return { text, seconds, inputTokens, cachedTokens, outputTokens, costUsd, stopReason };
   }
 
   return (request) => limit(() => call(request));
+}
+
+/**
+ * The main model and the look step's model, from the settings. Only the keys their services need
+ * are read, and two models of one service share its limit.
+ */
+export function createModels(
+  config: Config,
+  onCall?: (entry: CallEntry) => void,
+): { main: Model; look: Model } {
+  const limits = new Map<Service, Limit>();
+  const client = (model: string): Model => {
+    const { service, keyName } = resolveLlm(model);
+    const limit = limits.get(service) ?? limiter(inFlight(service, config.maxInFlight));
+    limits.set(service, limit);
+    return createModel({
+      apiKey: readApiKey(config.envFile, keyName),
+      model,
+      maxInFlight: config.maxInFlight,
+      limit,
+      ...(onCall ? { onCall } : {}),
+    });
+  };
+  const main = client(config.model);
+  return { main, look: config.lookModel === config.model ? main : client(config.lookModel) };
 }
