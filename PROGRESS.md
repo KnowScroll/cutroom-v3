@@ -5,7 +5,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: nothing. **Stopped by the owner's order (2026-12-29)** after the two final reels
+- In flight: runs 14 and 15, both briefs with run 10's setting (`plan,stage,scene,fix`), on the owner's order. No code is being changed
 - Next action: the owner's. They watch the reels and decide about A and B; until then no issue is started
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - The owner's verdict after watching (2026-12-29): run 10 is really good, run 11 is bad, run 12 is alright, run 13 is alright with a few issues. So the orchestrator's choice of run 11's setting for the two finals was wrong; run 10 had thinking for the plan, the stage, the scenes and the fixes, and not for the look. This is not yet the decision about A and B.
@@ -28,6 +28,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 11  | 6     | sin-cos-circle | the owner's experiment: thinking for the plan, the stage, the scenes, the look and the fixes | 1522 with the render | 59k | 311k | video made; 0 errors, 0 cards; the circle shows in all 8 scenes. The look thought for 285 s and named 8 problems; the stage and 7 scenes were redrawn. Wrong: s7's height line points up, the 1 in s5 is on the wrong side, s8 lost its triangle | `20261228T211943123Z-sin-cos-r11-plan-build-review-fix` |
 | 12  | 6     | sky-blue | final, on the merged code (#15, #16): thinking as in run 11 | 1305 with the render | 40k | 262k | video made; 0 errors, 0 cards, no scene hides the stage. The look named 5 problems; the stage and 3 scenes were redrawn. Wrong: in s1 the white ray turns away from the sun, among eight yellow arrows that nothing explains; s3 shows no rays at all, because its fix reveals the group around the `draw` lines and not the lines, which stay hidden | `20261228T214534242Z-sky-blue-r12-final` |
 | 13  | 6     | sin-cos-circle | final, on the merged code (#15, #16): thinking as in run 11 | 2086 with the render | 47k | 493k | video made; 0 errors, 0 cards, the circle shows in all 6 scenes. The look named 10 problems and all 6 scenes were redrawn (837 s). Wrong: in s4 the fix moved the height line by twice its length, so it points up from the dot, and the squares end as one block; the fraction in s5 is not lined up | `20261228T220733813Z-sin-cos-r13-final` |
+| 14  | 6     | sin-cos-circle | on the owner's order: run 10's setting on the merged code (#15, #16) | | | | started 2026-12-29 | |
+| 15  | 6     | sky-blue | on the owner's order: run 10's setting on the merged code (#15, #16) | | | | after run 14 | |
 
 ## The owner's runs, for comparison
 
@@ -68,3 +70,4 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 - **The plan needs thinking** (the owner, 2026-12-29, after runs 5 to 8). Two variations without it, build and look, and build, look and fix, were dropped from the experiment for that reason.
 - **Setting for the two final reels: `all=medium,choose=off`** (the orchestrator, 2026-12-29, by the owner's order to use the best one). Of runs 8, 10 and 11 only run 11 shows the circle in every scene; it is also the slowest.
 - **Left for later, not built** (seen in runs 12 and 13): nobody looks again after the last fixes, and two of the faults left in the two final reels (run 12 s3, run 13 s4) were made there; code could find a `draw` line that no tween reveals. A second look would be a new design step, so it is the owner's decision.
+- **What the owner disliked in run 13, and the cause found in its code:** (1) the arrows of the axes can hardly be seen: the heads are about as wide as the lines and in the same colour, and the upper one lies on the circle's rim; (2) at 0:13 the sine bar floats: the fix after the look moved it by 456 px instead of 228; (3) at 0:21 sine and cosine are bars of one colour: the stage gave both the same one, and the scene copied it; the fraction bar is also about 70 px off its place, probably since its turning point changes while it is scaled to 0; (4) names are off centre in their boxes: scenes 1 and 4 gave the boxes a width of their own. No fix is built.
