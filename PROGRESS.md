@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #6 (opus), on the owner's order (2026-12-29): the causes behind run 13's faults fixed for every reel, branch `claude/6-shared-style`; a second look at the scenes that a fix changed, one more fix at most and no look after it, branch `claude/6-second-look`
-- Next action: review and merge both, then both briefs with run 10's setting (runs 15 and 16), then stop for the owner
+- In flight: #6 (opus): the causes behind run 13's faults fixed for every reel, branch `claude/6-shared-style`
+- Next action: review and merge it, then both briefs with run 10's setting (runs 15 and 16), then stop for the owner
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - The owner's verdict after watching (2026-12-29): run 10 is really good, run 11 is bad, run 12 is alright, run 13 is alright with a few issues. So the orchestrator's choice of run 11's setting for the two finals was wrong; run 10 had thinking for the plan, the stage, the scenes and the fixes, and not for the look. This is not yet the decision about A and B.
 - Order set by the owner (2026-12-29, evening): finish the thinking test (runs 6 to 11), make both briefs at the best setting (runs 12 and 13), then **stop building**. The owner watches the next day and decides about A and B later; B is not built before that, and no later issue is started.
@@ -58,6 +58,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 6, part 2 | #14 | 45f722c | causes seen in runs 1 and 2, and `CUTROOM_THINKING`: 26 tests; runs 4 and 5 were made on it (9bc6ad3) and show words never covered and one place through the reel; the pictures and the facts are not good enough yet |
 | 6, part 3 | #15 | c61da2d | the plan explains first, scenes that hide the stage are sent back, the words cannot be moved: 32 tests; three review rounds, the last two small changes read by the orchestrator only; on saved scenes it names the three blank scenes of run 8 and nothing in run 1. Not verified: no reel has been made with it yet |
 | 6, part 4 | #16 | 114c928 | a call that thinks until the token limit is made once more without thinking, with a note in the log: 33 tests with a fake server. Not verified: no real call has gone that way yet |
+| 6, part 5 | #17 | 3624d09 | a second look at the scenes that a fix changed, one more try and no look after it (D22): 34 tests with fakes. Not verified: no real model has made a second look yet; a stage made worse does not go back |
 
 ## Notes for the orchestrator
 
