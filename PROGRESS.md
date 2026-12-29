@@ -8,6 +8,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 - In flight: nothing. **Stopped by the owner's order (2026-12-29)** after the two final reels
 - Next action: the owner's. They watch the reels and decide about A and B; until then no issue is started
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
+- The owner's verdict after watching (2026-12-29): run 10 is really good, run 11 is bad, run 12 is alright, run 13 is alright with a few issues. So the orchestrator's choice of run 11's setting for the two finals was wrong; run 10 had thinking for the plan, the stage, the scenes and the fixes, and not for the look. This is not yet the decision about A and B.
 - Order set by the owner (2026-12-29, evening): finish the thinking test (runs 6 to 11), make both briefs at the best setting (runs 12 and 13), then **stop building**. The owner watches the next day and decides about A and B later; B is not built before that, and no later issue is started.
 
 ## Real runs (budget 60)
