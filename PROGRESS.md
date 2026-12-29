@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: on the owner's go-ahead (2026-12-29), #23 our own video maker and stills (opus, `claude/23-own-video`); #25 our own checker (opus, `claude/25-own-checker`: built and pushed, waits for the browser code of #23, then the comparison with the old one)
-- Next action: review and merge #23, join #25 to it, compare, merge, drop the `hyperframes` package; then version B on top of it; then sin-cos-circle with B and with A (runs 18 and 19), and the owner decides. The owner's rule for all of it: where something is unclear, do what HyperFrames does
+- In flight: on the owner's go-ahead (2026-12-29), #25 our own checker (opus, `claude/25-own-checker`: joined to the browser code of #23, the comparison with the old checker is running)
+- Next action: review and merge #25, drop the `hyperframes` package; then version B on top of it; then sin-cos-circle with B and with A (runs 18 and 19), and the owner decides. The owner's rule for all of it: where something is unclear, do what HyperFrames does
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - The owner's verdict after watching (2026-12-29): run 10 is really good, run 11 is bad, run 12 is alright, run 13 is alright with a few issues. So the orchestrator's choice of run 11's setting for the two finals was wrong; run 10 had thinking for the plan, the stage, the scenes and the fixes, and not for the look. This is not yet the decision about A and B.
 - Order set by the owner (2026-12-29, evening): finish the thinking test (runs 6 to 11), make both briefs at the best setting (runs 12 and 13), then **stop building**. The owner watches the next day and decides about A and B later; B is not built before that, and no later issue is started.
@@ -66,6 +66,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 6, part 9 | #21 | d5f3c46 | a label or the words with the id of a stage thing get their own id from code, so that no scene is lost over it (run 17's s6): 38 tests; one review, its blocking finding fixed by a simpler rule, that change read and tried on seven cases by the orchestrator only |
 | 6, part 10 | #22 | 09b5fea | the page puts each name beside its part, clear of words, formula and other names, and moves it along; the writer only says which part it belongs to: 39 tests; reviewed twice, seven findings and one more fixed, the last change read by the orchestrator only. The owner compared runs 13, 15 and 17 drawn again with it: "perfect now"; after the fixes run 17 is the same in all 900 frames. Not verified: no model has written with the new guide yet. Known limit: two overlapping calls on one thing, one with `overwrite`, make it jump |
 | 24 | #26 | f3187e8 | the ready-made pieces are in this repo with a search of our own; 16 that can run are not offered (14 too long for a writer, 2 with an unclear licence), which departs from the letter of D18: the owner has been told |
+| 23 | #27 | c2016e9 | the video and the stills are made by our own code: three saved reels are the same to the eye as HyperFrames' (lowest 42.7 dB of 2,700 frames), 21 to 25 s against 25 to 31 s, 1.8 GB both; stills 3.3 s against 12.7 s |
 
 ## Notes for the orchestrator
 
