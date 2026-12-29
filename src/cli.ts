@@ -4,9 +4,8 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { choosePieces } from './catalog.ts';
 import { loadConfig } from './config.ts';
-import { pageFixer } from './fix.ts';
+import { lookAndFix, pageFixer } from './fix.ts';
 import { createRun, openRun, secondsSince, slugify } from './job.ts';
-import { lookAtPage } from './look.ts';
 import { createModels } from './model.ts';
 import { readLook } from './page.ts';
 import { makePlan } from './plan.ts';
@@ -22,8 +21,9 @@ Usage:
 
 make plans the reel, picks a catalogue piece for each scene, draws the shared stage, writes the
 scenes and joins them into index.html, in a run folder under var/runs/. It checks that page, has a
-model look at it, and sends what is wrong back to the writer of that scene. Then it renders the
-page to out.mp4 and checks the video.
+model look at it, and sends what is wrong back to the writer of that scene. The model looks once
+more at the scenes that this changed, and what a fix made worse goes back once. Then it renders
+the page to out.mp4 and checks the video.
 
 render makes the video of a run again from its index.html. It calls no model.
 `;
@@ -93,12 +93,9 @@ async function make(args: string[]): Promise<void> {
 
   const page = pageFixer({ model: main, run, plan, look, stage, scenes, cards });
   await run.timed('check and fix', () => page.fix());
-  const problems = await run.timed('look', () => lookAtPage({ model: eyes, run, plan }));
-  say(`look: ${String(problems.length)} problems`);
-  const left = await run.timed('fix what the look found and check again', async () => {
-    await page.fix(problems);
-    return (await page.check()).filter(({ severity }) => severity === 'error');
-  });
+  await lookAndFix({ model: eyes, page, run, plan, say });
+  const found = await run.timed('last check', () => page.check());
+  const left = found.filter(({ severity }) => severity === 'error');
   if (left.length > 0) {
     const errors = left.map(({ text }) => text).join('\n');
     run.addNote(`the reel was rendered with errors the last check still has:\n${errors}`);

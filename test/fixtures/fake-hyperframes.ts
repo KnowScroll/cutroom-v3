@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pieces } from './catalogue.ts';
 
@@ -101,11 +101,13 @@ if (command === 'catalog') {
     throw new Error('the stills would be sent to another service');
   }
   if (!args.includes('--no-end')) throw new Error('there would be one still too many');
-  mkdirSync('snapshots', { recursive: true });
+  // It empties its folder first. Its stills say what page they are of.
+  rmSync('snapshots', { recursive: true, force: true });
+  mkdirSync('snapshots');
   const times = /--at ([\d.,]+)/.exec(args)?.[1]?.split(',') ?? [];
   for (const [i, time] of times.entries()) {
     const name = `frame-${String(i).padStart(2, '0')}-at-${time}s.png`;
-    writeFileSync(path.join('snapshots', name), 'a still');
+    writeFileSync(path.join('snapshots', name), readFileSync('index.html'));
   }
 } else if (command === 'render') {
   const args = process.argv.slice(2).join(' ');

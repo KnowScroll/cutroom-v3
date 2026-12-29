@@ -32,7 +32,7 @@ export interface CheckEntry {
 /** One time a scene, or the shared stage, went back to its writer. */
 export interface TryEntry {
   /** What found something wrong with it. */
-  after: 'check' | 'look';
+  after: 'check' | 'look' | 'second look';
   /** What the writer was told. */
   sent: string[];
   /** Why no new version came back; then the one before stays. */
@@ -44,7 +44,7 @@ export interface TryEntry {
 
 export interface PartLog {
   tries: TryEntry[];
-  /** Nobody looks again after a change for the look: whether it is better is not known. */
+  /** Nobody looks after the second look: whether what it sent back is better now is not known. */
   end: 'as written' | 'fixed' | 'changed after the look' | 'plain card';
 }
 
@@ -71,6 +71,8 @@ export interface RunLog {
   scenes: Record<string, PartLog>;
   /** null when there was no answer that could be read. */
   look: LookFinding[] | null;
+  /** The same for the look at what the fixes changed; null too when they changed nothing. */
+  secondLook: LookFinding[] | null;
   /** The video's place in the run folder; null while there is none that passed its check. */
   video: string | null;
   /**
@@ -97,7 +99,7 @@ export interface Run {
   addCheck: (entry: CheckEntry, refused?: string) => void;
   addTry: (id: string, entry: TryEntry) => void;
   setEnd: (id: string, end: PartLog['end']) => void;
-  setLook: (findings: LookFinding[]) => void;
+  setLook: (findings: LookFinding[], which: 'look' | 'secondLook') => void;
   setVideo: (file: string) => void;
   addNote: (note: string) => void;
   /** Does a step of the run and logs the time it took, also when it fails. */
@@ -144,6 +146,7 @@ export function createRun(options: {
     checks: [],
     scenes: {},
     look: null,
+    secondLook: null,
     video: null,
     notes: [],
     totals: {
@@ -193,8 +196,8 @@ export function createRun(options: {
       part(id).end = end;
       save();
     },
-    setLook(findings) {
-      log.look = findings;
+    setLook(findings, which) {
+      log[which] = findings;
       save();
     },
     setVideo(file) {

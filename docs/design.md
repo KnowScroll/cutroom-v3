@@ -30,6 +30,7 @@ A change to any line here is the owner's, recorded as a dated line.
 | D19 | (2026-12-28) **No making model is set today, so the make step is skipped every time** and the order runs find, then build in code. The step stays in the design and in the code as one setting; it turns on only when the owner names a model. A picture or drawing that passes its check is kept in the library. |
 | D20 | (2026-12-28) Voice, cheap first, through OpenRouter: `qwen-tts`, `gemini-tts`, `mai`, `eleven-v4-turbo`, then the free `heygen` voice as the last fallback. No other HeyGen service. |
 | D21 | (2026-12-28) **The model is a setting, not a fixture.** `CUTROOM_LLM_MODEL` as in cutroom-v2: unset is MiniMax-M3; an id with a `/` is an OpenRouter model (DeepSeek and others); `claude-haiku-5-5` or `claude-sonnet-5-6` is Claude on Anthropic's API. A new model is one line in a price table. Nothing in the guide, the checks or the code may depend on one model's habits. |
+| D22 | (2026-12-29) **A second look after the last fixes.** The look model sees once more only the scenes that the fixes changed, before and after. A scene that a fix made worse goes back to its writer once more, one try. No review after that. |
 
 D8 (a separate free-code lane as a second step) was replaced by D17.
 
@@ -48,8 +49,8 @@ Evidence it rests on **[M]**: the owner's two reels made by one MiniMax-M3 writi
 | 3. Write scenes | one call per scene, together | Each call gets its scene's plan, the shared stage, the look file, the chosen piece's source and the page rules; it returns that scene only.                        |
 | 4. Join         | code                         | One page, one timeline, colours and type from the look file.                                                                                                       |
 | 5. Check        | code                         | Findings sorted by scene.                                                                                                                                          |
-| 6. Look         | vision model                 | Lists problems by scene. No marks. Rewrites nothing.                                                                                                               |
-| 7. Fix          | the scene's writer           | Only the failed scene, with the exact finding. Two tries, best kept; else a simpler scene and a note in the run log.                                               |
+| 6. Look         | vision model                 | Lists problems by scene. No marks. Rewrites nothing. After the fixes it looks once more, only at the scenes that changed, beside their stills from before, and lists those that are worse or have something serious wrong (D22). |
+| 7. Fix          | the scene's writer           | Only the failed scene, with the exact finding. Two tries, best kept; else a simpler scene and a note in the run log. After the second look one try, best kept: only the check runs after it, and the stage never goes back. |
 | 8. Render       | code                         | The video.                                                                                                                                                         |
 
 Rules that hold whatever the implementation:

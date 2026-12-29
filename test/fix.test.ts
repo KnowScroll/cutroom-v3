@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
 import { checkPage } from '../src/check.ts';
-import { pageFixer } from '../src/fix.ts';
+import { lookAndFix, pageFixer } from '../src/fix.ts';
 import { createRun, type RunLog } from '../src/job.ts';
-import { lookAtPage } from '../src/look.ts';
 import { createModel } from '../src/model.ts';
 import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
 import type { Plan } from '../src/plan.ts';
@@ -276,7 +275,7 @@ void test('a look answer that is no list is refused, and the run goes on with th
   const { options, page, requests, read, log } = await setUp(t, 'look', {}, () => 'Looks good!');
   await page.fix();
   const before = read('index.html');
-  await page.fix(await lookAtPage(options));
+  await lookAndFix({ ...options, page, say: () => undefined });
 
   assert.equal(requests.length, 2);
   assert.equal(read('index.html'), before);
@@ -284,4 +283,63 @@ void test('a look answer that is no list is refused, and the run goes on with th
   assert.equal(look, null);
   assert.equal(checks.filter(({ step, ok }) => step.startsWith('look') && !ok).length, 2);
   assert.match(notes.join('\n'), /nobody looked at the page: the look step was refused twice/);
+});
+
+void test('what the fixes changed is looked at once more, and what they made worse goes back once', async (t) => {
+  const listed = (...scenes: string[]) =>
+    JSON.stringify(scenes.map((scene) => ({ scene, problem: `a part of ${scene} is gone` })));
+  const looks = [listed('s1', 's3'), listed('s3', 'stage'), listed('s3'), listed()];
+  // Neither try at s1 can be used, so it stays as it was; the last one at s3 is worse than the first.
+  const fixes: Record<string, string[]> = {
+    s1: ['overflow', 'overflow'],
+    s3: ['advice', 'overflow'],
+  };
+  const { options, page, requests, saved, log } = await setUp(t, 'again', {}, (id) =>
+    id ? answerOf(sceneOf(id, fixes[id]?.shift())) : (looks.shift() ?? ''),
+  );
+  await page.fix();
+  await lookAndFix({ ...options, page, say: () => undefined });
+
+  const about = requests.map((body) => /Scene (s\d),/.exec(body)?.[1] ?? 'look');
+  assert.deepEqual(about.toSorted(), ['look', 'look', 'look', 's1', 's1', 's3', 's3']);
+  assert.equal(about.at(-1), 's3');
+  assert.match(requests.at(-1) ?? '', /s3: a part of s3 is gone/);
+
+  const second = requests[about.lastIndexOf('look') - 1] ?? '';
+  assert.match(second, /s3 was changed for:\\ns3: a part of s3 is gone/);
+  const stills = second.matchAll(/"text":"(s\d) at [\d.]+ s, (\w+):"\},\{[^}]*"data":"([^"]+)"/g);
+  assert.deepEqual(
+    [...stills].map(([, id, when, data = '']) => [
+      id,
+      when,
+      Buffer.from(data, 'base64').includes('id="s3-advice"'),
+    ]),
+    [
+      ['s3', 'before', false],
+      ['s3', 'after', true],
+      ['s3', 'before', false],
+      ['s3', 'after', true],
+    ],
+  );
+  // The look's own answer is asked for again when it names what it was not shown.
+  assert.match(requests[about.lastIndexOf('look')] ?? '', /\\"stage\\" is not one of s3/);
+
+  assert.equal((JSON.parse(saved()[2] ?? '') as SceneCode).html, sceneOf('s3', 'advice').html);
+  const { look, secondLook, steps, scenes } = log();
+  assert.deepEqual([look?.length, secondLook?.map(({ scene }) => scene)], [2, ['s3']]);
+  assert.deepEqual(
+    steps.map(({ step }) => step),
+    ['look', 'fix what the look found', 'look after the fixes', 'fix what the second look found'],
+  );
+  assert.deepEqual(
+    ['s1', 's3'].map((id) => [scenes[id]?.end, scenes[id]?.tries.map(({ after }) => after)]),
+    [
+      ['as written', ['look', 'look']],
+      ['changed after the look', ['look', 'second look']],
+    ],
+  );
+
+  // Nothing is listed, so nothing changes, and nobody looks a second time.
+  await lookAndFix({ ...options, page, say: () => undefined });
+  assert.equal(requests.length, about.length + 1);
 });

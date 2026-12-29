@@ -1,13 +1,15 @@
 import { gaveUp } from './ask.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
-import { secondsSince, type LookFinding, type Run } from './job.ts';
+import { secondsSince, type LookFinding, type Run, type TryEntry } from './job.ts';
+import { lookAtPage, type Changed } from './look.ts';
 import type { Model } from './model.ts';
 import { joinPage, saveScene, stageIn, type Look, type SceneCode, type Stage } from './page.ts';
 import { drawingFindings, hidesStage, pictureFindings } from './picture.ts';
 import type { Plan } from './plan.ts';
 import { drawStage, plainCard, saveStage, sharedWith, useCard, writeScene } from './scene.ts';
 
-const TRIES = 2;
+/** How often a part can go back, by what found something wrong with it. */
+const TRIES: Record<TryEntry['after'], number> = { check: 2, look: 2, 'second look': 1 };
 
 /** One scene, or the stage, with what was found in it. */
 interface Version<T> {
@@ -60,7 +62,11 @@ export function pageFixer(options: {
   cli?: string;
 }): {
   check: () => Promise<Finding[]>;
-  fix: (problems?: LookFinding[]) => Promise<void>;
+  /**
+   * Without `problems` it fixes what the check finds. With `last` only the scenes that they name go
+   * back, and the stage stays. Returns the scenes that look different now; a plain card is none.
+   */
+  fix: (problems?: LookFinding[], last?: boolean) => Promise<Changed[]>;
   /** The faults in the pictures, as they are now, that their code shows. */
   picture: () => string[];
 } {
@@ -113,10 +119,15 @@ export function pageFixer(options: {
 
   /**
    * Sends every open part back together, checks the page once, and does it once more for those
-   * still open. Then the best version of each stays. After the look only errors open a part again:
-   * its warnings have had their tries.
+   * still open, unless this is after the second look. Then the best version of each stays. After a
+   * look only errors open a part again: its warnings have had their tries. Returns what each writer
+   * was told.
    */
-  async function settle<T>(parts: Part<T>[], problems?: LookFinding[]): Promise<void> {
+  async function settle<T>(
+    parts: Part<T>[],
+    after: TryEntry['after'],
+    problems: LookFinding[] = [],
+  ): Promise<[string, string[]][]> {
     const found = await check();
     const before = new Set(found.map(({ key }) => key));
     const versionOf = (part: Part<T>, code: T, now: Finding[], seen: string[]): Version<T> => {
@@ -139,22 +150,22 @@ export function pageFixer(options: {
           judged.length + seen.length,
           picture.length,
         ],
-        open: errorsIn(own) + broken.length + (problems ? seen : own).length > 0,
+        open: errorsIn(own) + broken.length + (after === 'check' ? own : seen).length > 0,
       };
     };
 
     const all = parts.map((part) => {
-      const seen = (problems ?? []).filter(({ scene }) => scene === part.id);
+      const seen = problems.filter(({ scene }) => scene === part.id);
       const now = versionOf(
         part,
         part.code,
         found,
         seen.map(({ problem }) => `${part.id}: ${problem}`),
       );
-      return { part, first: now, now, best: now };
+      return { part, first: now, now, best: now, told: new Set<string>() };
     });
 
-    for (let round = 1; round <= TRIES; round += 1) {
+    for (let round = 1; round <= TRIES[after]; round += 1) {
       const open = all.filter(({ now }) => now.open);
       if (open.length === 0) break;
       const answers = await Promise.all(
@@ -168,14 +179,15 @@ export function pageFixer(options: {
           }
         }),
       );
-      const after = await check();
+      const checked = await check();
       for (const { one, code, refused } of answers) {
         const sent = one.now.findings;
-        if (!refused) one.now = versionOf(one.part, code, after, []);
+        for (const finding of sent) one.told.add(finding);
+        if (!refused) one.now = versionOf(one.part, code, checked, []);
         if (better(one.now, one.best)) one.best = one.now;
         const { errors, findings } = one.now;
         run.addTry(one.part.id, {
-          after: problems ? 'look' : 'check',
+          after,
           sent,
           ...(refused ? { refused } : {}),
           errors,
@@ -184,11 +196,13 @@ export function pageFixer(options: {
       }
     }
 
+    const end = after === 'check' ? 'fixed' : 'changed after the look';
     for (const { part, first, now, best } of all) {
-      if (best !== first) run.setEnd(part.id, problems ? 'changed after the look' : 'fixed');
+      if (best !== first) run.setEnd(part.id, end);
       if (best !== now) part.use(best.code);
       if (best.errors > 0) part.giveUp(best.findings);
     }
+    return all.map(({ part, told }) => [part.id, [...told]]);
   }
 
   /**
@@ -206,8 +220,10 @@ export function pageFixer(options: {
     );
   }
 
-  async function fix(seen?: LookFinding[]): Promise<void> {
+  async function fix(seen?: LookFinding[], last = false): Promise<Changed[]> {
     const problems = seen && sentTo(seen);
+    const after = !problems ? 'check' : last ? 'second look' : 'look';
+    const before = { stage, scenes: new Map(scenes) };
     const drawing: Part<Stage> = {
       id: STAGE,
       code: stage,
@@ -228,12 +244,13 @@ export function pageFixer(options: {
       },
     };
     // The stage goes first and alone: the scenes are written on top of it.
-    await settle([drawing], problems);
+    const told = new Map(last ? [] : await settle([drawing], after, problems));
 
     const parts = plan.scenes.flatMap((scene): Part<SceneCode>[] => {
       const { id } = scene;
       const code = scenes.get(id);
       if (!code || cards.has(id)) return [];
+      if (last && !problems?.some((one) => one.scene === id)) return [];
       return [
         {
           id,
@@ -255,16 +272,27 @@ export function pageFixer(options: {
             scenes.set(id, best);
           },
           giveUp(findings) {
-            const why = `it still has errors after ${String(TRIES)} tries:\n${findings.join('\n')}`;
+            const why = `it still has errors after ${String(TRIES[after])} tries:\n${findings.join('\n')}`;
             scenes.set(id, useCard(run, scene, look, why));
             cards.add(id);
           },
         },
       ];
     });
-    await settle(parts, problems);
+    for (const [id, sent] of await settle(parts, after, problems)) told.set(id, sent);
     // Whoever reads the page next finds what was kept, not what was tried last.
     joinPage(run.dir, plan, look, stage);
+
+    const under = (id: string, one: Stage) => one.backdrop + stageIn(id, plan, one);
+    const drawn = (code?: SceneCode) => JSON.stringify([code?.html, code?.css, code?.js]);
+    return plan.scenes.flatMap(({ id }) => {
+      if (cards.has(id)) return [];
+      const redrawn = under(id, stage) !== under(id, before.stage);
+      const rewritten = drawn(scenes.get(id)) !== drawn(before.scenes.get(id));
+      if (!redrawn && !rewritten) return [];
+      const sent = [...(redrawn ? [STAGE] : []), ...(rewritten ? [id] : [])];
+      return [{ scene: id, sent: sent.flatMap((one) => told.get(one) ?? []) }];
+    });
   }
 
   const picture = () => [
@@ -276,4 +304,35 @@ export function pageFixer(options: {
   ];
 
   return { check, fix, picture };
+}
+
+/**
+ * Has a model look at the page and what is wrong fixed. It looks once more at the scenes that this
+ * changed, and those it lists go back once. Nobody looks after that (design D22).
+ */
+export async function lookAndFix(options: {
+  /** It reads pictures. */
+  model: Model;
+  page: ReturnType<typeof pageFixer>;
+  run: Run;
+  plan: Plan;
+  say: (line: string) => void;
+  /** For tests only: another HyperFrames CLI. */
+  cli?: string;
+}): Promise<void> {
+  const { page, run, say } = options;
+  const first = await run.timed('look', () => lookAtPage(options));
+  say(`look: ${String(first.problems.length)} problems`);
+  const changed = await run.timed('fix what the look found', () => page.fix(first.problems));
+  if (changed.length === 0) return;
+
+  const again = { changed, before: first.stills };
+  const { problems } = await run.timed('look after the fixes', () =>
+    lookAtPage({ ...options, again }),
+  );
+  say(
+    `second look: ${String(problems.length)} of ${String(changed.length)} changed scenes go back`,
+  );
+  if (problems.length === 0) return;
+  await run.timed('fix what the second look found', () => page.fix(problems, true));
 }
