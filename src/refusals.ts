@@ -132,7 +132,7 @@ export function readMarkup(html: string): { tags: Tag[]; findings: string[] } {
           findings.push(`"${value}" is outside the page: nothing may be loaded`);
         }
       } else if (drawable(key)) findings.push(...valueFindings(key, value));
-      else if (key !== 'id' && key !== 'class') {
+      else if (key !== 'id' && key !== 'class' && key !== 'data-part') {
         findings.push(`${key}="${value}" is not allowed on <${name}>`);
       }
     }

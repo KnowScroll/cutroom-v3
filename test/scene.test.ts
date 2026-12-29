@@ -300,7 +300,10 @@ void test('a scene written again changes only its own part of the page', async (
     ...before,
     html: `${before.html}<b id="s2-new">New</b>`,
     css: '.s2-new { top: 0; }',
+    js: before.js.replace('{ x: 9,', '{ x: 9, overwrite: "auto",'),
   };
+  // The page runs its timeline more than once, so no call may take another away.
+  const kept = now.js.replace('"auto"', 'false');
   const requests: string[] = [];
   const { options } = await setUp(t, 'again', (res, body) => {
     requests.push(body);
@@ -316,7 +319,12 @@ void test('a scene written again changes only its own part of the page', async (
   await writeScene({ ...options, scene, fix });
   assert.match(requests[0] ?? '', /s2: the words are too small/);
   const second = joinPage(folder, plan, look, stage);
-  assert.equal(second, first.replace(before.html, now.html).replace(before.css, now.css));
+  const expected = [
+    [before.html, now.html],
+    [before.css, now.css],
+    [before.js, kept],
+  ].reduce((page, [from = '', to = '']) => page.replace(from, to), first);
+  assert.equal(second, expected);
   assert.notEqual(second, first);
 });
 
@@ -328,7 +336,7 @@ void test('what a scene hides, repeats or turns around the wrong point is found 
     pivots: new Map([['s2-arm', '540 1000']]),
   };
   const svg = (inside: string) =>
-    `<svg class="frame" viewBox="0 0 1080 1920">${inside}</svg><p class="tag">far</p><p id="s2-words" class="words">Words</p>`;
+    `<svg class="frame" viewBox="0 0 1080 1920">${inside}</svg><p class="tag" data-part="s2-arm">far</p><p id="s2-words" class="words">Words</p>`;
   const wall = '<rect id="s2-a" x="0" y="600" width="1080" height="900" fill="var(--paper)"/>';
   const found: [Partial<SceneCode>, string][] = [
     [
@@ -401,6 +409,10 @@ void test('what a scene hides, repeats or turns around the wrong point is found 
   assert.deepEqual(pictureFindings(scene, { ...good, html: svg(sign) }, cornered), []);
   const clipped = { ...good, html: svg(`<g clip-path="url(#s2-hole)">${wall}</g>`) };
   assert.deepEqual(pictureFindings(scene, clipped, shared), []);
+  // A part may be made of copies.
+  const copies = svg('<g id="s2-b"><use href="#s2-disc-body" x="200"/></g>');
+  const named = { ...good, html: copies.replace('data-part="s2-arm"', 'data-part="s2-b"') };
+  assert.deepEqual(pictureFindings(scene, named, shared), []);
   for (const [change, finding] of found) {
     const all = pictureFindings(scene, { ...good, ...change }, shared);
     assert.equal(all.length, 1, all.join('\n'));
@@ -450,7 +462,7 @@ void test('two things of a stage in one colour are found while another colour is
 void test('a scene with a fault in its picture goes back once and is then used; its answers are kept', async (t) => {
   const requests: string[] = [];
   const html =
-    '<p id="s2-words" class="words">Words</p>\n<svg class="frame"><text x="9" y="9">a</text></svg>';
+    '<p id="s2-words" class="words">Words</p>\n<svg class="frame"><text x="9" y="9">a</text></svg>\n<p id="s2-name" class="tag" data-part="s2-none">b</p>';
   // The model often leaves out the first fence.
   const answer = `Moves: nothing\n\n${html}\n\`\`\`\n\n\`\`\`js\n\`\`\``;
   const { options } = await setUp(t, 'wish', (res, body) => {
@@ -463,6 +475,10 @@ void test('a scene with a fault in its picture goes back once and is then used; 
   assert.deepEqual([made.notes, made.html], ['Moves: nothing', html]);
   assert.equal(requests.length, 2);
   assert.match(requests[1] ?? '', /<text> has not the look of the page/);
+  assert.match(
+    requests[1] ?? '',
+    /"#s2-name\\" has data-part=\\"s2-none\\", and nothing drawn has that id/,
+  );
   const { dir: folder } = options.run;
   const log = JSON.parse(readFileSync(path.join(folder, 'log.json'), 'utf8')) as RunLog;
   assert.equal(readFileSync(path.join(folder, log.checks[0]?.answer ?? ''), 'utf8'), answer);

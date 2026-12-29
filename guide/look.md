@@ -18,7 +18,7 @@ What to list
 - One sentence for each problem: the thing, where it is in the frame, what is wrong with it, and what it should be instead.
 - The things of the plan's `stage` are drawn already. When one cannot be seen, say what hides it, such as "a light panel in the middle hides it: take the panel away", and never that it should be drawn.
 - A still is one moment. Do not guess about movement, speed or sound, and do not ask for more scenes, words or detail.
-- The colours, the outlines and the typeface are fixed, and so is the wording: they are not problems.
+- The colours, the outlines and the typeface are fixed, and so are the wording and the places of the names, with a thin line to a part that is further off: they are not problems. A name at the wrong part is one.
 - No marks, no praise, no code.
 
 `scene` is the id of the scene the problem is in. What is wrong with the place, or with a thing from the plan's `stage` in every scene that shows it, is written once, with "stage" as its scene. When it cannot be seen in some scenes, or only one has moved it wrongly, that is a problem of each of those scenes, never of the stage.

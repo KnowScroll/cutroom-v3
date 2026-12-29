@@ -20,8 +20,8 @@ The stage
 Layout
 
 - The words of the scene come as a finished line. Copy it as it is; its place and size are the page's. A call that brings it in ends at y 0. You may put single words in a `<span class="{{id}}-word">` to move them.
-- Each name the plan gives is `<p id="{{id}}-name" class="tag" style="left:120px;top:1210px">two words</p>`, close to its part and on no other. It is {{tagHeight}} px high, and 60 px wide and {{letter}} more for each letter. It stands on its own, outside the svg and any div. When its part moves, it moves along. There is no other text.
-- The picture fills the frame from x {{side}} to {{right}} and y {{stageTop}} to {{stageBottom}}. The main thing is the largest. No text lies on it, and no two texts touch. The words and the names are always on top of your drawing and hide what runs behind them.
+- Each name the plan gives is `<p id="{{id}}-name" class="tag" data-part="{{id}}-thing">two words</p>`, on its own, outside the svg and any div. `data-part` is the id of the very part it names, of the stage or of your own svg: what has a name has an id. The page puts it beside that part, keeps it clear of all other text, and moves it along: give it no place, size, turn or movement. You only bring it in and take it out, by its opacity. There is no other text.
+- The picture fills the frame from x {{side}} to {{right}} and y {{stageTop}} to {{stageBottom}}. The main thing is the largest. Leave some room beside each part that has a name. The words and the names are always on top of your drawing and hide what runs behind them.
 - Below y {{stageBottom}} the picture goes on, but nothing there has to be read.
 - Few large shapes, each one something the viewer can name. What repeats around a middle is one shape and copies of it with `transform="rotate(45 540 960)"`. For a hard mechanism show only the two or three parts that do the work, with room between them. Never a tangle of lines.
 - What travels past the edge of the frame has the attribute `data-layout-allow-overflow`.

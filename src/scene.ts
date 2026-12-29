@@ -22,6 +22,7 @@ import {
   colourFindings,
   drawingFindings,
   groundsOf,
+  partlessFindings,
   partsOf,
   pictureFindings,
   wordsFindings,
@@ -54,9 +55,6 @@ function values(look: Look): Record<string, string | number> {
     fastestPath: fastest.path,
     fastestTurn: fastest.turn,
     stagger,
-    // Of a name in the look's label type, whose letters are about 0.55 of its size wide.
-    letter: Math.round(0.55 * look.type.label.size),
-    tagHeight: Math.round(1.6 * look.type.label.size),
   };
 }
 
@@ -116,12 +114,17 @@ export async function drawStage(options: {
       sentBack(fix.findings),
     );
   }
-  const unfit = (html: string): string[] =>
+  /** What a stage does to the scenes already written. */
+  const unfit = (stage: Stage, look: (scene: Scene, code: SceneCode, stage: string) => string[]) =>
     plan.scenes.flatMap((scene) => {
       const code = fix?.scenes.get(scene.id);
-      const found = code ? sceneFindings(scene, code, stageIn(scene.id, plan, stageOf(html))) : [];
-      return found.map((one) => `${one}. This scene is already written: keep the ids it moves`);
+      const found = code ? look(scene, code, stageIn(scene.id, plan, stage)) : [];
+      return found.map((one) => `${one}. This scene is already written: keep the ids it uses`);
     });
+  const partless = (stage: Stage) =>
+    unfit(stage, ({ id }, { html }, drawn) => partlessFindings(id, html, drawn));
+  // A part that was not there before is for the scene's writer.
+  const before = new Set(fix && partless(fix.stage));
   const { html } = await ask({
     model,
     request: {
@@ -134,10 +137,17 @@ export async function drawStage(options: {
       html: unwrapped(fenced(text, 'html|svg|xml') ?? text.replace(/```/g, '')),
     }),
     schema: drawn,
-    check: (answer) => [...stageFindings(answer.html, plan.stage), ...unfit(answer.html)],
+    check: (answer) => [
+      ...stageFindings(answer.html, plan.stage),
+      ...unfit(stageOf(answer.html), sceneFindings),
+    ],
     wish: (answer) => {
       const made = stageOf(answer.html);
-      return [...drawingFindings(made), ...(fix ? [] : colourFindings(made))];
+      return [
+        ...drawingFindings(made),
+        ...(fix ? [] : colourFindings(made)),
+        ...partless(made).filter((one) => !before.has(one)),
+      ];
     },
     onCheck: run.addCheck,
   });

@@ -5,9 +5,8 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 import { childEnv } from './env.ts';
 import { hyperframes } from './hyperframes.ts';
-import { FRAME, show } from './plan.ts';
+import { FPS, FRAME, show } from './plan.ts';
 
-const FPS = 30;
 const VIDEO = 'out.mp4';
 const UNCHECKED = 'out.unchecked.mp4';
 

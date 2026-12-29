@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { FRAME, show, VIEW_BOX, type Plan } from './plan.ts';
+import { placeNames, placesFor } from './names.ts';
+import { FPS, FRAME, show, VIEW_BOX, type Plan } from './plan.ts';
 import { readTweens } from './refusals.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
@@ -186,20 +187,23 @@ ${fixed(look)}`;
  * What a scene writes lies in the order it wrote it, and the words and names on top of it all.
  * HyperFrames cannot find words that a drawing covers: it takes only html boxes for covers, and
  * measures contrast with what is behind the words. The words have the place, size and type of the
- * look, the names its type and a box as wide as they are. Of the words only `transform` is left to
- * the scene, of the names their place as well: tweens move them with it. A formula is the page's own:
- * no rule or tween of a scene reaches it, and it lies on top of all.
+ * look, and of them only `transform` is left to the scene. The names have its type, a box as wide as
+ * they are and the place that `placeNames` gives them, with a line to their part when it is far: a
+ * scene only shows and hides them. A formula is the page's own: no rule or tween of a scene reaches
+ * it, and it lies on top of all.
  */
-function fixed({ type, spacing }: Look): string {
+function fixed({ type, line, spacing }: Look): string {
   const letters = ({ size, weight }: Look['type']['label'], height: number) =>
     `font-size: ${px(size)}; font-weight: ${String(weight)}; line-height: ${String(height)}; letter-spacing: normal;`;
   const rules = `.clip, .clip > * { z-index: auto; isolation: isolate; }
 .clip > .words, .clip > .tag, .clip > .formula { position: absolute; z-index: 1; ${letters(type.label, 1.15)} }
 .clip > .headline { ${letters(type.headline, 1.05)} }
 .clip > .words { display: block; inset: auto ${px(spacing.side)} ${px(FRAME.height - spacing.textBottom)}; width: auto; min-width: 0; max-width: none; height: auto; min-height: ${px(spacing.textBottom - spacing.textTop)}; max-height: none; margin: 0; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; translate: none; rotate: none; scale: none; }
-.clip > .tag { display: block; width: max-content; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; margin: 0; padding: 6px 26px; text-align: center; white-space: nowrap; }
+.clip > .tag { display: var(--shown, none); inset: 0 auto auto 0; width: var(--wide, max-content); min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; margin: 0; padding: 6px 26px; text-align: center; white-space: normal; transform: none; translate: var(--x, 0) var(--y, 0); rotate: none; scale: none; }
+.clip > .tag::before { content: ""; position: absolute; left: 50%; top: 50%; width: var(--long, 0); height: ${px(line.background)}; margin-top: ${px(-line.background / 2)}; background: var(--ink); transform-origin: 0 50%; transform: rotate(var(--turn, 0)) translateX(var(--from, 0)); }
 .clip > .formula { ${letters(type.formula, 1.15)} inset: auto ${px(spacing.side)} ${px(FRAME.height - spacing.stageBottom)}; width: fit-content; min-height: ${px(spacing.stageBottom - spacing.formulaTop)}; margin: 0 auto; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; }
-.clip > .words *, .clip > .tag * { position: static; width: auto; height: auto; margin: 0; padding: 0; font: inherit; }`;
+.clip > .words *, .clip > .tag * { position: static; width: auto; height: auto; margin: 0; padding: 0; font: inherit; }
+.clip > .tag * { display: inline; }`;
   return `@layer fixed {\n${rules.replace(/;/g, ' !important;')}\n}`;
 }
 
@@ -243,6 +247,18 @@ function origins(js: string): string {
     .join('');
 }
 
+/** The names get their places in the page itself, since only a browser knows how wide a text is. */
+const places = (plan: Plan, { spacing }: Look) => {
+  const scenes = plan.scenes.map(({ id, start, duration }) => ({ id, start, duration }));
+  const { side, textTop: top, stageBottom: bottom } = spacing;
+  const frame = { side, ...FRAME, top, bottom, fps: FPS };
+  return `placeNames(tl, ${JSON.stringify(scenes)}, ${JSON.stringify(frame)});`;
+};
+
+/** The page runs its timeline through to see where things go, and an overwritten call stays gone. */
+const unspoilt = (js: string) =>
+  js.trim().replace(/\boverwrite\b(["']?\s*:\s*)(?:true|"auto"|'auto')/g, 'overwrite$1false');
+
 /** Joins the stage and the run's saved scenes into index.html and returns it. */
 export function joinPage(dir: string, plan: Plan, look: Look, stage: Stage): string {
   const scenes = plan.scenes.map((scene) => {
@@ -282,11 +298,23 @@ ${code.html.trim().replace(IMPORTANT, '')}${scene.formula ? `\n<p class="formula
 </div>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
 <script>
+${String(placesFor)}
+${String(placeNames)}
+</script>
+<script>
 window.__timelines = window.__timelines || {};
 const tl = gsap.timeline({ paused: true });
-${scenes.map(({ scene, code }) => `// ${scene.id}\n${origins(code.js)}${code.js.trim()}`).join('\n')}
+${scenes.map(({ scene, code }) => `// ${scene.id}\n${origins(code.js)}${unspoilt(code.js)}`).join('\n')}
 ${pulse(plan)}
-window.__timelines["main"] = tl;
+// The names are measured in their own type, which loads once something is laid out in it.
+document.body.getBoundingClientRect();
+document.fonts.ready.then(() => {
+  try {
+    ${places(plan, look)}
+  } finally {
+    window.__timelines["main"] = tl;
+  }
+});
 </script>
 </body>
 </html>

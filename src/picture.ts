@@ -438,12 +438,12 @@ const next = (at: Place, vars: Values): Place => {
 
 /**
  * What moves or turns faster than an eye follows, of all that does so in the same time the fastest.
- * What arrives or leaves may, and words never move but to arrive.
+ * What arrives or leaves may, words never move but to arrive, and names are moved by the page.
  */
 function tooFast(...drawings: Reader[]): string[] {
   const found = new Map<string, { over: number; text: string }>();
   for (const { on, tag } of drawings.flatMap((on) => on.tags.map((tag) => ({ on, tag })))) {
-    if (inWords(tag)) continue;
+    if (inWords(tag) || isName(tag)) continue;
     const box = boxOf(on, tag);
     const away = ({ x, y, opacity, scale }: Place) =>
       opacity === 0 ||
@@ -536,6 +536,7 @@ export function wordsFindings({ id, text }: Pick<Scene, 'id' | 'text'>, html: st
     : [];
 }
 
+const isName = (tag: Tag) => classesOf(tag).includes('tag');
 const inWords = (tag: Tag) => chain(tag).some((one) => classesOf(one).includes('words'));
 
 /** Where tweens leave the words: all else about their place and size is out of a scene's reach. */
@@ -548,6 +549,26 @@ function misplaced({ tags, offRest }: Reader): string[] {
           `${nameOf(tag)} is left at ${key} ${String(end)}: words may come from anywhere, but they end where the page puts them, at ${key} ${String(rest)}`,
       ),
   );
+}
+
+/** The names of a scene that the page cannot put beside anything: nothing drawn has the id they give. */
+export function partlessFindings(id: string, html: string, stage: string): string[] {
+  const { tags } = readMarkup(html);
+  // As in the page, a copy or a piece of html is drawn too, but no group or line without anything in it.
+  const drawn = [...tags, ...readMarkup(stage).tags].filter(
+    (tag) =>
+      !['svg', 'g'].includes(tag.name) &&
+      !(tag.name === 'path' && !attribute(tag, 'd')) &&
+      !chain(tag).some((one) => UNDRAWN.has(one.name) || isName(one)) &&
+      !inWords(tag),
+  );
+  const ids = new Set(drawn.flatMap(chain).map((tag) => attribute(tag, 'id')));
+  return tags
+    .filter((tag) => isName(tag) && !ids.has(attribute(tag, 'data-part') ?? ''))
+    .map(
+      (tag) =>
+        `${id}: ${nameOf(tag)} has data-part="${attribute(tag, 'data-part') ?? ''}", and nothing drawn has that id: give the id of the part it names, of the stage or of your own svg`,
+    );
 }
 
 /** What is on the page before a scene draws anything; `pivots` has the point of the frame that a thing
@@ -605,9 +626,12 @@ export function pictureFindings(
       : []),
     ...names
       .filter(({ text }) => !texts.map(uncounted).includes(uncounted(text)))
-      .map(({ text }) => `the name "${text}" is missing: <p class="tag"> beside its part`),
+      .map(({ text }) => `the name "${text}" is missing: <p class="tag" data-part="...">`),
   ];
-  return [...new Set(found)].map((one) => `${id}: ${one}`);
+  return [
+    ...new Set(found.map((one) => `${id}: ${one}`)),
+    ...partlessFindings(id, html, shared.stage),
+  ];
 }
 
 /** How much of the frame a shape paints: its fill, or its line when it has none. */

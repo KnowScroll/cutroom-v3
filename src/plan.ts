@@ -9,6 +9,8 @@ import type { Look } from './page.ts';
 
 /** Every reel's size in px. */
 export const FRAME = { width: 1080, height: 1920 };
+/** Frames a second of the video. */
+export const FPS = 30;
 /** Of every svg in the page: whatever is drawn, 1 unit is 1 px of the frame. */
 export const VIEW_BOX = `0 0 ${String(FRAME.width)} ${String(FRAME.height)}`;
 

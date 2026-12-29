@@ -222,7 +222,7 @@ void test('a stage that a scene lies over is a problem of that scene too', async
 });
 
 void test('a stage drawn again that spoils the scenes loses to the one before', async (t) => {
-  const { page, requests, read, saved, log } = await setUp(
+  const { options, page, requests, read, saved, log } = await setUp(
     t,
     'spoilt',
     {},
@@ -230,6 +230,9 @@ void test('a stage drawn again that spoils the scenes loses to the one before', 
       `\`\`\`html\n<svg id="backdrop"></svg><svg id="thing">${drawing('thing-dark')}</svg>\n\`\`\``,
   );
   const before = saved();
+  // A label whose part was never there is nothing that the stage's writer can mend.
+  const label = '<p id="s2-name" class="tag" data-part="s2-none">Name</p>';
+  options.scenes.set('s2', { ...sceneOf('s2'), html: `${sceneOf('s2').html}${label}` });
   await page.fix([{ scene: 'stage', problem: 'the thing is too low' }]);
 
   assert.equal(requests.length, 2);
