@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: nothing; #6 waits for the owner
-- Next action: the owner watches run 17 and says which shared fixes are built (names placed by the page, a name with the id of a stage thing), and whether sky-blue is made again (run 16 was spoiled by the network)
+- In flight: #6, on the owner's order (2026-12-29): a name with the id of a stage thing never costs a scene (PR #21), and names placed by the page, not by the model (branch `claude/6-names-placed`; not merged before the owner has compared runs 13, 15 and 17 with it)
+- Next action: finish these two; then wait. When the owner says so, one reel is made with version B (one call writes the whole reel) and the owner decides how cutroom-v3 goes on
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - The owner's verdict after watching (2026-12-29): run 10 is really good, run 11 is bad, run 12 is alright, run 13 is alright with a few issues. So the orchestrator's choice of run 11's setting for the two finals was wrong; run 10 had thinking for the plan, the stage, the scenes and the fixes, and not for the look. This is not yet the decision about A and B.
 - Order set by the owner (2026-12-29, evening): finish the thinking test (runs 6 to 11), make both briefs at the best setting (runs 12 and 13), then **stop building**. The owner watches the next day and decides about A and B later; B is not built before that, and no later issue is started.
@@ -62,6 +62,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 6, part 5 | #17 | 3624d09 | a second look at the scenes that a fix changed, one more try and no look after it (D22): 34 tests with fakes. Not verified: no real model has made a second look yet; a stage made worse does not go back |
 | 6, part 6 | #18 | 082d665 | arrowheads, name boxes and growing parts belong to the page; a shared colour and a line that never appears are sent back: 35 tests; one review, its two blocking findings fixed and that change read by the orchestrator only; HyperFrames' check on copies of runs 10 to 13 found nothing new. Not verified: no model has written with the new guides yet |
 | 6, part 7 | #19 | f793ec1 | a top speed for movement, amounts that keep their size, a formula written by the page, a box of its own for what a scene builds, a third question in the second look: 37 tests; one review, its blocking finding fixed and that change read by the orchestrator only. Not verified: no model has planned or written with the new guides yet |
+| 6, part 8 | #20 | d5d62eb | coloured lines half as thick, small signs as thin as the outline, a line keeps its width when it is scaled: 37 tests; one review, its finding fixed and that change read by the orchestrator only. Seen on run 17 drawn again without a model call (`var/compare/run17-thin-lines`). Not verified: no model has written with the new sentence about signs yet |
 
 ## Notes for the orchestrator
 
@@ -80,3 +81,5 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 - **For the voice step (M2), from the owner:** the reels are too fast and too short, and explain too little; not a concern now. Scenes that start on spoken words set the pace; the plan's limits of 6 sentences and 10 scenes have to grow with the length.
 - **Dropped connections (2026-12-29).** No call of runs 1 to 13 was dropped; 8 of run 15 and 15 of run 16 were (`ECONNRESET`). Calls in flight fell together at one moment, whatever their age, so it is the way to MiniMax and not a call. Windows logged no Wi-Fi event during run 16; whether it is the line here or MiniMax is not known.
 - **The network of the dropped connections (2026-12-29).** The computer was on another Wi-Fi network from 10:27 to 13:05 local time, which covers runs 15, 16 and the start of run 17. Back on the network of runs 1 to 13, the other 23 calls of run 17 had no drop.
+- **The owner on run 17 (2026-12-29):** the lines of sin, cos and the triangle are too thick and the 90 degree sign far too thick; the rest is perfect. The names say "vertical rise" and "horizontal run" instead of sine and cosine, which may stay. Of the same reel with thin lines: "Better now".
+- **The owner's direction (2026-12-29):** cutroom-v3 is to stay close to HyperFrames, "essentially becoming hyperframes only but with our tweaks". No decision of the design is changed yet: that comes after the version B reel. To settle then: design section 5 and M6 (our own renderer, the `hyperframes` package dropped) go the other way.
