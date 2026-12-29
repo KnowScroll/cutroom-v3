@@ -12,15 +12,17 @@ import {
   type Point,
 } from './outline.ts';
 import { readLook, type Stage } from './page.ts';
-import { FRAME, VIEW_BOX, type Scene } from './plan.ts';
+import { FRAME, show, tight, VIEW_BOX, type Scene } from './plan.ts';
 import {
-  isValues,
+  onceOf,
   readMarkup,
   readStyles,
   readTweens,
+  stepsOf,
   type Rule,
   type Tag,
   type Tween,
+  type Values,
 } from './refusals.ts';
 
 const classesOf = (tag: Tag) => (attribute(tag, 'class') ?? '').split(/\s+/);
@@ -35,10 +37,7 @@ const nameOf = (tag: Tag) => {
 /** Every value a tween gives one of these; of a tl.from that is where it starts, not its end. */
 const valuesIn = ({ vars }: Tween, keys: string[]) =>
   vars
-    .flatMap((one) => {
-      const steps = one['keyframes'];
-      return [one, ...(Array.isArray(steps) ? steps.filter(isValues) : [])];
-    })
+    .flatMap((one) => [...new Set([one, ...stepsOf(one)])])
     .flatMap((one) => keys.flatMap((key) => one[key] ?? []));
 const amount = (value: unknown) =>
   typeof value === 'string' ? Number.parseFloat(value) : Number(value);
@@ -91,7 +90,7 @@ interface Shape {
   sure: boolean;
 }
 
-const { line: LINE, palette: PALETTE } = readLook();
+const { line: LINE, palette: PALETTE, motion: MOTION } = readLook();
 const SHAPES = new Set(['path', 'line', 'polyline', 'polygon', 'circle', 'ellipse', 'rect']);
 const UNDRAWN = new Set(['defs', 'clipPath', 'mask', 'marker', 'pattern', 'symbol']);
 
@@ -208,7 +207,7 @@ function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
     const painted = ['background', 'background-color'].some((name) => is(name, /^var\([^()]*\)$/));
     return !tag.parent && whole && painted && solid(tag);
   });
-  return { tags, shapes, sheets, styled, given, opacity, endOpacity, offRest };
+  return { tags, shapes, sheets, styled, tweensOn, given, opacity, endOpacity, offRest };
 }
 type Reader = ReturnType<typeof reader>;
 
@@ -379,17 +378,116 @@ function inPieces(own: Reader): string[] {
     : [];
 }
 
+/** The outline of a thing with all that is in it, and the box around it; undefined when not known. */
+function boxOf(on: Reader, tag: Tag) {
+  const parts = on.shapes.filter((one) => chain(one.tag).includes(tag));
+  const points = parts.flatMap(({ lines }) => lines?.flat() ?? []);
+  if (points.length === 0 || parts.some(({ lines }) => !lines)) return undefined;
+  const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  return { points, left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+}
+
+/** How far the end of a thing is from the point that a tween turns it around; NaN when not certain. */
+function reachOf(on: Reader, tag: Tag, tween: Tween): number {
+  const box = boxOf(on, tag);
+  if (!box) return NaN;
+  const said = (key: string) =>
+    [...valuesIn(tween, [key]), ...on.given(tag, [key])].find((one) => typeof one === 'string');
+  const ofFrame = said('svgOrigin');
+  // Without one GSAP turns an svg thing around the corner of its box.
+  const [x = NaN, y = NaN] = (ofFrame ?? said('transformOrigin') ?? '0% 0%')
+    .trim()
+    .split(/\s+/)
+    .map((one, i) => {
+      if (ofFrame) return amount(one);
+      const [from, size] = i === 0 ? [box.left, box.width] : [box.top, box.height];
+      if (one === 'center') return from + size / 2;
+      // In px it is often a point of the frame, which is told as a fault of its own.
+      return one.endsWith('%') ? from + (amount(one) / 100) * size : NaN;
+    });
+  return Math.max(...box.points.map((point) => Math.hypot(point[0] - x, point[1] - y)));
+}
+
+/** Where a tween has a thing, step by step. */
+interface Place {
+  x: number;
+  y: number;
+  rotation: number;
+  opacity: number;
+  scale: number;
+}
+const next = (at: Place, vars: Values): Place => {
+  const to = (was: number, value: unknown) => {
+    if (value === undefined) return was;
+    const by = typeof value === 'string' && /^[+-]=/.test(value);
+    return by ? was + amount(value.replace('=', '')) : amount(value);
+  };
+  return {
+    x: to(at.x, vars['x']),
+    y: to(at.y, vars['y']),
+    rotation: to(at.rotation, vars['rotation']),
+    opacity: to(at.opacity, vars['autoAlpha'] ?? vars['opacity']),
+    scale: to(at.scale, vars['scale']),
+  };
+};
+
+/**
+ * What moves or turns faster than an eye follows, of all that does so in the same time the fastest.
+ * What arrives or leaves may, and words never move but to arrive.
+ */
+function tooFast(...drawings: Reader[]): string[] {
+  const found = new Map<string, { over: number; text: string }>();
+  for (const { on, tag } of drawings.flatMap((on) => on.tags.map((tag) => ({ on, tag })))) {
+    if (inWords(tag)) continue;
+    const box = boxOf(on, tag);
+    const away = ({ x, y, opacity, scale }: Place) =>
+      opacity === 0 ||
+      scale === 0 ||
+      (box !== undefined &&
+        (box.left + x > FRAME.width ||
+          box.left + box.width + x < 0 ||
+          box.top + y > FRAME.height ||
+          box.top + box.height + y < 0));
+    let at: Place = { x: 0, y: 0, rotation: 0, opacity: on.opacity(tag), scale: 1 };
+    let comes = -1;
+    for (const tween of on.tweensOn(tag)) {
+      const { call, vars } = tween;
+      const places = [at];
+      for (const step of vars.flatMap(stepsOf)) places.push(next(places.at(-1) ?? at, step));
+      if (call.startsWith('tl.fromTo(')) places.shift();
+      if (call.startsWith('tl.from(')) places.reverse();
+      at = places.at(-1) ?? at;
+      const seconds = call.startsWith('tl.set(') ? 0 : onceOf(vars.at(-1) ?? {});
+      // What brings it in may be a call of its own.
+      if (places.some(away)) comes = tween.at;
+      if (seconds === 0 || tween.at === comes) continue;
+
+      const sum = (of: (a: Place, b: Place) => number) =>
+        places.slice(1).reduce((all, to, i) => all + of(places[i] ?? to, to), 0);
+      const way = sum((a, b) => Math.hypot(b.x - a.x, b.y - a.y));
+      const angle = sum((a, b) => Math.abs(b.rotation - a.rotation));
+      const swept = angle > 0 ? ((angle * Math.PI) / 180) * reachOf(on, tag, tween) : 0;
+      const { path, turn } = MOTION.fastest;
+      const moves = { px: way, over: way / seconds / path, how: 'moves it' };
+      const turns = {
+        px: swept,
+        over: swept / seconds / turn,
+        how: `turns it ${show(angle)} degrees, its far end`,
+      };
+      const { px, over, how } = turns.over > moves.over ? turns : moves;
+      const together = `${String(tween.at)} ${String(seconds)}`;
+      if (!(over > Math.max(1, found.get(together)?.over ?? 0))) continue;
+      const enough = show(Math.ceil(seconds * over * 10) / 10);
+      const text = `${call} ${how} ${String(Math.round(px))} px in ${show(seconds)} s, too fast to follow: give it, and all that moves with it, ${enough} s or more, or make its way shorter`;
+      found.set(together, { over, text });
+    }
+  }
+  return [...found.values()].map(({ text }) => text);
+}
+
 /** GSAP counts a transformOrigin from the corner of the thing's box: one outside it is of the frame. */
 function wrongTurns(on: Reader, pivotOf: (tag: Tag) => string | undefined): string[] {
-  const boxOf = (tag: Tag) => {
-    const parts = on.shapes.filter((one) => chain(one.tag).includes(tag));
-    if (parts.some(({ lines }) => !lines)) return undefined;
-    const points = parts.flatMap(({ lines }) => lines?.flat() ?? []);
-    return [0, 1].map((k) => {
-      const all = points.map((point) => point[k] ?? 0);
-      return Math.max(...all) - Math.min(...all);
-    });
-  };
   return on.tags.flatMap((tag) => {
     const points = on.given(tag, ['svgOrigin']).map(String);
     const turns = on.given(tag, ['rotation']).some((one) => amount(one) !== 0);
@@ -404,7 +502,7 @@ function wrongTurns(on: Reader, pivotOf: (tag: Tag) => string | undefined): stri
     if (points.length > 0) return [];
     const origin = on.given(tag, ['transformOrigin']).map(String).join();
     const [px, x, y] = /^\s*([\d.]+)px\s+([\d.]+)px/.exec(origin) ?? [];
-    const [width = Infinity, height = Infinity] = boxOf(tag) ?? [];
+    const { width, height } = boxOf(on, tag) ?? { width: Infinity, height: Infinity };
     return px && (Number(x) > width + 1 || Number(y) > height + 1)
       ? [
           `${nameOf(tag)}: transformOrigin "${px.trim()}" counts from the corner of the thing itself. For that point of the frame write svgOrigin: "${String(x)} ${String(y)}"`,
@@ -429,23 +527,23 @@ const bare = (html: string) =>
 /** The words are there as given. */
 export function wordsFindings({ id, text }: Pick<Scene, 'id' | 'text'>, html: string): string[] {
   const line = new RegExp(`<p\\b[^>]*\\bid="${id}-words"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1];
-  return text.trim() && (line === undefined || bare(line) !== text.replace(/\s+/g, ''))
+  return text.trim() && (line === undefined || bare(line) !== tight(text))
     ? [`${id}: the html has not the words as they were given, <p id="${id}-words" ...>`]
     : [];
 }
 
+const inWords = (tag: Tag) => chain(tag).some((one) => classesOf(one).includes('words'));
+
 /** Where tweens leave the words: all else about their place and size is out of a scene's reach. */
 function misplaced({ tags, offRest }: Reader): string[] {
-  return tags
-    .filter((tag) => chain(tag).some((one) => classesOf(one).includes('words')))
-    .flatMap((tag) =>
-      offRest(tag)
-        .filter(({ end }) => !Number.isNaN(end))
-        .map(
-          ({ key, end, rest }) =>
-            `${nameOf(tag)} is left at ${key} ${String(end)}: words may come from anywhere, but they end where the page puts them, at ${key} ${String(rest)}`,
-        ),
-    );
+  return tags.filter(inWords).flatMap((tag) =>
+    offRest(tag)
+      .filter(({ end }) => !Number.isNaN(end))
+      .map(
+        ({ key, end, rest }) =>
+          `${nameOf(tag)} is left at ${key} ${String(end)}: words may come from anywhere, but they end where the page puts them, at ${key} ${String(rest)}`,
+      ),
+  );
 }
 
 /** What is on the page before a scene draws anything; `pivots` has the point of the frame that a thing
@@ -464,14 +562,14 @@ export function hidesStage({ html, css, js }: Code, shared: Shared): boolean {
 }
 
 /** Of a name that counts, which number it shows is not looked at. */
-const uncounted = (text: string) => text.replace(/\s+/g, '').replace(/[-−]?\d+([.,]\d+)?/g, '0');
+const uncounted = (text: string) => tight(text).replace(/[-−]?\d+([.,]\d+)?/g, '0');
 
 /**
  * What the code of a scene hides, repeats or puts in the wrong place. None of this makes a scene
  * unusable: it is worth one more call, never a plain card.
  */
 export function pictureFindings(
-  { id, names }: Pick<Scene, 'id' | 'names'>,
+  { id, names, formula }: Pick<Scene, 'id' | 'names' | 'formula'>,
   { html, css, js }: Code,
   shared: Shared,
 ): string[] {
@@ -479,7 +577,7 @@ export function pictureFindings(
   const own = reader(html, readStyles(css).rules, tweens);
   const stage = drawing(shared.stage, tweens);
   const texts = [...html.matchAll(/<p\b[^>]*\btag\b[^>]*>([\s\S]*?)<\/p>/g)].map(([, one = '']) =>
-    uncounted(bare(one)),
+    bare(one),
   );
   const found = [
     ...misplaced(own),
@@ -494,11 +592,15 @@ export function pictureFindings(
       { ...own, tags: own.tags.filter((tag) => chain(tag).some(({ name }) => name === 'svg')) },
       () => undefined,
     ),
+    ...tooFast(stage, own),
+    ...(formula && texts.includes(tight(formula))
+      ? ['the page writes the formula itself: take yours out']
+      : []),
     ...(own.tags.some(({ name }) => name === 'text')
       ? ['<text> has not the look of the page: write it as <p class="tag">, outside the svg']
       : []),
     ...names
-      .filter(({ text }) => !texts.includes(uncounted(text)))
+      .filter(({ text }) => !texts.map(uncounted).includes(uncounted(text)))
       .map(({ text }) => `the name "${text}" is missing: <p class="tag"> beside its part`),
   ];
   return [...new Set(found)].map((one) => `${id}: ${one}`);

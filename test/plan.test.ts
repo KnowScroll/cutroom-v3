@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
-import { createRun } from '../src/job.ts';
+import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { readLook } from '../src/page.ts';
 import { makePlan } from '../src/plan.ts';
@@ -95,4 +95,29 @@ void test('a plan that leaves out a step or a strip of the frame goes back once,
   assert.equal(requests.length, 2);
   assert.match(requests[1] ?? '', /no scene shows sentence 3 of the explanation/);
   assert.match(requests[1] ?? '', /\\"main\\" is as wide as the frame and starts at y 300/);
+});
+
+void test('a box over the main thing and the formula goes back with the numbers that are right', async (t) => {
+  const good = planOf([5, 5]);
+  // It fills the lower third, out of the way of any box.
+  const low = good.stage.map((one) => ({ ...one, id: 'low', y: 1570, height: 230 }));
+  const answer = (main: object, apart: object) => ({
+    ...good,
+    stage: [...good.stage.map((one) => ({ ...one, ...main })), ...low],
+    scenes: good.scenes.map((one, i) => (i === 1 ? { ...one, formula: 'a = b + c', apart } : one)),
+  });
+  const right = { x: 540, y: 1162, width: 900, height: 216 };
+  const now = answer({ y: 827, height: 414 }, right);
+  const { run, requests, made } = await plan(t, 'box', [
+    JSON.stringify(answer({ y: 940, height: 640 }, { ...right, y: 1300, height: 300 })),
+    JSON.stringify(now),
+  ]);
+  assert.deepEqual(await made, now);
+  const finding = `s2: its box "apart", x 90 to 990, y 1150 to 1450, leaves the room there is for it, x 60 to 1020, y 620 to 1270 and lies over "main" (x 190 to 890, y 620 to 1260) - right would be ${JSON.stringify(right)} with "main" planned smaller, to end at y 1034 or higher in every scene`;
+  assert.ok(requests[1]?.includes(JSON.stringify(finding).slice(1, -1)), requests[1]);
+  const log = JSON.parse(readFileSync(path.join(run.dir, 'log.json'), 'utf8')) as RunLog;
+  assert.deepEqual(
+    log.checks.map(({ findings }) => findings),
+    [[finding], []],
+  );
 });

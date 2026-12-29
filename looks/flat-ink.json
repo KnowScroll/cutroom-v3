@@ -21,7 +21,8 @@
   "type": {
     "family": "Nunito",
     "headline": { "size": 96, "weight": 900 },
-    "label": { "size": 56, "weight": 800 }
+    "label": { "size": 56, "weight": 800 },
+    "formula": { "size": 64, "weight": 900 }
   },
   "line": { "outline": 7, "arrow": 8, "thick": 28, "panel": 5, "background": 4 },
   "backgroundOpacity": 0.55,
@@ -31,6 +32,7 @@
     "textTop": 330,
     "textBottom": 560,
     "stageTop": 620,
+    "formulaTop": 1290,
     "stageBottom": 1400
   },
   "motion": {
@@ -38,6 +40,7 @@
     "change": { "seconds": 1, "ease": "power2.inOut" },
     "travel": { "seconds": 0.75, "ease": "power2.inOut" },
     "leave": { "seconds": 0.3, "ease": "power3.in" },
+    "fastest": { "path": 900, "turn": 1000 },
     "stagger": 0.3,
     "pushScale": 1.07,
     "groundPxPerSecond": 100

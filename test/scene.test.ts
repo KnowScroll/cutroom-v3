@@ -91,8 +91,12 @@ void test('six scenes are asked for together, four at a time, and joined into on
   }
   await written;
 
-  joinPage(options.run.dir, plan, look, stage);
+  const stated = scenes.map((one) => (one.id === 's2' ? { ...one, formula: 'a < b' } : one));
+  joinPage(options.run.dir, { ...plan, scenes: stated }, look, stage);
   const page = readFileSync(path.join(options.run.dir, 'index.html'), 'utf8');
+  assert.deepEqual(page.match(/.*\n<p class="formula">.*\n.*/g), [
+    `${sceneOf(1).html}\n<p class="formula">a &lt; b</p>\n</section>`,
+  ]);
   assert.equal(page.match(/gsap\.timeline\(/g)?.length, 1);
   assert.match(page, /window\.__timelines\["main"\] = tl;/);
   const sections = [...page.matchAll(/<section class="clip" id="(\w+)" data-start="(\d+)"/g)];
@@ -367,6 +371,26 @@ void test('what a scene hides, repeats or turns around the wrong point is found 
     assert.equal(all.length, 1, all.join('\n'));
     assert.ok(all[0]?.startsWith(`s2: ${finding}`), all[0]);
   }
+});
+
+void test('a movement too fast to follow is found by its way on the frame, an entrance is not', () => {
+  const shared = {
+    stage: '<g id="s2-arm"><path id="s2-arm-line" class="thick" d="M540 1000H840"/></g>',
+    backdrop: '',
+    pivots: new Map([['s2-arm', '540 1000']]),
+  };
+  const found = (js: string) =>
+    pictureFindings({ id: 's2', names: [] }, { html: '', css: '', js }, shared);
+  const turn = (seconds: number) =>
+    `tl.to("#s2-arm", { rotation: -360, svgOrigin: "540 1000", duration: ${String(seconds)} }, 3);`;
+  assert.deepEqual(found(turn(1)), [
+    's2: tl.to("#s2-arm") turns it 360 degrees, its far end 1885 px in 1 s, too fast to follow: give it, and all that moves with it, 1.9 s or more, or make its way shorter',
+  ]);
+  assert.deepEqual(found(turn(1.9)), []);
+  const back = 'keyframes: [{ x: 300, y: 400, duration: 0.5 }, { x: 0, y: 0, duration: 0.5 }]';
+  assert.match(found(`tl.to("#s2-arm", { ${back} }, 3);`).join(), /moves it 1000 px in 1 s/);
+  const hidden = 'tl.fromTo("#s2-arm", { x: -500, opacity: 0 }, { x: 0, opacity: 1 }, 3);';
+  assert.deepEqual(found(`${hidden}\ntl.from("#s2-arm-line", { y: 1000 }, 4);`), []);
 });
 
 void test('two things of a stage in one colour are found while another colour is left', () => {

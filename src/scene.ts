@@ -8,6 +8,7 @@ import type { Run } from './job.ts';
 import type { Message, Model } from './model.ts';
 import {
   colours,
+  plain,
   saveScene,
   stageIn,
   wordsClass,
@@ -15,7 +16,7 @@ import {
   type SceneCode,
   type Stage,
 } from './page.ts';
-import { edges, FRAME, MAIN_WIDTH, show, type Plan, type Scene } from './plan.ts';
+import { edges, FRAME, show, type Plan, type Scene } from './plan.ts';
 import { drawingsOf, sceneFindings, stageFindings } from './refusals.ts';
 import {
   colourFindings,
@@ -36,13 +37,12 @@ function values(look: Look): Record<string, string | number> {
   const { palette, grounds } = colours(look);
   const list = (all: [string, string][]) =>
     all.map(([name, value]) => `${name} ${value}`).join(', ');
-  const { arrive, change, travel, leave, stagger } = look.motion;
+  const { arrive, change, travel, leave, fastest, stagger } = look.motion;
   const move = ({ seconds, ease }: typeof arrive) => `${String(seconds)} s with "${ease}"`;
   return {
     ...FRAME,
     ...look.spacing,
     right: FRAME.width - look.spacing.side,
-    mainWidth: MAIN_WIDTH,
     palette: list(palette),
     grounds: list(grounds),
     arrive: move(arrive),
@@ -51,6 +51,8 @@ function values(look: Look): Record<string, string | number> {
     change: move(change),
     travel: move(travel),
     leave: move(leave),
+    fastestPath: fastest.path,
+    fastestTurn: fastest.turn,
     stagger,
     // Of a name in the look's label type, whose letters are about 0.55 of its size wide.
     letter: Math.round(0.55 * look.type.label.size),
@@ -168,12 +170,9 @@ function partsOfAnswer(text: string): Record<string, string | undefined> {
 
 /** A scene's words as the page shows them; empty when it has none. */
 function wordsLine({ id, text }: Scene, look: Look): string {
-  const words = text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    // HyperFrames takes it for a comment that shows, and ends its check there.
-    .replace(/\/\*/g, '/&#42;');
-  return text.trim() ? `<p id="${id}-words" class="${wordsClass(text, look)}">${words}</p>` : '';
+  return text.trim()
+    ? `<p id="${id}-words" class="${wordsClass(text, look)}">${plain(text)}</p>`
+    : '';
 }
 
 /** The scene that takes the place of one its writer could not make: its words, the stage, no movement. */
@@ -216,7 +215,7 @@ function present(id: string, plan: Plan, stage: Stage): string {
 }
 
 function task(scene: Scene, plan: Plan, look: Look, stage: Stage, piece?: Piece): string {
-  const { id, start, duration, visual, motion, says, names } = scene;
+  const { id, start, duration, visual, motion, says, names, formula, apart } = scene;
   const place = plan.scenes.indexOf(scene);
   const before = plan.scenes[place - 1];
   const sentence = plan.explanation[says - 1];
@@ -235,6 +234,10 @@ function task(scene: Scene, plan: Plan, look: Look, stage: Stage, piece?: Piece)
     names.length > 0
       ? `Its names, and what each stands beside:\n${names.map(({ text, beside }) => `"${text}": ${beside}`).join('\n')}`
       : 'It has no names.',
+    formula &&
+      `Its formula, "${formula}", is written by the page at y ${show(look.spacing.formulaTop)} to ${show(look.spacing.stageBottom)}: write it nowhere, and keep that strip clear.`,
+    apart &&
+      `What it builds anew stands apart, in a box of its own: ${edges([apart])}. Draw it there, with copies of the stage things it needs, in their colours and as large as they are, or all smaller by the same share. The stage's own stay where they are. Things one over the other have their middles on one vertical line: the x that the plan gives, or else x ${show(apart.x)}.`,
     piece && `A ready-made piece to start from, "${piece.name}":\n${piece.source}`,
   ]
     .filter(Boolean)

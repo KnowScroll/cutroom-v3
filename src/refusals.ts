@@ -208,7 +208,7 @@ export function readStyles(css: string): { rules: Rule[]; findings: string[] } {
 }
 
 type Value = string | number | boolean | Value[] | Values;
-interface Values {
+export interface Values {
   [key: string]: Value;
 }
 export const isValues = (value: Value | undefined): value is Values =>
@@ -426,24 +426,36 @@ function changeFindings(property: string, value: Value): string[] {
   return [`${property} must be a number or a text, not ${JSON.stringify(value)}`];
 }
 
+const seconds = (value: Value | undefined, otherwise = 0) =>
+  typeof value === 'number' ? value : otherwise;
+
+/** The steps of a { }: its keyframes, or itself. */
+export function stepsOf(vars: Values): Values[] {
+  const { keyframes } = vars;
+  return Array.isArray(keyframes) ? keyframes.filter(isValues) : [vars];
+}
+
+/** How long a tween takes to go through its { } once. */
+export function onceOf(vars: Values): number {
+  // 0.5 s is GSAP's own default.
+  const steps = stepsOf(vars).map(
+    (step) => seconds(step['duration'], 0.5) + seconds(step['delay']),
+  );
+  return seconds(vars['duration'], vars['keyframes'] ? steps.reduce((sum, n) => sum + n, 0) : 0.5);
+}
+
 /** The second a tween ends at, with its delay, repeats and stagger. */
 function endOf({ call, vars, at }: Tween, elements: number): number {
   if (call.startsWith('tl.set')) return at;
-  const { delay, duration, repeat, repeatDelay, stagger, keyframes } = vars.at(-1) ?? {};
-  const seconds = (value: Value | undefined, otherwise = 0) =>
-    typeof value === 'number' ? value : otherwise;
-  // 0.5 s is GSAP's own default.
-  const steps = (Array.isArray(keyframes) ? keyframes.filter(isValues) : []).map(
-    (step) => seconds(step['duration'], 0.5) + seconds(step['delay']),
-  );
-  const once = seconds(duration, steps.length > 0 ? steps.reduce((sum, n) => sum + n, 0) : 0.5);
+  const last = vars.at(-1) ?? {};
+  const { delay, repeat, repeatDelay, stagger } = last;
   // At most: from the center, two elements start together.
   const spread = isValues(stagger)
     ? seconds(stagger['amount'], seconds(stagger['each']) * (elements - 1)) * Number(elements > 1)
     : seconds(stagger) * (elements - 1);
   const times = seconds(repeat);
   // A repeat goes through the whole of it again, stagger and all.
-  return at + seconds(delay) + (once + spread) * (times + 1) + seconds(repeatDelay) * times;
+  return at + seconds(delay) + (onceOf(last) + spread) * (times + 1) + seconds(repeatDelay) * times;
 }
 
 /** What is wrong with one scene, each finding starting with its id. `stage` is its shared part. */

@@ -1,4 +1,4 @@
-You look once more at a short vertical reel, {{width}} by {{height}} px, silent, watched once on a phone. It is made of flat drawn shapes, type and simple diagrams that move. After the first look some of its scenes were changed to fix what was wrong. You check that no fix did harm. Nobody looks after you.
+You look once more at a short vertical reel, {{width}} by {{height}} px, silent, watched once on a phone. It is made of flat drawn shapes, type and simple diagrams that move. After the first look some of its scenes were changed to fix what was wrong. You check that each fix worked and did no harm. Nobody looks after you.
 
 You get the plan and only the scenes that changed. For each: what its writer was told, then stills from two moments, one in the middle of the scene and one from just before it ends, each first as it was before the fix and then as it is after it. What starts with "stage" was told to the writer of the things that all scenes share; each scene you get shows the new drawing of them.
 
@@ -6,10 +6,11 @@ For each scene, set each still from after beside the one from before, and ask:
 
 1. Is a part gone that was there before, or hidden now, or moved to a place where it means nothing or something wrong, though nobody asked for that?
 2. In the stills from after, is a part that the plan's `visual` of this scene needs missing, hidden, or in the wrong place: apart from what it belongs to, or beside the wrong thing?
+3. Is what its writer was told still wrong in the stills from after, and does it still mislead a viewer? Then it is serious.
 
 What to list
 
-- Only a scene that the fix made worse, or in which something serious is wrong now, as in these two questions. A scene that is better than before, or as good, and has nothing serious wrong is not listed.
+- Only a scene that the fix made worse, or in which something serious is wrong now, as in these three questions. A scene that is better than before, or as good, and has nothing serious wrong is not listed.
 - Small things are not listed: a gap, a size, a line that touches another, a label a little off. The scene would be written again for it, and nobody would see what came of that.
 - At most one problem for each scene, the worst.
 - One sentence for each problem: the thing, where it is in the frame, what is wrong with it, and what it should be instead. Its writer sees only this sentence, no still, and not how the scene was before. So never write "as before" or "bring it back": say what has to be there, how it looks and where.

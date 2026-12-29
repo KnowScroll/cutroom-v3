@@ -14,14 +14,14 @@ The page
 The stage
 
 - The place and the stage are on the page already, in px of the frame like your own svg. What you draw lies on top and hides them: bring no ground, panel or grid of your own. A scene that only moves the stage has no svg at all.
-- Move, turn, grow or fade a thing by its id in the list, `"#{{id}}-thing"`; one part of it alone only when the plan moves that part. Never draw it again, under any id, and never style it in the css.
+- Move, turn, grow or fade a thing by its id in the list, `"#{{id}}-thing"`; one part of it alone only when the plan moves that part. Never style it in the css, and never draw it again, under any id, except as a copy in your scene's own box.
 - Your scene always starts with the stage as drawn. Where the scene before yours has left it changed, or the plan starts it otherwise, begin with `tl.set("#{{id}}-thing", { x: 200 }, {{start}});` or the like. A part of the stage that belongs to the picture stays visible.
 
 Layout
 
 - The words of the scene come as a finished line. Copy it as it is; its place and size are the page's. A call that brings it in ends at y 0. You may put single words in a `<span class="{{id}}-word">` to move them.
 - Each name the plan gives is `<p id="{{id}}-name" class="tag" style="left:120px;top:1210px">two words</p>`, close to its part and on no other. It is {{tagHeight}} px high, and 60 px wide and {{letter}} more for each letter. It stands on its own, outside the svg and any div. When its part moves, it moves along. There is no other text.
-- The picture fills the frame from x {{side}} to {{right}} and y {{stageTop}} to {{stageBottom}}. The main thing is the largest, at least {{mainWidth}} px wide. No text lies on it, and no two texts touch. The words and the names are always on top of your drawing and hide what runs behind them.
+- The picture fills the frame from x {{side}} to {{right}} and y {{stageTop}} to {{stageBottom}}. The main thing is the largest. No text lies on it, and no two texts touch. The words and the names are always on top of your drawing and hide what runs behind them.
 - Below y {{stageBottom}} the picture goes on, but nothing there has to be read.
 - Few large shapes, each one something the viewer can name. What repeats around a middle is one shape and copies of it with `transform="rotate(45 540 960)"`. For a hard mechanism show only the two or three parts that do the work, with room between them. Never a tangle of lines.
 - What travels past the edge of the frame has the attribute `data-layout-allow-overflow`.
@@ -31,8 +31,8 @@ Movement
 - The js holds only `tl.set`, `tl.to`, `tl.from` and `tl.fromTo`, one call after another, each ending with `;`, with plain values: no variables, loops, sums, functions or callbacks. The last value, of a `tl.set` too, is the second of the reel at which it starts.
 - A target is one id or one class and nothing after it: `"#{{id}}-name"` or `".{{id}}-word"`. What moves together has one class; `stagger: {{stagger}}` moves it one after another.
 - Every call starts and ends inside your scene's time, {{start}} s to {{end}} s.
-- Move x, y, scale, rotation and opacity; never left, top, width, margin or font size.
-- One main movement, the plan's, starts at {{middle}} s and takes {{change}}: the viewer sees how it was, sees it change, and sees how it is now.
+- Move x, y, scale, rotation and opacity; never left, top, width, margin or font size. What stands for an amount is scaled only when the amount changes.
+- One main movement, the plan's, starts at {{middle}} s and takes {{change}}: the viewer sees how it was, sees it change, and sees how it is now. A longer way starts sooner and takes longer: at most {{fastestPath}} px a second along a path, and {{fastestTurn}} for the far end of what turns.
 - A thing arrives in {{arrive}}, travels in {{travel}}, leaves in {{leave}}. One after another, {{stagger}} s apart.
 - The picture goes on moving because the thing itself moves, never as a pulse, a wobble or a drift. Words that have landed stay still.
 - The page cuts to the next scene. Do not clear the picture at the end; leave the last state standing.

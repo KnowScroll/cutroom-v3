@@ -18,7 +18,7 @@ const lookShape = z.object({
     paper: colour,
   }),
   grounds: z.record(z.string(), z.array(colour)),
-  type: z.object({ family: z.string(), headline: letters, label: letters }),
+  type: z.object({ family: z.string(), headline: letters, label: letters, formula: letters }),
   /** Widths in px. */
   line: z.object({
     outline: z.number(),
@@ -35,9 +35,19 @@ const lookShape = z.object({
     textTop: z.number(),
     textBottom: z.number(),
     stageTop: z.number(),
+    /** Of the line for a scene's formula, which ends at `stageBottom`. */
+    formulaTop: z.number(),
     stageBottom: z.number(),
   }),
-  motion: z.object({ arrive: move, change: move, travel: move, leave: move, stagger: z.number() }),
+  motion: z.object({
+    arrive: move,
+    change: move,
+    travel: move,
+    leave: move,
+    /** In px a second, eases aside: along a path, and of the far end of what turns. */
+    fastest: z.object({ path: z.number(), turn: z.number() }),
+    stagger: z.number(),
+  }),
 });
 export type Look = z.infer<typeof lookShape>;
 
@@ -99,6 +109,14 @@ export function stageIn(sceneId: string, plan: Plan, stage: Stage): string {
     .join('\n');
 }
 
+/** A text as html shows it. */
+export const plain = (text: string) =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    // HyperFrames takes it for a comment that shows, and ends its check there.
+    .replace(/\/\*/g, '/&#42;');
+
 const px = (n: number) => `${String(Math.round(n * 100) / 100)}px`;
 
 /** The class for a scene's words: the large type when they fit two lines of their box. */
@@ -141,7 +159,7 @@ html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; over
 svg { display: block; overflow: visible; }
 .words { ${board} }
 .words span { display: inline-block; }
-.tag { ${board} }
+.tag, .formula { ${board} }
 .ink, .arrow, .thick { stroke-linejoin: round; stroke-linecap: round; }
 .ink${without('stroke')}, .arrow${without('stroke')} { stroke: var(--ink); }
 .ink${without('stroke-width')} { stroke-width: ${px(line.outline)}; }
@@ -164,16 +182,18 @@ ${fixed(look)}`;
  * HyperFrames cannot find words that a drawing covers: it takes only html boxes for covers, and
  * measures contrast with what is behind the words. The words have the place, size and type of the
  * look, the names its type and a box as wide as they are. Of the words only `transform` is left to
- * the scene, of the names their place as well: tweens move them with it.
+ * the scene, of the names their place as well: tweens move them with it. A formula is the page's own:
+ * no rule or tween of a scene reaches it, and it lies on top of all.
  */
 function fixed({ type, spacing }: Look): string {
   const letters = ({ size, weight }: Look['type']['label'], height: number) =>
     `font-size: ${px(size)}; font-weight: ${String(weight)}; line-height: ${String(height)}; letter-spacing: normal;`;
   const rules = `.clip, .clip > * { z-index: auto; isolation: isolate; }
-.clip > .words, .clip > .tag { position: absolute; z-index: 1; ${letters(type.label, 1.15)} }
+.clip > .words, .clip > .tag, .clip > .formula { position: absolute; z-index: 1; ${letters(type.label, 1.15)} }
 .clip > .headline { ${letters(type.headline, 1.05)} }
 .clip > .words { display: block; inset: auto ${px(spacing.side)} ${px(FRAME.height - spacing.textBottom)}; width: auto; min-width: 0; max-width: none; height: auto; min-height: ${px(spacing.textBottom - spacing.textTop)}; max-height: none; margin: 0; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; translate: none; rotate: none; scale: none; }
 .clip > .tag { display: block; width: max-content; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; margin: 0; padding: 6px 26px; text-align: center; white-space: nowrap; }
+.clip > .formula { ${letters(type.formula, 1.15)} inset: auto ${px(spacing.side)} ${px(FRAME.height - spacing.stageBottom)}; width: fit-content; min-height: ${px(spacing.stageBottom - spacing.formulaTop)}; margin: 0 auto; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; }
 .clip > .words *, .clip > .tag * { position: static; width: auto; height: auto; margin: 0; padding: 0; font: inherit; }`;
   return `@layer fixed {\n${rules.replace(/;/g, ' !important;')}\n}`;
 }
@@ -226,17 +246,16 @@ export function joinPage(dir: string, plan: Plan, look: Look, stage: Stage): str
   });
   const seconds = Math.max(...plan.scenes.map(({ start, duration }) => start + duration));
   const size = `data-width="${String(FRAME.width)}" data-height="${String(FRAME.height)}"`;
-  const title = plan.title.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const page = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>${title}</title>
+<title>${plain(plan.title)}</title>
 <style>
 ${style(look)}
 ${scenes
-  // The stage is out of reach of a scene's rules.
-  .map(({ scene, code }) => `@scope (#${scene.id}) to (.stage) {\n${code.css.trim()}\n}`)
+  // The stage and the formula are out of reach of a scene's rules.
+  .map(({ scene, code }) => `@scope (#${scene.id}) to (.stage, .formula) {\n${code.css.trim()}\n}`)
   .join('\n')}
 </style>
 </head>
@@ -251,7 +270,7 @@ ${scenes
 <div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
 ${stageIn(scene.id, plan, stage)}
 </svg></div>
-${code.html.trim().replace(IMPORTANT, '')}
+${code.html.trim().replace(IMPORTANT, '')}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
 </section>`,
   )
   .join('\n')}
