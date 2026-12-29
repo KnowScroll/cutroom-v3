@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { after, test, type TestContext } from 'node:test';
+import { after, mock, test, type TestContext } from 'node:test';
 import { checkPage } from '../src/check.ts';
 import { lookAndFix, pageFixer } from '../src/fix.ts';
 import { createRun, type RunLog } from '../src/job.ts';
@@ -17,6 +17,14 @@ after(() => {
 });
 
 const cli = path.join(import.meta.dirname, 'fixtures/fake-hyperframes.ts');
+const chrome = path.join(import.meta.dirname, 'fixtures/fake-chrome.ts');
+// The stand-in for Chrome runs no script, so the page's own is not fetched.
+const online = fetch;
+mock.method(globalThis, 'fetch', (...[url, init]: Parameters<typeof fetch>) =>
+  typeof url === 'string' && url.startsWith('https://cdn.')
+    ? Promise.resolve(new Response())
+    : online(url, init),
+);
 const ids = ['s1', 's2', 's3', 's4'];
 const planOf = (names: string[]): Plan => ({
   title: 'A title',
@@ -78,7 +86,7 @@ async function setUp(
   };
   const scenes = new Map(reel.scenes.map(({ id }) => [id, sceneOf(id, marks[id])]));
   for (const code of scenes.values()) saveScene(run.dir, code);
-  const options = { model, run, plan: reel, look: readLook(), stage, scenes, cli };
+  const options = { model, run, plan: reel, look: readLook(), stage, scenes, cli, chrome };
   const read = (file: string) => readFileSync(path.join(run.dir, file), 'utf8');
   return {
     requests,

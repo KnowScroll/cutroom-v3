@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { z } from 'zod';
 import { askJson, gaveUp } from './ask.ts';
 import { momentsOf, STAGE } from './check.ts';
+import { inChrome } from './chrome.ts';
 import { guide } from './guide.ts';
-import { hyperframes } from './hyperframes.ts';
 import type { LookFinding, Run } from './job.ts';
 import type { ContentBlock, Model } from './model.ts';
 import { FRAME, type Plan, type Scene } from './plan.ts';
@@ -14,6 +12,9 @@ import { FRAME, type Plan, type Scene } from './plan.ts';
  * at about 700 input tokens each by the usual count of width x height / 750.
  */
 const SCALE = 0.5;
+
+/** In seconds; the stills of a 30 s reel take 4. */
+const LIMIT = 120;
 
 const list = z.array(z.object({ scene: z.string(), problem: z.string().min(1) }));
 
@@ -29,22 +30,16 @@ export interface Changed {
 /** The moments of a scene's hold that are looked at. */
 const holdOf = (scene: Scene) => momentsOf(scene, [0.6]);
 
-async function takeStills(dir: string, scenes: Scene[], cli?: string): Promise<Stills> {
-  const moments = scenes.flatMap(holdOf);
-  // `--describe false`: HyperFrames would send the stills to another service when it finds a key.
-  const args = `--describe false --no-end --zoom 0,0,${String(FRAME.width)},${String(FRAME.height)}`;
-  await hyperframes(
-    ['snapshot', '--at', moments.join(','), ...args.split(' '), '--zoom-scale', String(SCALE)],
-    dir,
-    cli,
-  );
-  return new Map(
-    moments.map((at, i) => {
-      const name = `frame-${String(i).padStart(2, '0')}-at-${at}s.png`;
-      return [at, readFileSync(path.join(dir, 'snapshots', name)).toString('base64')];
-    }),
-  );
-}
+const takeStills = (dir: string, scenes: Scene[], chrome?: string): Promise<Stills> =>
+  inChrome({ dir, limit: LIMIT, chrome }, async (open) => {
+    const page = await open(SCALE);
+    const stills: Stills = new Map();
+    for (const at of scenes.flatMap(holdOf)) {
+      await page.goTo(Number(at));
+      stills.set(at, await page.picture('png'));
+    }
+    return stills;
+  });
 
 const still = (label: string, data: string | undefined): ContentBlock[] =>
   data === undefined
@@ -64,13 +59,13 @@ export async function lookAtPage(options: {
   run: Run;
   plan: Plan;
   again?: { changed: Changed[]; before: Stills };
-  cli?: string | undefined;
+  /** For tests only: a script that stands in for Chrome. */
+  chrome?: string | undefined;
 }): Promise<{ problems: LookFinding[]; stills: Stills }> {
-  const { model, run, plan, again, cli } = options;
+  const { model, run, plan, again, chrome } = options;
   const sentOf = (id: string) => again?.changed.find(({ scene }) => scene === id)?.sent;
   const shown = plan.scenes.filter(({ id }) => !again || sentOf(id));
-  // HyperFrames empties its folder first, so what is needed of the stills is kept in memory.
-  const stills = await takeStills(run.dir, shown, cli);
+  const stills = await takeStills(run.dir, shown, chrome);
 
   const pictures = shown.flatMap((scene): ContentBlock[] => {
     const { id } = scene;

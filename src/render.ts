@@ -1,23 +1,37 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { renameSync } from 'node:fs';
+import { availableParallelism, freemem, totalmem } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import { inChrome, type OpenPage } from './chrome.ts';
 import { childEnv } from './env.ts';
-import { hyperframes } from './hyperframes.ts';
 import { FPS, FRAME, show } from './plan.ts';
+import { lastLines } from './process.ts';
 
 const VIDEO = 'out.mp4';
 const UNCHECKED = 'out.unchecked.mp4';
 
-/**
- * In seconds, for a reel this long. A plain page took 1.3 s for each second of video on the
- * development machine, and one whose timeline never started 113 s in all.
- */
+/** In seconds, for a reel this long; one of 30 s took 21 s on the development machine. */
 const limitFor = (seconds: number) => 120 + 10 * seconds;
+
+/**
+ * After HyperFrames' packages/producer/src/services/render/stages/probeStage.ts: a part of a frame
+ * at the end is a whole frame, but a hair of rounding is none.
+ */
+function framesIn(seconds: number): number {
+  const exact = seconds * FPS;
+  const nearest = Math.round(exact);
+  return Math.abs(exact - nearest) <= 0.001 ? nearest : Math.ceil(exact);
+}
 
 /** In ms; reading 20 s of video to its end took 1 s. */
 const PROBE_LIMIT = 120_000;
+
+const MB = 1024 ** 2;
+/** In MB: a 30 s reel took 1,320 with one page, FFmpeg in it, and 1,720 with five. */
+const MEMORY = 1200;
+const MEMORY_PER_PAGE = 200;
 
 const probed = z.object({
   streams: z.tuple([
@@ -32,22 +46,127 @@ const probed = z.object({
 });
 
 /**
- * Renders the index.html in `dir`, checks the video and returns its name there. A video that fails
- * the check never gets that name.
+ * How many pages take frames at the same time: one for every 2.5 cores and for every 1.5 GB in half
+ * of the memory, 6 at most, after HyperFrames' packages/engine/src/services/parallelCoordinator.ts
+ * (tag v0.8.34, Apache-2.0, blocks/LICENSE); and no more than the memory that is free can hold.
+ */
+function pagesAtOnce(): number {
+  const room = (freemem() / MB - MEMORY) / MEMORY_PER_PAGE;
+  const most = Math.min(6, availableParallelism() / 2.5, totalmem() / MB / 2 / 1536, room);
+  return Math.max(1, Math.floor(most));
+}
+
+/**
+ * FFmpeg, making a video of the pictures it is given. After streamingEncoder.ts and chunkEncoder.ts
+ * beside that file, with their settings. Changed: one run in place of two, the colours as below.
+ */
+function startFilm(file: string, stand?: string) {
+  const picture = [
+    // Without exact rounding, flat colours come out up to 2 of 255 darker than in the page.
+    'scale=in_range=pc:out_range=tv:flags=accurate_rnd+full_chroma_int',
+    // Chrome puts a colour profile in each picture. In a video, players would read it, not bt709.
+    'sidedata=mode=delete:type=ICC_PROFILE',
+    'setparams=color_primaries=bt709:color_trc=bt709',
+  ];
+  const args = [
+    ...['-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS), '-i', '-'],
+    ...['-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-bf', '0'],
+    ...['-x264-params', 'aq-mode=3:aq-strength=0.8:deblock=1,1'],
+    ...['-colorspace:v', 'bt709', '-vf', picture.join(','), '-pix_fmt', 'yuv420p'],
+    ...['-movflags', '+faststart', '-y', file],
+  ];
+  const [command, script] = stand ? [process.execPath, [stand]] : ['ffmpeg', []];
+  const child = spawn(command, [...script, ...args], {
+    env: childEnv(),
+    windowsHide: true,
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+  let said = '';
+  child.stderr.on('data', (more: Buffer) => {
+    said = (said + more.toString()).slice(-10_000);
+  });
+  const ended = new Promise<void>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolve();
+      else
+        reject(new Error(`ffmpeg failed: ${lastLines(said) || `it ended with ${String(code)}`}`));
+    });
+  });
+  ended.catch(() => undefined);
+  // When FFmpeg ends early, `ended` says why; this only says that the pipe is closed.
+  child.stdin.on('error', () => undefined);
+  return {
+    add: async (picture: Buffer) => {
+      if (child.stdin.write(picture)) return;
+      const drained = new Promise<void>((resolve) => child.stdin.once('drain', resolve));
+      await Promise.race([drained, ended]);
+    },
+    finish: async () => {
+      child.stdin.end();
+      await ended;
+    },
+    stop: async () => {
+      child.kill('SIGKILL');
+      await ended.catch(() => undefined);
+    },
+  };
+}
+
+/**
+ * Makes a video of the index.html in `dir`, checks it and returns its name there. A video that
+ * fails the check never gets that name.
  */
 export async function renderVideo(options: {
   dir: string;
   /** How long the reel must be. */
   seconds: number;
-  /** For tests only: another HyperFrames CLI, and a script that stands in for ffprobe. */
-  cli?: string;
+  /** For tests only: scripts that stand in for Chrome, FFmpeg and ffprobe. */
+  chrome?: string;
+  ffmpeg?: string;
   probe?: string;
+  readyLimit?: number;
 }): Promise<string> {
-  const { dir, seconds, cli, probe } = options;
-  // Without --no-best-effort a page whose timeline never started is rendered as a still picture.
-  const how = ['--quality', 'standard', '--fps', String(FPS), '--no-best-effort', '--quiet'];
-  await hyperframes(['render', ...how, '--output', UNCHECKED], dir, cli, limitFor(seconds));
+  const { dir, seconds, chrome, ffmpeg, probe, readyLimit } = options;
   const file = path.join(dir, UNCHECKED);
+  const frames = framesIn(seconds);
+  let waitingFor = 'Chrome';
+  const film = startFilm(file, ffmpeg);
+  try {
+    const limits = { limit: limitFor(seconds), waitingFor: () => waitingFor, readyLimit };
+    await inChrome({ dir, chrome, ...limits }, async (open) => {
+      const pages = await Promise.all(Array.from({ length: pagesAtOnce() }, () => open()));
+      const jpeg = async (page: OpenPage, frame: number, last?: Buffer) =>
+        (await page.goTo(frame / FPS)) || !last
+          ? Buffer.from(await page.picture('jpeg'), 'base64')
+          : last;
+      const take = (...one: Parameters<typeof jpeg>) => {
+        const picture = jpeg(...one);
+        // When it fails, the one that waits for it is told, unless the run has failed before.
+        picture.catch(() => undefined);
+        return picture;
+      };
+      // With five pages, the first one takes frames 0, 5 and 10 and the second one 1, 6 and 11.
+      const coming = pages.map((page, i) => take(page, i));
+      for (let frame = 0; frame < frames; frame += 1) {
+        const i = frame % pages.length;
+        const [page, picture] = [pages[i], await coming[i]];
+        if (!page || !picture) break;
+        const next = frame + pages.length;
+        if (next < frames) coming[i] = take(page, next, picture);
+        waitingFor = 'FFmpeg';
+        await film.add(picture);
+        waitingFor = 'Chrome';
+      }
+      waitingFor = 'FFmpeg';
+      await film.finish();
+    });
+  } catch (e) {
+    await film.stop();
+    throw new Error(`the video could not be made: ${e instanceof Error ? e.message : String(e)}`, {
+      cause: e,
+    });
+  }
   const wrong = await faults(file, seconds, probe);
   if (wrong.length > 0) throw new Error(`the video ${file} is wrong: ${wrong.join('; ')}`);
   renameSync(file, path.join(dir, VIDEO));

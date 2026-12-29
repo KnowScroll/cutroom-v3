@@ -317,8 +317,8 @@ export async function lookAndFix(options: {
   run: Run;
   plan: Plan;
   say: (line: string) => void;
-  /** For tests only: another HyperFrames CLI. */
-  cli?: string;
+  /** For tests only: a script that stands in for Chrome. */
+  chrome?: string;
 }): Promise<void> {
   const { page, run, say } = options;
   const first = await run.timed('look', () => lookAtPage(options));

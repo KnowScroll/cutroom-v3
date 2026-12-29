@@ -44,7 +44,7 @@ Estimates are agent working time, not promises; none is measured.
 | 17  | M5        | The glowing space look                                                                  | sonnet | 16         |                                                                    |
 | 18  | M5        | The stick figure look                                                                   | sonnet | 16         |                                                                    |
 | 19  | M5        | Add a template from a reference reel or from words                                      | opus   | 16         | design first: a short proposal in the issue, then build            |
-| 20  | M6        | Our own renderer and checker; drop the `hyperframes` package                            | opus   | 6          | Apache-2.0 notices kept                                            |
+| 20  | M6        | Our own video maker (#23), pieces (#24) and checker (#25); drop the `hyperframes` package | opus   | 5          | D23: before version B of #6; Apache-2.0 notices kept               |
 | 21  | M6        | Benchmark on the real server                                                            | opus   | 20         | `needs-user`: server access and details                            |
 | 22  | M7        | Music from the library and the audio mix                                                | sonnet | 8          | as cutroom-v2 does it                                              |
 | 23  | M8        | The service: HTTP contract, queue, job folder, resume                                   | opus   | 11         | copied from cutroom-v2 `src/`, adapted                             |
@@ -54,7 +54,7 @@ Estimates are agent working time, not promises; none is measured.
 
 ## Parallel lanes
 
-After #6 closes, these lanes are independent: (7, 8, 9, 11), (10), (13, 14), (15, 16, 17, 18, 19), (20). At most three implementers at once. Real runs stay one at a time across all lanes.
+After #6 closes, these lanes are independent: (7, 8, 9, 11), (10), (13, 14), (15, 16, 17, 18, 19). Row 20 comes before them, and before version B of #6 (D23). At most three implementers at once. Real runs stay one at a time across all lanes.
 
 ## Checkpoints
 

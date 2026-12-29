@@ -31,6 +31,7 @@ A change to any line here is the owner's, recorded as a dated line.
 | D20 | (2026-12-28) Voice, cheap first, through OpenRouter: `qwen-tts`, `gemini-tts`, `mai`, `eleven-v4-turbo`, then the free `heygen` voice as the last fallback. No other HeyGen service. |
 | D21 | (2026-12-28) **The model is a setting, not a fixture.** `CUTROOM_LLM_MODEL` as in cutroom-v2: unset is MiniMax-M3; an id with a `/` is an OpenRouter model (DeepSeek and others); `claude-haiku-5-5` or `claude-sonnet-5-6` is Claude on Anthropic's API. A new model is one line in a price table. Nothing in the guide, the checks or the code may depend on one model's habits. |
 | D22 | (2026-12-29) **A second look after the last fixes.** The look model sees once more only the scenes that the fixes changed, before and after. A scene that a fix made worse goes back to its writer once more, one try. No review after that. |
+| D23 | (2026-12-29, owner) **Nothing runs through the HyperFrames package.** The video maker, the stills, the checker and the ready-made pieces are our own code in this repo, copied from HyperFrames where we need it (D12) or written after it. Where it is unclear what to do, we do what HyperFrames does. This comes before version B. puppeteer-core drives Chrome, as in HyperFrames and cutroom-v2. |
 
 D8 (a separate free-code lane as a second step) was replaced by D17.
 
@@ -80,9 +81,14 @@ The first spike decides, on the owner's two briefs, set beside the owner's two f
 
 ## 5. Renderer and checker
 
-For the first spike **[D]**: HyperFrames' own CLI (`hyperframes@0.8.34`, a development dependency) does `init`, `check --json`, `snapshot` and `render`, as the owner's script used it. Run it with `HYPERFRAMES_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`, `HYPERFRAMES_SKIP_SKILLS=1`. Never run `auth`, `publish`, `cloud`, `lambda`, `cloudrun`, `feedback` or `telemetry`: they reach outside services.
+The video and the stills are ours (D23), written after HyperFrames v0.8.34:
 
-Later (M6): copy only the parts that render and check, and drop the package (379 MB installed **[M]**).
+- `src/chrome.ts` opens the page in headless Chrome, goes to a moment, hides the scenes that are off then and takes the picture. It adds what HyperFrames added without a word: the font (`fonts/Nunito.ttf`), `text-rendering: geometricPrecision`, and GSAP, fetched from the address in the page once per run and kept in memory only. When that fails it warns and leaves the address to Chrome.
+- `src/render.ts` has up to six pages take the frames in turn and pipes them into FFmpeg. A frame in which no element changed is not taken again.
+- Fewer pages when little memory is free is our own rule, not HyperFrames': this computer has run short. The same page made twice gives the same frames only with the same number of pages; with another number 23 of 900 frames differed, by 8 of 255 at most **[M]**.
+- Three saved 30 s reels **[M]**: 21 to 25 s and 1.8 GB each, with HyperFrames 25 to 31 s and 1.7 to 1.9 GB. No frame differs to the eye.
+
+The check still runs HyperFrames' CLI (`hyperframes@0.8.34`, a development dependency), only `check --json`, with `HYPERFRAMES_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`, `HYPERFRAMES_SKIP_SKILLS=1`. When the checker is ours too, the package goes (379 MB installed **[M]**). Never run `auth`, `publish`, `cloud`, `lambda`, `cloudrun`, `feedback` or `telemetry`: they reach outside services.
 
 ## 6. The catalogue **[M]**
 

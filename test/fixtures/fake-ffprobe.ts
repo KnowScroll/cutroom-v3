@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-// Stands in for ffprobe 8 on a video that the fake renderer made.
+// Stands in for ffprobe 8 on a video that fake-ffmpeg made.
 const { width, height, duration, fps } = JSON.parse(
   readFileSync(process.argv.at(-1) ?? '', 'utf8'),
 ) as Record<'width' | 'height' | 'duration' | 'fps', number>;
