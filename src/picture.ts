@@ -3,6 +3,7 @@
 import {
   attribute,
   edgesOf,
+  distance,
   inside,
   onLine,
   outlineOf,
@@ -161,7 +162,7 @@ function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
       lines = moved?.map((line) => line.filter((point) => point !== undefined));
     }
     return lines?.flat().every((point) => point.every(Number.isFinite))
-      ? lines.map(spaced)
+      ? lines.map((line) => spaced(line))
       : undefined;
   }
 
@@ -219,8 +220,9 @@ const drawing = (svg: string, tweens: Tween[] = []) =>
 function under(point: Point, width: number, layers: Shape[]): string | undefined {
   for (const { lines, fill, stroke, width: wide, sure } of layers.toReversed()) {
     if (!lines) return undefined;
-    // A line is a ground only for what it shows on both sides of.
-    if (stroke !== 'none' && wide > width + 5 && onLine(point, lines, wide)) {
+    // A line is a ground only for what it shows on both sides of, and only where that lies wholly
+    // on it.
+    if (stroke !== 'none' && wide > width + 5 && distance(point, lines) <= (wide - width) / 2) {
       return sure ? stroke : undefined;
     }
     // At its very edge a point is half on it.
@@ -319,7 +321,9 @@ function lost(own: Reader, stage: Reader, ground: Reader): string[] {
     // Several shapes of one colour can be one silhouette.
     const before = own.shapes.slice(0, i).map((one) => ({ ...one, sure: false }));
     const layers = [...ground.shapes, ...stage.shapes, ...before];
-    if (share(lines.flat(), (point) => under(point, width, layers) === colour) > 0.5) {
+    // Finely: a small sign that only ends on a line has most of its length beside it.
+    const points = lines.flatMap((line) => spaced(line, 3));
+    if (share(points, (point) => under(point, width, layers) === colour) > 0.5) {
       found.set(colour, [...(found.get(colour) ?? []), nameOf(tag)]);
     }
   }

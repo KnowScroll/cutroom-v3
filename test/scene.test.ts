@@ -364,6 +364,12 @@ void test('what a scene hides, repeats or turns around the wrong point is found 
   };
   const scene = { id: 's2', names: [{ text: 'far' }].map((one) => ({ ...one, beside: 'arm' })) };
   assert.deepEqual(pictureFindings(scene, good, shared), []);
+  // A small sign in the colour of the lines that it ends on can be seen.
+  const legs = '<path class="thick" stroke="var(--other)" d="M540 900H796V708"/>';
+  const sign =
+    '<path id="s2-a" class="ink" fill="none" stroke="var(--other)" d="M772 900V876H796"/>';
+  const cornered = { ...shared, stage: shared.stage + legs };
+  assert.deepEqual(pictureFindings(scene, { ...good, html: svg(sign) }, cornered), []);
   const clipped = { ...good, html: svg(`<g clip-path="url(#s2-hole)">${wall}</g>`) };
   assert.deepEqual(pictureFindings(scene, clipped, shared), []);
   for (const [change, finding] of found) {

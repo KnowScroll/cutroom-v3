@@ -15,7 +15,7 @@ How to draw
 - What repeats around a middle is one shape and its copies, each turned: `<path d="M540 760L560 820H520Z" transform="rotate(45 540 960)" ... />`. Never one path of many points.
 - A name or a number that the plan puts on a thing is not yours: leave it out, and any box for it. A scene writes it.
 - Every id inside a drawing starts with that drawing's id and a "-".
-- `class="ink"` gives a filled shape the look's outline: put it on every one that matters. What is a line in life, such as a wire, a path or a stream, is one path with `class="thick"` and its colour: `stroke="var(--follow)"`. An axis or a pointer is one line with `class="arrow"` and no more: the page gives its end a head in its colour, so draw none, and it ends clear of every other line. `class="quiet"` makes a shape in the backdrop fainter. These classes give a line its width: write no `stroke-width`.
+- `class="ink"` gives a filled shape the look's outline: put it on every one that matters. A small sign, such as an angle mark or a tick, is `class="ink"` with `fill="none"` and its colour as `stroke`. What is a line in life, such as a wire, a path or a stream, is one path with `class="thick"` and its colour: `stroke="var(--follow)"`. An axis or a pointer is one line with `class="arrow"` and no more: the page gives its end a head in its colour, so draw none, and it ends clear of every other line. `class="quiet"` makes a shape in the backdrop fainter. These classes give a line its width: write no `stroke-width`.
 
 Colours
 

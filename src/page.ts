@@ -150,6 +150,10 @@ function style(look: Look): string {
   // Where a call sets only the offset, the dashes are the line's own and travel along it.
   const drawn = '[style*="stroke-dashoffset: 0"]';
   const begun = `[style*="stroke-dasharray"][style*="stroke-dashoffset"]:not(${drawn})`;
+  // Chrome counts the dashes of a line that keeps its width on the screen, not along `pathLength`,
+  // so a scaled one would be drawn in part: dashed lines are left out. So are arrows: the head of
+  // one scaled to almost nothing would stay at full size.
+  const undashed = ':where(:not(.draw, [stroke-dasharray], [style*="stroke-dasharray"]))';
   return `:root { ${variables.join(' ')} }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; overflow: hidden; }
@@ -164,6 +168,7 @@ svg { display: block; overflow: visible; }
 .ink${without('stroke')}, .arrow${without('stroke')} { stroke: var(--ink); }
 .ink${without('stroke-width')} { stroke-width: ${px(line.outline)}; }
 .arrow${without('stroke-width')} { stroke-width: ${px(line.arrow)}; }
+.ink[fill="none"]${undashed}, .thick${undashed} { vector-effect: non-scaling-stroke; }
 .arrow, .thick { fill: none; }
 .arrow { marker-end: url(#arrow-head); }
 .draw:not(${drawn}), ${begun}, ${begun} .arrow { marker-end: none; }

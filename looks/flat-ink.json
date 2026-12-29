@@ -24,7 +24,7 @@
     "label": { "size": 56, "weight": 800 },
     "formula": { "size": 64, "weight": 900 }
   },
-  "line": { "outline": 7, "arrow": 8, "thick": 28, "panel": 5, "background": 4 },
+  "line": { "outline": 7, "arrow": 8, "thick": 14, "panel": 5, "background": 4 },
   "backgroundOpacity": 0.55,
   "radius": 26,
   "spacing": {

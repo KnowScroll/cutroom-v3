@@ -165,12 +165,12 @@ export function transformed(point: Point, transform: string): Point | undefined 
 
 /** How far the points of a line are from each other, at most. */
 const STEP = 30;
-export const spaced = (line: Line): Line =>
+export const spaced = (line: Line, step = STEP): Line =>
   line.flatMap((point, i) => {
     const from = line[i - 1];
     if (!from) return [point];
     const far = Math.hypot(point[0] - from[0], point[1] - from[1]);
-    const pieces = Math.max(1, Math.ceil(far / STEP));
+    const pieces = Math.max(1, Math.ceil(far / step));
     return Array.from({ length: pieces }, (_, k) => between(from, point, (k + 1) / pieces));
   });
 
@@ -192,6 +192,20 @@ export const onLine = ([x, y]: Point, lines: Line[], width: number) =>
   lines
     .flat()
     .some((point) => Math.hypot(point[0] - x, point[1] - y) <= Math.hypot(width / 2, STEP / 2));
+
+/** How far a point is from the nearest piece of these lines. */
+export const distance = ([x, y]: Point, lines: Line[]) =>
+  lines.reduce(
+    (least, line) =>
+      line.reduce((near, to, i) => {
+        const [ax, ay] = line[i - 1] ?? to;
+        const [dx, dy] = [to[0] - ax, to[1] - ay];
+        const along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1);
+        const share = Math.max(0, Math.min(1, along));
+        return Math.min(near, Math.hypot(x - ax - share * dx, y - ay - share * dy));
+      }, least),
+    Infinity,
+  );
 
 /** The box around these lines; empty when they have no point. */
 export function edgesOf(lines: Line[]): string {
