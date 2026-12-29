@@ -265,6 +265,35 @@ void test('what a scene or the stage may not hold is refused with the exact find
   }
 });
 
+void test('a label with the id of a stage thing gets its own, and the scene keeps both', async (t) => {
+  const turn = 'tl.to("#s2-thing", { svgOrigin: "540 960", rotation: 9, duration: 1 }, 3);';
+  const fade = 'tl.from("#s2-thing-body", { opacity: 0, duration: 1 }';
+  const named = {
+    ...sceneOf(1),
+    html: `${sceneOf(1).html}\n<p id="s2-thing" class="tag">thing</p>\n<p id="s2-thing-body" class="tag">body</p>`,
+  };
+  // The fade has no time at first, so the answer goes back once.
+  const answers = [`${turn}\n${fade});`, `${turn}\n${fade}, 3);`].map((js) =>
+    answerOf({ ...named, js }),
+  );
+  const { options } = await setUp(t, 'named', (res) => {
+    sendAnswer(res, answers.shift() ?? '');
+  });
+  const scene = scenes[1];
+  assert.ok(scene);
+  const made = await writeScene({ ...options, scene });
+  assert.equal(
+    made.html,
+    named.html
+      .replace('id="s2-thing"', 'id="s2-thing-name"')
+      .replace('id="s2-thing-body"', 'id="s2-thing-body-name"'),
+  );
+  // What turns is the stage's own; what fades in is the label.
+  assert.equal(made.js.trim(), `${turn}\n${fade.replace('-body', '-body-name')}, 3);`);
+  const file = path.join(options.run.dir, 'scenes/s2.json');
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), made);
+});
+
 void test('a scene written again changes only its own part of the page', async (t) => {
   const before = sceneOf(1);
   const now = {

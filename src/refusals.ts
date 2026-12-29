@@ -458,6 +458,56 @@ function endOf({ call, vars, at }: Tween, elements: number): number {
   return at + seconds(delay) + (onceOf(last) + spread) * (times + 1) + seconds(repeatDelay) * times;
 }
 
+/** A label or the words: an element of the page's own look, not a drawn shape. */
+const isName = ({ attributes }: Tag) =>
+  attributes.some(
+    ([key, value]) => key === 'class' && /(?<![\w-])(words|tag)(?![\w-])/.test(value),
+  );
+
+function freeId(wanted: string, taken: Set<string>): string {
+  let id = wanted;
+  for (let n = 2; taken.has(id); n += 1) id = `${wanted}-${String(n)}`;
+  return id;
+}
+
+/** What only a drawn shape takes, as css writes it or a tween does. */
+const OF_A_SHAPE = /(?<![\w-])(?:svgOrigin|attr|(?:fill|stroke)[\w-]*)["']?\s*:/;
+
+/**
+ * Writers give a label the id of the stage thing it names. It gets an id of its own here, so that
+ * no scene is lost over it. Where the css or js names the id, it means the label, unless one of
+ * those places has what only a drawn shape takes. They are read as text: a call with a fault in it
+ * names its id as well.
+ */
+export function namedApart<T extends { html: string; css: string; js: string }>(
+  scene: string,
+  code: T,
+  stage: string,
+): T {
+  const shared = new Set(valuesOf(readMarkup(stage).tags, 'id'));
+  const taken = new Set([...shared, ...valuesOf(readMarkup(code.html).tags, 'id')]);
+  const given = new Map<string, string>();
+  const html = code.html.replace(/<[a-z][^<>]*>/gi, (text) => {
+    const tag = readMarkup(text).tags[0];
+    const [id = ''] = tag ? valuesOf([tag], 'id') : [];
+    if (!tag || !isName(tag) || !shared.has(id)) return text;
+    const words = valuesOf([tag], 'class').some((one) => /(?<![\w-])words(?![\w-])/.test(one));
+    const own = freeId(words ? `${scene}-words` : `${id}-name`, taken);
+    taken.add(own);
+    given.set(id, own);
+    return text.replace(/(\sid=["'])[^"']*/, `$1${own}`);
+  });
+  let { css, js } = code;
+  for (const [id, own] of given) {
+    const named = new RegExp(`(?<!url\\(["']?)#${id}(?![\\w-])`, 'g');
+    const places = [...css.split('}'), ...js.split(/(?=\btl\.)/)];
+    if (places.some((one) => one.search(named) >= 0 && OF_A_SHAPE.test(one))) continue;
+    css = css.replace(named, `#${own}`);
+    js = js.replace(named, `#${own}`);
+  }
+  return { ...code, html, css, js };
+}
+
 /** What is wrong with one scene, each finding starting with its id. `stage` is its shared part. */
 export function sceneFindings(
   scene: { id: string; start: number; duration: number },
@@ -471,9 +521,15 @@ export function sceneFindings(
   const sharedIds = new Set(valuesOf(shared, 'id'));
   const ids = new Set(sharedIds);
   const found: string[] = [];
+  const names = new Set(valuesOf(tags.filter(isName), 'id'));
   for (const id of valuesOf(tags, 'id')) {
     if (!own(id)) found.push(`the id "${id}" does not start with "${prefix}"`);
-    else if (sharedIds.has(id)) {
+    else if (sharedIds.has(id) && names.has(id)) {
+      // A writer's answer is past `namedApart`: this is for a stage drawn again after the scene.
+      found.push(
+        `"${id}" is the id of a label of this scene: give the part "${id.slice(prefix.length)}" of the stage another id`,
+      );
+    } else if (sharedIds.has(id)) {
       found.push(
         `"${id}" is on the page already, as part of the stage: take it out of the html, and show or move it by its id`,
       );

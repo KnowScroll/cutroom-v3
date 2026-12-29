@@ -17,7 +17,7 @@ import {
   type Stage,
 } from './page.ts';
 import { edges, FRAME, show, type Plan, type Scene } from './plan.ts';
-import { drawingsOf, sceneFindings, stageFindings } from './refusals.ts';
+import { drawingsOf, namedApart, sceneFindings, stageFindings } from './refusals.ts';
 import {
   colourFindings,
   drawingFindings,
@@ -290,7 +290,12 @@ export async function writeScene(options: {
       }),
       messages,
     },
-    read: partsOfAnswer,
+    read: (text) => {
+      const { html, css = '', js, ...rest } = partsOfAnswer(text);
+      // What is missing is the schema's to tell.
+      if (html === undefined || js === undefined) return { ...rest, html, css, js };
+      return { ...rest, ...namedApart(id, { html, css, js }, shared.stage) };
+    },
     schema: written,
     check: (answer) => [
       ...sceneFindings(scene, answer, shared.stage),
