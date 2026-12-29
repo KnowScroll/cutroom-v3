@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: #6, on the owner's order (2026-12-29): names placed by the page, not by the model (branch `claude/6-names-placed`; not merged before the owner has compared runs 13, 15 and 17 with it)
-- Next action: finish it and show it; then wait. When the owner says so, one reel is made with version B (one call writes the whole reel) and the owner decides how cutroom-v3 goes on
+- In flight: PR #22, names placed by the page (#6). Built and green, not reviewed. It waits for the owner, who compares runs 13, 15 and 17 with it (`var/compare/labels-r13`, `labels-r15`, `labels-r17`)
+- Next action: if the owner likes the names better, review PR #22 and merge it; else close it. Then wait. When the owner says so, one reel is made with version B (one call writes the whole reel) and the owner decides how cutroom-v3 goes on
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - The owner's verdict after watching (2026-12-29): run 10 is really good, run 11 is bad, run 12 is alright, run 13 is alright with a few issues. So the orchestrator's choice of run 11's setting for the two finals was wrong; run 10 had thinking for the plan, the stage, the scenes and the fixes, and not for the look. This is not yet the decision about A and B.
 - Order set by the owner (2026-12-29, evening): finish the thinking test (runs 6 to 11), make both briefs at the best setting (runs 12 and 13), then **stop building**. The owner watches the next day and decides about A and B later; B is not built before that, and no later issue is started.
