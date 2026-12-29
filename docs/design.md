@@ -86,7 +86,7 @@ Later (M6): copy only the parts that render and check, and drop the package (379
 
 ## 6. The catalogue **[M]**
 
-Counted 2026-12-28 from HyperFrames' `registry/` folder.
+Counted 2026-12-28 from HyperFrames' `registry/` folder (commit `e3234d1`).
 
 |                                           | blocks    | components    |
 | ----------------------------------------- | --------- | ------------- |
@@ -95,11 +95,15 @@ Counted 2026-12-28 from HyperFrames' `registry/` folder.
 | need WebGPU (a graphics card)             | 40        | 0             |
 | use 3D                                    | 41        | 3             |
 | ship or play pictures, video or sound     | 24        | 13            |
-| left after leaving those three groups out | 118       | 223           |
-| median size of what is left               | 13 KB     | 16 KB         |
+| left after leaving those three groups out | 109       | 235           |
+| longer than a writer takes (40,000)       | 12        | 2             |
+| licence unclear                           | 0         | 2             |
+| offered, and kept in `blocks/`            | 97        | 231           |
+| median size of an offered page             | 11 KB     | 11 KB         |
 | made for a tall frame                     | 12 of 213 | no fixed size |
 
-- Search is HyperFrames' own word match (`catalog --query`, local, no model call). Installing a piece (`add`) needs the network.
+- Search is HyperFrames' own word match, written after its `localSearch.ts` (`src/search.ts`): local, no model call, no network. It weighs words over all 452 pieces (`blocks/index.json`) and names only offered ones.
+- The counts after the three groups differ from the first ones (118 and 223): the rule applied also drops `3d-*` tags, and ignores comments and `<img>`. It was applied once, to set `offered` in `blocks/index.json` (`canRun` in `src/catalog.ts` up to `83c9b3e`).
 - The scene's plan line is the query. Only the chosen piece's source goes to that scene's writer.
 - Never send HyperFrames a search-miss report or any feedback.
 - To measure in the spike **[P]**: reading one piece adds roughly 3,000 to 4,000 input tokens to a scene; 201 of 213 blocks are not tall, so the writer must reshape them and the check must catch it when it does not.

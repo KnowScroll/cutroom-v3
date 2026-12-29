@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['docs/research/', 'var/', 'node_modules/', '.claude/'],
+    ignores: ['blocks/', 'docs/research/', 'var/', 'node_modules/', '.claude/'],
   },
   eslint.configs.recommended,
   tseslint.configs.strictTypeChecked,

@@ -5,3 +5,5 @@
 *.woff2 binary
 *.ttf binary
 *.otf binary
+# Copied byte for byte (THIRD_PARTY.md).
+blocks/** -text

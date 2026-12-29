@@ -28,12 +28,6 @@ import {
   wordsFindings,
 } from './picture.ts';
 
-/**
- * In characters, about 12,000 tokens. Of the 344 pieces that can run 14 are longer, most of them
- * maps and copies of apps that carry their data with them.
- */
-const LONGEST_PIECE = 40_000;
-
 function values(look: Look): Record<string, string | number> {
   const { palette, grounds } = colours(look);
   const list = (all: [string, string][]) =>
@@ -268,15 +262,8 @@ export async function writeScene(options: {
   piece?: Piece | undefined;
   fix?: { code: SceneCode; findings: string[] };
 }): Promise<SceneCode> {
-  const { model, run, scene, plan, look, stage, fix } = options;
+  const { model, run, scene, plan, look, stage, piece, fix } = options;
   const { id } = scene;
-  let { piece } = options;
-  if (piece && piece.source.length > LONGEST_PIECE) {
-    const finding = `${id}: the piece ${piece.name} is ${String(piece.source.length)} characters, more than ${String(LONGEST_PIECE)}, so the scene is written without it`;
-    run.addCheck({ step: `scene ${id} piece`, seconds: 0, ok: false, findings: [finding] });
-    piece = undefined;
-  }
-
   const messages: Message[] = [{ role: 'user', content: task(scene, plan, look, stage, piece) }];
   if (fix) {
     const { notes, html, css, js } = fix.code;

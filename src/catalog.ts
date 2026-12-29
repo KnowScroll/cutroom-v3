@@ -2,64 +2,40 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { askJson } from './ask.ts';
-import { hyperframes } from './hyperframes.ts';
 import type { Run } from './job.ts';
 import type { Model } from './model.ts';
 import type { Scene } from './plan.ts';
+import { searchByWords, tokenize } from './search.ts';
+
+/** HyperFrames' pieces as this repo keeps them: THIRD_PARTY.md says which and from where. */
+const LIBRARY = path.resolve(import.meta.dirname, '../blocks');
+
+/** Per scene: the best matches that are offered. */
+const OFFER = 5;
 
 /**
- * HyperFrames serves its catalogue from a moving branch. This is one commit of it, the one counted
- * in design §6, so what is read here before the choice is what `add` installs after it.
+ * Every piece of the catalogue, for the words the search weighs. Only one marked `offered` has its
+ * page here and can be picked (design §6).
  */
-const REGISTRY =
-  'https://raw.githubusercontent.com/heygen-com/hyperframes/e3234d152f73953a1b285dc2ac931201b53ca0e0/registry';
-
-/** Per scene: the best matches that can run are offered; they are read a few at a time to find them. */
-const OFFER = 5;
-const READ = 8;
-
-const searchAnswer = z.object({
-  results: z.array(
+const index = z.object({
+  pieces: z.array(
     z.object({
       name: z.string().regex(/^[a-z0-9-]+$/),
       type: z.enum(['block', 'component']),
+      title: z.string(),
       description: z.string(),
       tags: z.array(z.string()),
+      offered: z.boolean().optional(),
     }),
   ),
 });
-type Row = z.infer<typeof searchAnswer>['results'][number];
-
-const manifest = z.object({ files: z.array(z.object({ path: z.string() })) });
-const addAnswer = z.object({ written: z.array(z.string()) });
+type Row = z.infer<typeof index>['pieces'][number];
 
 export interface Piece {
   name: string;
   type: Row['type'];
-  /** Its HTML as HyperFrames ships it: markup, styles and script. */
+  /** Its HTML as `hyperframes add` wrote it: markup, styles and script. */
   source: string;
-}
-
-const MEDIA = '(?:png|jpe?g|webp|gif|avif|mp4|webm|mov|mp3|wav|m4a|ogg|glb|gltf|hdr)';
-// Tags name every WebGPU piece but only some of the 3D ones, and no tag says "plays media".
-const LEFT_OUT_TAG = /^(webgpu.*|3d(-.*)?)$/;
-const LEFT_OUT_FILE = new RegExp(`\\.${MEDIA}$|(^|/)three[^/]*\\.js$`, 'i');
-const LEFT_OUT_CODE = [
-  /navigator\.gpu|requestAdapter|wgsl/i,
-  /from ['"]three['"]|three(\.module)?(\.min)?\.js|\bTHREE\./,
-  new RegExp(`<(video|audio)\\b|\\bsrc\\s*=\\s*["'][^"']*\\.${MEDIA}["']`, 'i'),
-];
-// Many pieces only say in a comment that a <video> may go inside them; they need none.
-const COMMENT = /<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm;
-
-/** Design §6: false for a piece that needs a graphics card, is 3D, or ships or plays media. */
-export function canRun(tags: string[], files: string[], source: string): boolean {
-  const code = source.replace(COMMENT, '');
-  return !(
-    tags.some((tag) => LEFT_OUT_TAG.test(tag)) ||
-    files.some((file) => LEFT_OUT_FILE.test(file)) ||
-    LEFT_OUT_CODE.some((sign) => sign.test(code))
-  );
 }
 
 const CHOOSE = `You pick ready-made motion pieces for the scenes of a vertical reel. For each scene you see what it shows, how it moves, and a few pieces that a word search found.
@@ -74,21 +50,8 @@ Answer with one json block and nothing else, with every scene listed: the exact 
 { "s1": "piece-name", "s2": "none" }
 \`\`\``;
 
-async function get(url: string): Promise<Response> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  if (!res.ok) throw new Error(`${url}: HTTP ${String(res.status)}`);
-  return res;
-}
-
-/** The catalogue is in English: a search line without an English word is an error to HyperFrames. */
-function unsearchable(e: unknown): boolean {
-  const cause = e instanceof Error ? e.cause : undefined;
-  if (!(cause instanceof Error && 'stdout' in cause)) return false;
-  return String(cause.stdout).includes('"unsearchable_query": true');
-}
-
 /**
- * Finds catalogue pieces for each scene, has the model pick one or none, and installs the picks
+ * Finds catalogue pieces for each scene, has the model pick one or none, and writes the picks
  * under pieces/ in the run folder. Returns the picked piece by scene id; a scene without one is
  * not in the map.
  */
@@ -96,72 +59,21 @@ export async function choosePieces(options: {
   model: Model;
   run: Run;
   scenes: Scene[];
-  /** For tests only: another HyperFrames CLI and another registry. */
-  cli?: string;
-  registry?: string;
+  /** For tests only: another folder of pieces. */
+  library?: string;
 }): Promise<Map<string, Piece>> {
-  const { model, run, scenes, cli, registry = REGISTRY } = options;
-  // Not the run folder itself: HyperFrames' check reads every page under its compositions/, so
-  // an installed piece there would be checked as if it were part of the reel.
-  const home = path.join(run.dir, 'pieces');
-  const project = (dir: string) => {
-    mkdirSync(dir);
-    writeFileSync(path.join(dir, 'hyperframes.json'), `${JSON.stringify({ registry })}\n`);
-  };
-  const timed = async <T>(step: string, work: () => Promise<T>): Promise<T> => {
-    const started = performance.now();
-    const result = await work();
-    const seconds = Math.round((performance.now() - started) / 100) / 10;
-    run.addCheck({ step, seconds, ok: true, findings: [] });
-    return result;
-  };
-
-  const known = new Map<string, Promise<boolean>>();
-  const read = async (row: Row): Promise<boolean> => {
-    const folder = `${registry}/${row.type}s/${row.name}`;
-    const { files } = manifest.parse(await (await get(`${folder}/registry-item.json`)).json());
-    const names = files.map((file) => file.path);
-    const pages = names.filter((name) => name.endsWith('.html'));
-    const sources = await Promise.all(
-      pages.map(async (page) => (await get(`${folder}/${page}`)).text()),
-    );
-    return canRun(row.tags, names, sources.join('\n'));
-  };
-  const search = async (scene: Scene): Promise<Row[]> => {
-    let said: string;
-    try {
-      said = await hyperframes(['catalog', `--query=${scene.visual}`, '--json'], home, cli);
-    } catch (e) {
-      if (!unsearchable(e)) throw e;
+  const { model, run, scenes, library = LIBRARY } = options;
+  const { pieces } = index.parse(
+    JSON.parse(readFileSync(path.join(library, 'index.json'), 'utf8')),
+  );
+  const offers = scenes.map((scene) => {
+    if (tokenize(scene.visual).length === 0) {
       const why = `${scene.id}: no English word to search for in "${scene.visual}", so no piece is offered`;
       run.addCheck({ step: 'search the catalogue', seconds: 0, ok: false, findings: [why] });
-      return [];
     }
-    const found = searchAnswer
-      .parse(JSON.parse(said))
-      .results.filter((row) => canRun(row.tags, [], ''));
-    const usable: Row[] = [];
-    for (let at = 0; at < found.length && usable.length < OFFER; at += READ) {
-      const batch = found.slice(at, at + READ);
-      const answers = await Promise.all(
-        batch.map((row) => {
-          const answer = known.get(row.name) ?? read(row);
-          known.set(row.name, answer);
-          return answer;
-        }),
-      );
-      usable.push(...batch.filter((_, i) => answers[i]));
-    }
-    return usable.slice(0, OFFER);
-  };
-
-  project(home);
-  const offers = await timed('search the catalogue', async () => {
-    // The first search goes alone: once a day it fetches HyperFrames' list of 452 pieces, and
-    // searches started together would each fetch it.
-    const first = await Promise.all(scenes.slice(0, 1).map(search));
-    const rows = [...first, ...(await Promise.all(scenes.slice(1).map(search)))];
-    return scenes.map((scene, i) => ({ scene, rows: rows[i] ?? [] }));
+    // All of them are ranked: the words of one that is not offered still say how rare a word is.
+    const found = searchByWords(scene.visual, pieces).filter(({ offered }) => offered);
+    return { scene, rows: found.slice(0, OFFER) };
   });
 
   const asked = offers.filter(({ rows }) => rows.length > 0);
@@ -210,22 +122,25 @@ export async function choosePieces(options: {
     `${JSON.stringify(Object.fromEntries(saved), null, 2)}\n`,
   );
 
-  const install = async (row: Row): Promise<Piece> => {
-    const dir = path.join(home, row.name);
-    project(dir);
-    const said = await hyperframes(['add', row.name, '--no-clipboard', '--json'], dir, cli);
-    const page = addAnswer.parse(JSON.parse(said)).written.find((file) => file.endsWith('.html'));
-    if (page === undefined) throw new Error(`hyperframes add ${row.name} wrote no page`);
-    return { name: row.name, type: row.type, source: readFileSync(page, 'utf8') };
-  };
-  return timed('install the pieces', async () => {
-    const rows = new Map(picked.flatMap(({ row }) => (row ? [[row.name, row]] : [])));
-    const pieces = await Promise.all([...rows.values()].map(install));
-    return new Map(
-      picked.flatMap(({ id, row }) => {
-        const piece = pieces.find(({ name }) => name === row?.name);
-        return piece ? [[id, piece]] : [];
-      }),
+  mkdirSync(path.join(run.dir, 'pieces'));
+  const install = (row: Row): Piece => {
+    const page = readFileSync(
+      path.join(library, `${row.type}s`, row.name, `${row.name}.html`),
+      'utf8',
     );
-  });
+    // `hyperframes add` puts this line over the page of a block.
+    const mark = row.type === 'block' ? `<!-- hyperframes-registry-item: ${row.name} -->\n` : '';
+    const source = `${mark}${page}`;
+    writeFileSync(path.join(run.dir, 'pieces', `${row.name}.html`), source);
+    return { name: row.name, type: row.type, source };
+  };
+  const written = new Map<string, Piece>();
+  return new Map(
+    picked.flatMap(({ id, row }): [string, Piece][] => {
+      if (!row) return [];
+      const piece = written.get(row.name) ?? install(row);
+      written.set(row.name, piece);
+      return [[id, piece]];
+    }),
+  );
 }
