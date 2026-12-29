@@ -5,8 +5,8 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: runs 14 and 15, both briefs with run 10's setting (`plan,stage,scene,fix`), on the owner's order. No code is being changed
-- Next action: the owner's. They watch the reels and decide about A and B; until then no issue is started
+- In flight: #6 (opus), on the owner's order (2026-12-29): the causes behind run 13's faults fixed for every reel, branch `claude/6-shared-style`; a second look at the scenes that a fix changed, one more fix at most and no look after it, branch `claude/6-second-look`
+- Next action: review and merge both, then both briefs with run 10's setting (runs 15 and 16), then stop for the owner
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - The owner's verdict after watching (2026-12-29): run 10 is really good, run 11 is bad, run 12 is alright, run 13 is alright with a few issues. So the orchestrator's choice of run 11's setting for the two finals was wrong; run 10 had thinking for the plan, the stage, the scenes and the fixes, and not for the look. This is not yet the decision about A and B.
 - Order set by the owner (2026-12-29, evening): finish the thinking test (runs 6 to 11), make both briefs at the best setting (runs 12 and 13), then **stop building**. The owner watches the next day and decides about A and B later; B is not built before that, and no later issue is started.
@@ -28,8 +28,9 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 11  | 6     | sin-cos-circle | the owner's experiment: thinking for the plan, the stage, the scenes, the look and the fixes | 1522 with the render | 59k | 311k | video made; 0 errors, 0 cards; the circle shows in all 8 scenes. The look thought for 285 s and named 8 problems; the stage and 7 scenes were redrawn. Wrong: s7's height line points up, the 1 in s5 is on the wrong side, s8 lost its triangle | `20261228T211943123Z-sin-cos-r11-plan-build-review-fix` |
 | 12  | 6     | sky-blue | final, on the merged code (#15, #16): thinking as in run 11 | 1305 with the render | 40k | 262k | video made; 0 errors, 0 cards, no scene hides the stage. The look named 5 problems; the stage and 3 scenes were redrawn. Wrong: in s1 the white ray turns away from the sun, among eight yellow arrows that nothing explains; s3 shows no rays at all, because its fix reveals the group around the `draw` lines and not the lines, which stay hidden | `20261228T214534242Z-sky-blue-r12-final` |
 | 13  | 6     | sin-cos-circle | final, on the merged code (#15, #16): thinking as in run 11 | 2086 with the render | 47k | 493k | video made; 0 errors, 0 cards, the circle shows in all 6 scenes. The look named 10 problems and all 6 scenes were redrawn (837 s). Wrong: in s4 the fix moved the height line by twice its length, so it points up from the dot, and the squares end as one block; the fraction in s5 is not lined up | `20261228T220733813Z-sin-cos-r13-final` |
-| 14  | 6     | sin-cos-circle | on the owner's order: run 10's setting on the merged code (#15, #16) | | | | started 2026-12-29 | |
-| 15  | 6     | sky-blue | on the owner's order: run 10's setting on the merged code (#15, #16) | | | | after run 14 | |
+| 14  | 6     | sin-cos-circle | on the owner's order: run 10's setting on the merged code (#15, #16) | stopped by the owner | 0k logged | 0k logged | stopped by the owner a few minutes in; no page. 0 calls had ended | `20261229T051525026Z-sin-cos-r14-as-r10` |
+| 15  | 6     | sin-cos-circle | run 10's setting, with the shared fixes and the second look | | | | after both are merged | |
+| 16  | 6     | sky-blue | run 10's setting, with the shared fixes and the second look | | | | after run 15 | |
 
 ## The owner's runs, for comparison
 
