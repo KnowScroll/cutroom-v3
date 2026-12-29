@@ -5,7 +5,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight, on the owner's go-ahead (2026-12-29): #23 our own video maker and stills (opus, `claude/23-own-video`); #24 the ready-made pieces in this repo (sonnet, `claude/24-own-pieces`); our own checker (opus, reading only so far; its issue follows from that)
+- In flight, on the owner's go-ahead (2026-12-29): #23 our own video maker and stills (opus, `claude/23-own-video`); #24 the ready-made pieces in this repo (sonnet, `claude/24-own-pieces`); #25 our own checker (opus, `claude/25-own-checker`; needs the browser code of #23 for its last part)
 - Next action: review and merge these, build the checker, drop the `hyperframes` package; then version B on top of it; then sin-cos-circle with B and with A (runs 18 and 19), and the owner decides. The owner's rule for all of it: where something is unclear, do what HyperFrames does
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - The owner's verdict after watching (2026-12-29): run 10 is really good, run 11 is bad, run 12 is alright, run 13 is alright with a few issues. So the orchestrator's choice of run 11's setting for the two finals was wrong; run 10 had thinking for the plan, the stage, the scenes and the fixes, and not for the look. This is not yet the decision about A and B.
