@@ -91,7 +91,7 @@ interface Shape {
   sure: boolean;
 }
 
-const { line: LINE } = readLook();
+const { line: LINE, palette: PALETTE } = readLook();
 const SHAPES = new Set(['path', 'line', 'polyline', 'polygon', 'circle', 'ellipse', 'rect']);
 const UNDRAWN = new Set(['defs', 'clipPath', 'mask', 'marker', 'pattern', 'symbol']);
 
@@ -341,6 +341,25 @@ function neverShown(own: Reader): string[] {
     );
 }
 
+/** Lines that `draw` hides and no call draws: its rule beats what is set on a group around them. */
+function neverDrawn(own: Reader): string[] {
+  const names = own.shapes
+    .filter(
+      ({ tag }) =>
+        classesOf(tag).includes('draw') &&
+        // From 100 on nothing of the line shows.
+        own.given(tag, ['strokeDashoffset']).every((one) => amount(one) >= 100) &&
+        own.given(tag, ['strokeDasharray']).length === 0 &&
+        !['stroke-dashoffset', 'stroke-dasharray'].some((name) => own.styled(tag, name)),
+    )
+    .map(({ tag }) => nameOf(tag));
+  return names.length > 0
+    ? [
+        `${listed(names)}: class="draw" hides a line until a call brings its own strokeDashoffset to 0, and none does; a call on the group around it changes nothing. Give the call the line's own id or class`,
+      ]
+    : [];
+}
+
 /** Lines drawn with a dash of 100 that are not 100 long. */
 function inPieces(own: Reader): string[] {
   const names = own.shapes
@@ -468,6 +487,7 @@ export function pictureFindings(
     ...hidden(own, stage),
     ...lost(own, stage, drawing(shared.backdrop)),
     ...neverShown(own),
+    ...neverDrawn(own),
     ...inPieces(own),
     ...wrongTurns(stage, (tag) => shared.pivots.get(attribute(tag, 'id') ?? '')),
     ...wrongTurns(
@@ -482,6 +502,49 @@ export function pictureFindings(
       .map(({ text }) => `the name "${text}" is missing: <p class="tag"> beside its part`),
   ];
   return [...new Set(found)].map((one) => `${id}: ${one}`);
+}
+
+/** How much of the frame a shape paints: its fill, or its line when it has none. */
+function painted({ lines = [], fill, width }: Shape): number {
+  const pairs = lines.flatMap((line) => line.slice(1).map((to, i) => [line[i] ?? to, to] as const));
+  const sum = (of: (a: Point, b: Point) => number) =>
+    pairs.reduce((all, [a, b]) => all + of(a, b), 0);
+  return fill === 'none'
+    ? width * sum((a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]))
+    : Math.abs(sum((a, b) => a[0] * b[1] - b[0] * a[1])) / 2;
+}
+
+/** The colour that paints the most of a thing. */
+function mainColour(svg: string): string | undefined {
+  const all = new Map<string, number>();
+  for (const shape of drawing(svg).shapes) {
+    const colour = shape.fill === 'none' ? shape.stroke : shape.fill;
+    all.set(colour, (all.get(colour) ?? 0) + painted(shape));
+  }
+  return [...all].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/** The colours for a second thing and those after it, in the order the stage's guide gives them. */
+const SECOND = ['other', 'hero2', 'strong'].map((name) => `var(--${name})`);
+
+/**
+ * Things of a stage in one colour while another is left; ink and paper are for all of them. Only for
+ * its first drawing: later the scenes are written on its colours.
+ */
+export function colourFindings({ backdrop, things }: Stage): string[] {
+  const drawn = [backdrop, ...things.map(({ svg }) => svg)].join();
+  const left = SECOND.filter((colour) => !drawn.includes(colour));
+  if (left.length === 0) return [];
+  const names = Object.keys(PALETTE).filter((name) => !/^(ink|paper)$/.test(name));
+  return names.flatMap((name) => {
+    const colour = `var(--${name})`;
+    const same = things.filter(({ svg }) => mainColour(svg) === colour).map(({ id }) => id);
+    return same.length > 1
+      ? [
+          `${listed(same)}: all in ${colour}, while nothing has ${left.join(' or ')}. Those that a viewer has to tell apart or compare take a colour each; what belongs together may share one, and a colour that the plan names stays`,
+        ]
+      : [];
+  });
 }
 
 /** Lines of a stage that nobody can see or tell apart. */

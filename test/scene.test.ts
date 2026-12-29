@@ -8,7 +8,7 @@ import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
 import type { Plan, Scene } from '../src/plan.ts';
-import { pictureFindings } from '../src/picture.ts';
+import { colourFindings, drawingFindings, pictureFindings } from '../src/picture.ts';
 import { drawStage, writeScene, writeScenes } from '../src/scene.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
 
@@ -327,7 +327,19 @@ void test('what a scene hides, repeats or turns around the wrong point is found 
       '"#s2-a" is at opacity 0 and no call shows it',
     ],
     [
-      { html: svg('<path id="s2-a" class="arrow draw" d="M60 700H900"/>') },
+      {
+        html: svg(
+          '<g class="s2-b"><path id="s2-a" class="draw" pathLength="100" d="M60 700H900"/></g>',
+        ),
+        js: 'tl.fromTo(".s2-b", { strokeDashoffset: 110 }, { strokeDashoffset: 0, duration: 1 }, 3);',
+      },
+      '"#s2-a": class="draw" hides a line until a call brings its own strokeDashoffset to 0',
+    ],
+    [
+      {
+        html: svg('<path id="s2-a" class="arrow draw" d="M60 700H900"/>'),
+        js: 'tl.to("#s2-a", { strokeDashoffset: 0, duration: 1 }, 3);',
+      },
       '"#s2-a": a dash of 100 shows only pieces of the line',
     ],
     [
@@ -355,6 +367,25 @@ void test('what a scene hides, repeats or turns around the wrong point is found 
     assert.equal(all.length, 1, all.join('\n'));
     assert.ok(all[0]?.startsWith(`s2: ${finding}`), all[0]);
   }
+});
+
+void test('two things of a stage in one colour are found while another colour is left', () => {
+  const leg = (id: string, fill: string, y: number) => ({
+    id,
+    svg: `<rect id="${id}-bar" class="ink" fill="var(--${fill})" x="90" y="${String(y)}" width="400" height="12"/>`,
+  });
+  const found = (...things: Stage['things']) => colourFindings({ backdrop: '', things });
+  assert.match(
+    found(leg('one', 'other', 700), leg('two', 'other', 900)).join(),
+    /^one, two: all in var\(--other\), while nothing has var\(--hero2\) or var\(--strong\)\./,
+  );
+  assert.deepEqual(found(leg('one', 'other', 700), leg('two', 'strong', 900)), []);
+  assert.deepEqual(found(leg('one', 'ink', 700), leg('two', 'ink', 900)), []);
+  // The writer of a stage that is fixed is told only these.
+  const both = [leg('one', 'other', 700), leg('two', 'other', 900)];
+  assert.deepEqual(drawingFindings({ backdrop: '', things: both }), []);
+  const rest = ['hero2', 'strong'].map((one, i) => leg(one, one, 1000 + i * 90));
+  assert.deepEqual(found(leg('one', 'other', 700), leg('two', 'other', 900), ...rest), []);
 });
 
 void test('a scene with a fault in its picture goes back once and is then used; its answers are kept', async (t) => {

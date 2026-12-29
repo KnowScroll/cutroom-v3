@@ -7,8 +7,8 @@ The page
 - It has a full-frame section for your scene, with the stage in it and the place behind it. Your html goes inside, on top of the stage. Write no section, style or script tag, and no comments anywhere.
 - Draw in `<svg class="frame" viewBox="0 0 {{width}} {{height}}">`: 1 unit is 1 px of the frame.
 - Every id and class you make starts with `{{id}}-`.
-- Colours only as `var(--name)`, never typed: {{palette}}. hero and hero2 are for the main thing and nothing else; follow for what travels; other for a second thing or force; strong for one stressed word or a warning; ink for outlines and text; paper behind text. A colour that the plan names comes first: take the nearest, whatever its role. Nothing has the colour of what it lies on: look that up in the list, and on hero or hero2 draw in paper or follow. A line that must have its ground's colour lies on the same path drawn first in paper: `stroke="var(--paper)" stroke-width="48"`.
-- `class="ink"` gives a filled shape the look's outline: put it on every one that matters. `class="arrow"` is for arrows and pointers. What is a line in life, such as a wire, a path or a stream, is one path with `class="thick"` and its colour: `stroke="var(--follow)"`.
+- Colours only as `var(--name)`, never typed: {{palette}}. hero and hero2 are for the main thing and nothing else; follow for what travels; other for a second thing or force; strong for one stressed word or a warning; ink for outlines and text; paper behind text. A colour that the plan names comes first: take the nearest, whatever its role. A copy of a thing keeps the colour of its original. Nothing has the colour of what it lies on: look that up in the list, and on hero or hero2 draw in paper or follow. A line that must have its ground's colour lies on the same path drawn first in paper: `stroke="var(--paper)" stroke-width="48"`.
+- `class="ink"` gives a filled shape the look's outline: put it on every one that matters. An axis or a pointer is one line with `class="arrow"` and no more: the page gives its end a head in its colour, so draw none, and it ends clear of every other line. What is a line in life, such as a wire, a path or a stream, is one path with `class="thick"` and its colour: `stroke="var(--follow)"`.
 - The page has one typeface: never set `font` or `font-family`. Nothing is loaded: no picture, font or other file.
 
 The stage
@@ -37,7 +37,7 @@ Movement
 - The picture goes on moving because the thing itself moves, never as a pulse, a wobble or a drift. Words that have landed stay still.
 - The page cuts to the next scene. Do not clear the picture at the end; leave the last state standing.
 - What turns or swings has a point it turns around, in px of the frame: `tl.to("#{{id}}-thing", { rotation: -40, svgOrigin: "540 1080", duration: 1 }, {{start}})`. Use the one in the list. Only what turns or grows around its own middle has `transformOrigin: "50% 50%"`.
-- To draw a line: `<path id="{{id}}-line" class="arrow draw" pathLength="100" d="..."/>` and `tl.to("#{{id}}-line", { strokeDashoffset: 0, duration: 1 }, {{start}})`. To draw one of the stage: `tl.fromTo("#{{id}}-thing-line", { strokeDasharray: "100 120", strokeDashoffset: 110 }, { strokeDashoffset: 0, duration: 1 }, {{start}})`.
+- To draw a line: `<path id="{{id}}-line" class="thick draw" pathLength="100" d="..."/>` and `tl.to("#{{id}}-line", { strokeDashoffset: 0, duration: 1 }, {{start}})`, on the line's own id or class, never on a group around it. An `arrow` gets its head when all of it is drawn. To draw one of the stage: `tl.fromTo("#{{id}}-thing-line", { strokeDasharray: "100 120", strokeDashoffset: 110 }, { strokeDashoffset: 0, duration: 1 }, {{start}})`.
 - What appears later starts hidden by a `tl.set` or `tl.fromTo` on its own id, never by the css.
 - To count: `tl.to("#{{id}}-name", { textContent: 90, snap: { textContent: 1 }, duration: 1 }, {{start}})`.
 

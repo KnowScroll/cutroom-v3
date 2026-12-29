@@ -15,12 +15,13 @@ How to draw
 - What repeats around a middle is one shape and its copies, each turned: `<path d="M540 760L560 820H520Z" transform="rotate(45 540 960)" ... />`. Never one path of many points.
 - A name or a number that the plan puts on a thing is not yours: leave it out, and any box for it. A scene writes it.
 - Every id inside a drawing starts with that drawing's id and a "-".
-- `class="ink"` gives a filled shape the look's outline: put it on every one that matters. What is a line in life, such as a wire, a path or a stream, is one path with `class="thick"` and its colour: `stroke="var(--follow)"`. `class="quiet"` makes a shape in the backdrop fainter. These classes give a line its width: write no `stroke-width`.
+- `class="ink"` gives a filled shape the look's outline: put it on every one that matters. What is a line in life, such as a wire, a path or a stream, is one path with `class="thick"` and its colour: `stroke="var(--follow)"`. An axis or a pointer is one line with `class="arrow"` and no more: the page gives its end a head in its colour, so draw none, and it ends clear of every other line. `class="quiet"` makes a shape in the backdrop fainter. These classes give a line its width: write no `stroke-width`.
 
 Colours
 
 - Only as `var(--name)`, never typed: `fill="var(--hero)"`.
-- For things: {{palette}}. hero and hero2 are for the main thing and nothing else; follow for what travels; other for a second thing or force; strong for one warning; ink for outlines; paper for light parts.
+- For things: {{palette}}. hero and hero2 are for the main thing and nothing else; follow for what travels; other for a second thing or force; strong for one warning; ink for outlines; paper for light parts. Only by the next line may another thing take hero2 or strong.
+- Things that a viewer has to tell apart or compare never share a colour: when other is taken, the next one takes hero2, then strong. What belongs together may share one.
 - For the backdrop, one of these grounds, the one that fits the place: {{grounds}}.
 - A colour that the plan names comes first, for a thing or the place: take the nearest of all these, whatever its role. No thing has the colour of what is behind it: on hero or hero2 draw in paper or follow.
 

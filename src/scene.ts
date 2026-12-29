@@ -17,7 +17,14 @@ import {
 } from './page.ts';
 import { edges, FRAME, MAIN_WIDTH, show, type Plan, type Scene } from './plan.ts';
 import { drawingsOf, sceneFindings, stageFindings } from './refusals.ts';
-import { drawingFindings, groundsOf, partsOf, pictureFindings, wordsFindings } from './picture.ts';
+import {
+  colourFindings,
+  drawingFindings,
+  groundsOf,
+  partsOf,
+  pictureFindings,
+  wordsFindings,
+} from './picture.ts';
 
 /**
  * In characters, about 12,000 tokens. Of the 344 pieces that can run 14 are longer, most of them
@@ -126,7 +133,10 @@ export async function drawStage(options: {
     }),
     schema: drawn,
     check: (answer) => [...stageFindings(answer.html, plan.stage), ...unfit(answer.html)],
-    wish: (answer) => drawingFindings(stageOf(answer.html)),
+    wish: (answer) => {
+      const made = stageOf(answer.html);
+      return [...drawingFindings(made), ...(fix ? [] : colourFindings(made))];
+    },
     onCheck: run.addCheck,
   });
   const stage = stageOf(html);

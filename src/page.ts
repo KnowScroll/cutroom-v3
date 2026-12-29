@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { FRAME, show, VIEW_BOX, type Plan } from './plan.ts';
+import { readTweens } from './refusals.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
 const letters = z.object({ size: z.number(), weight: z.number() });
@@ -113,6 +114,13 @@ export function wordsClass(text: string, look: Look): string {
 
 const BOARD_PADDING = 30;
 
+/**
+ * The head of every `.arrow` line, in the line's colour. Its unit is the line's width: it is 4
+ * wide, and its tip is the round end of the line.
+ */
+const ARROW_HEAD =
+  '<defs><marker id="arrow-head" orient="auto" overflow="visible"><path d="M-3 -1.5L0 0L-3 1.5Z" fill="context-stroke" stroke="context-stroke" stroke-linejoin="round"/></marker></defs>';
+
 function style(look: Look): string {
   const { type, line } = look;
   const { palette, grounds } = colours(look);
@@ -120,6 +128,10 @@ function style(look: Look): string {
   const board = `background: var(--paper); border: ${px(line.panel)} solid var(--ink); border-radius: ${px(look.radius)};`;
   // An attribute loses to any rule. So a line drawn in a colour and width of its own is left alone.
   const without = (attribute: string) => `:where(:not([${attribute}], [${attribute}] *))`;
+  // A head knows nothing of its line's dash. How far a line is drawn stands in its style attribute.
+  // Where a call sets only the offset, the dashes are the line's own and travel along it.
+  const drawn = '[style*="stroke-dashoffset: 0"]';
+  const begun = `[style*="stroke-dasharray"][style*="stroke-dashoffset"]:not(${drawn})`;
   return `:root { ${variables.join(' ')} }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; overflow: hidden; }
@@ -129,12 +141,14 @@ html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; over
 svg { display: block; overflow: visible; }
 .words { ${board} }
 .words span { display: inline-block; }
-.tag { padding: 6px 26px; white-space: nowrap; ${board} }
+.tag { ${board} }
 .ink, .arrow, .thick { stroke-linejoin: round; stroke-linecap: round; }
 .ink${without('stroke')}, .arrow${without('stroke')} { stroke: var(--ink); }
 .ink${without('stroke-width')} { stroke-width: ${px(line.outline)}; }
 .arrow${without('stroke-width')} { stroke-width: ${px(line.arrow)}; }
 .arrow, .thick { fill: none; }
+.arrow { marker-end: url(#arrow-head); }
+.draw:not(${drawn}), ${begun}, ${begun} .arrow { marker-end: none; }
 .thick${without('stroke')} { stroke: var(--follow); }
 .thick${without('stroke-width')} { stroke-width: ${px(line.thick)}; }
 .quiet { opacity: ${String(look.backgroundOpacity)}; stroke-width: ${px(line.background)}; }
@@ -149,7 +163,8 @@ ${fixed(look)}`;
  * What a scene writes lies in the order it wrote it, and the words and names on top of it all.
  * HyperFrames cannot find words that a drawing covers: it takes only html boxes for covers, and
  * measures contrast with what is behind the words. The words have the place, size and type of the
- * look, the names its type. Only `transform` is left to the scene: tweens move the words with it.
+ * look, the names its type and a box as wide as they are. Of the words only `transform` is left to
+ * the scene, of the names their place as well: tweens move them with it.
  */
 function fixed({ type, spacing }: Look): string {
   const letters = ({ size, weight }: Look['type']['label'], height: number) =>
@@ -158,7 +173,8 @@ function fixed({ type, spacing }: Look): string {
 .clip > .words, .clip > .tag { position: absolute; z-index: 1; ${letters(type.label, 1.15)} }
 .clip > .headline { ${letters(type.headline, 1.05)} }
 .clip > .words { display: block; inset: auto ${px(spacing.side)} ${px(FRAME.height - spacing.textBottom)}; width: auto; min-width: 0; max-width: none; height: auto; min-height: ${px(spacing.textBottom - spacing.textTop)}; max-height: none; margin: 0; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; translate: none; rotate: none; scale: none; }
-.clip > .words * { position: static; width: auto; height: auto; margin: 0; padding: 0; font: inherit; }`;
+.clip > .tag { display: block; width: max-content; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; margin: 0; padding: 6px 26px; text-align: center; white-space: nowrap; }
+.clip > .words *, .clip > .tag * { position: static; width: auto; height: auto; margin: 0; padding: 0; font: inherit; }`;
   return `@layer fixed {\n${rules.replace(/;/g, ' !important;')}\n}`;
 }
 
@@ -178,6 +194,29 @@ const pulse = (plan: Plan) =>
         `tl.set("#pulse", { x: ${String(i + 1)} }, ${show(start + 0.6 * duration)});`,
     )
     .join('\n');
+
+/**
+ * Gives each thing the point it grows or turns around before any call moves it. When a later call
+ * brings that point, GSAP leaves an svg thing where it then stands, and one that was shrunk to
+ * nothing grows back beside its place. (GSAP's `smoothOrigin: false` moves things that have a
+ * `transform` attribute.)
+ */
+function origins(js: string): string {
+  const first = new Map<string, string>();
+  for (const { targets, vars } of readTweens(js).tweens.toSorted((a, b) => a.at - b.at)) {
+    for (const { svgOrigin, transformOrigin } of vars) {
+      // GSAP fails on any other value, and here it would take the whole page with it.
+      if (typeof (svgOrigin ?? transformOrigin) !== 'string') continue;
+      const origin = JSON.stringify(svgOrigin ? { svgOrigin } : { transformOrigin });
+      for (const target of targets) if (!first.has(target)) first.set(target, origin);
+    }
+  }
+  // Of an id and a class of the same thing the first one counts, so it comes last.
+  return [...first]
+    .reverse()
+    .map(([target, origin]) => `gsap.set(${JSON.stringify(target)}, ${origin});\n`)
+    .join('');
+}
 
 /** Joins the stage and the run's saved scenes into index.html and returns it. */
 export function joinPage(dir: string, plan: Plan, look: Look, stage: Stage): string {
@@ -203,7 +242,7 @@ ${scenes
 </head>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${show(seconds)}" ${size}>
-<div id="backdrop" data-layout-ignore><svg viewBox="${VIEW_BOX}">${stage.backdrop}</svg></div>
+<div id="backdrop" data-layout-ignore><svg viewBox="${VIEW_BOX}">${ARROW_HEAD}${stage.backdrop}</svg></div>
 <div id="pulse"></div>
 ${scenes
   .map(
@@ -221,7 +260,7 @@ ${code.html.trim().replace(IMPORTANT, '')}
 <script>
 window.__timelines = window.__timelines || {};
 const tl = gsap.timeline({ paused: true });
-${scenes.map(({ scene, code }) => `// ${scene.id}\n${code.js.trim()}`).join('\n')}
+${scenes.map(({ scene, code }) => `// ${scene.id}\n${origins(code.js)}${code.js.trim()}`).join('\n')}
 ${pulse(plan)}
 window.__timelines["main"] = tl;
 </script>
