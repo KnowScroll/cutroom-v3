@@ -87,7 +87,7 @@ const SEEN_MOVE = 100;
  * In seconds, as in HyperFrames: hfg-story.md for reading and for the last line, hf-review.md for a
  * picture in which nothing moves; the 1 s is of svg-icon-enrichment.md, tag v0.8.34.
  */
-const [TO_READ, A_WORD, LAST_STILL, STILL, LONGEST_STILL] = [0.5, 0.3, 2, 1, 3];
+export const [TO_READ, A_WORD, LAST_STILL, STILL, LONGEST_STILL] = [0.5, 0.3, 2, 1, 3];
 /** In seconds. A return costs minutes, and nobody sees so little. */
 const LITTLE = 0.25;
 /** In seconds: when there has to be something to see. */
@@ -104,7 +104,7 @@ const WAY = Array.from({ length: 22 }, (_, i) => (i + 1) / 23);
 
 const px = (n: number) => String(Math.round(n));
 const sec = (n: number) => String(Math.round(n * 100) / 100);
-const named = (ids: Iterable<string>) => Array.from(ids, (id) => `"${id}"`).join(', ');
+export const named = (ids: Iterable<string>) => Array.from(ids, (id) => `"${id}"`).join(', ');
 const at = ([x, y]: Place) => `(${px(x)}, ${px(y)})`;
 /** One alone as wide as the frame is a part of the place; many small ones in a row are not. */
 const isPlace = (state: State, id: string) =>
@@ -115,7 +115,7 @@ const hangsOn = ({ points, around }: Thing): string[] =>
 const wideHigh = ({ left, right, top, bottom }: Sides): Place => [right - left, bottom - top];
 const range = ({ left, right, top, bottom }: Sides) =>
   `x ${px(left)} to ${px(right)}, y ${px(top)} to ${px(bottom)}`;
-const listOf = () => {
+export const listOf = () => {
   const found: Finding[] = [];
   const say: Say = (scene, plain, what, weight) => {
     const exact = `${scene ? `${scene}: ` : ''}${what}`;
@@ -180,20 +180,50 @@ export function storyFaults({ explanation, scenes }: Story, seconds: number): st
   return found;
 }
 
-/** What can be known of a story before there is a picture. */
-export function storyFindings({ explanation, scenes }: Story, look: Look): Finding[] {
+/** Whether there are as many scenes as were asked for. */
+export function countFindings(
+  { scenes }: { scenes: unknown[] },
+  { fewest, most }: { fewest: number; most: number },
+): Finding[] {
   const { found, say } = listOf();
-  const { words, formula: line } = roomOf(look);
-  const { label, formula: symbols } = look.type;
-  const lines = Math.floor((words.bottom - words.top - 30) / (1.15 * label.size));
+  if (scenes.length < fewest || scenes.length > most) {
+    const exact = `there are ${String(scenes.length)} scenes: ${String(fewest)} to ${String(most)} are asked for`;
+    say(undefined, 'The number of scenes is not the one asked for.', exact, 'most');
+  }
+  return found;
+}
+
+/** Whether every sentence of the explanation has its scene, in its order, the answer last. */
+export function orderFindings(explanation: string[], scenes: { says: number }[]): Finding[] {
+  const { found, say } = listOf();
   let told = 0;
-  for (const [i, { text, duration, formula, says }] of scenes.entries()) {
-    const id = `s${String(i + 1)}`;
+  for (const [i, { says }] of scenes.entries()) {
     if (says > 0 && says < told) {
       const exact = `it says sentence ${String(says)} after sentence ${String(told)}: tell them in their order`;
-      say(id, 'The explanation is told in the wrong order.', exact, 'most');
+      say(`s${String(i + 1)}`, 'The explanation is told in the wrong order.', exact, 'most');
     }
     told = Math.max(told, says);
+  }
+  for (const [i, sentence] of explanation.entries()) {
+    if (scenes.some(({ says }) => says === i + 1)) continue;
+    const exact = `no scene says sentence ${String(i + 1)} of the explanation, "${sentence}"`;
+    say(undefined, `A step of the explanation is never shown: "${sentence}"`, exact, 'most');
+  }
+  if (scenes.at(-1)?.says !== explanation.length) {
+    const exact = 'the last scene must say the last sentence of the explanation, the answer';
+    say(undefined, 'The reel does not end with the answer.', exact, 'most');
+  }
+  return found;
+}
+
+/** Whether the words of each scene can be read, in its time and in their box. */
+export function wordsFindings(scenes: { text: string; duration: number }[], look: Look): Finding[] {
+  const { found, say } = listOf();
+  const { words } = roomOf(look);
+  const { label } = look.type;
+  const lines = Math.floor((words.bottom - words.top - 30) / (1.15 * label.size));
+  for (const [i, { text, duration }] of scenes.entries()) {
+    const id = `s${String(i + 1)}`;
     const count = text.trim().split(/\s+/).length;
     const need = TO_READ + A_WORD * count;
     if (duration < need - 0.001) {
@@ -210,6 +240,18 @@ export function storyFindings({ explanation, scenes }: Story, look: Look): Findi
       const exact = `its words take ${String(taken)} lines, and there is room for ${String(lines)}: use fewer`;
       say(id, 'The words do not fit into their box.', exact, 'most');
     }
+  }
+  return found;
+}
+
+/** What can be known of a story before there is a picture. */
+export function storyFindings({ explanation, scenes }: Story, look: Look): Finding[] {
+  const { found, say } = listOf();
+  found.push(...orderFindings(explanation, scenes), ...wordsFindings(scenes, look));
+  const { formula: line } = roomOf(look);
+  const { formula: symbols } = look.type;
+  for (const [i, { text, formula, says }] of scenes.entries()) {
+    const id = `s${String(i + 1)}`;
     const [wide, most] = [wideOf(formula ?? '', symbols.size), line.right - line.left - BOARD];
     if (formula?.includes(';')) {
       const exact = `"${formula}" is more than one formula: keep one, the other gets its own scene`;
@@ -227,15 +269,6 @@ export function storyFindings({ explanation, scenes }: Story, look: Look): Findi
       const exact = 'it says what equals what, so it needs a "formula"';
       say(id, 'The scene speaks of a formula and does not show it.', exact);
     }
-  }
-  for (const [i, sentence] of explanation.entries()) {
-    if (scenes.some(({ says }) => says === i + 1)) continue;
-    const exact = `no scene says sentence ${String(i + 1)} of the explanation, "${sentence}"`;
-    say(undefined, `A step of the explanation is never shown: "${sentence}"`, exact, 'most');
-  }
-  if (scenes.at(-1)?.says !== explanation.length) {
-    const exact = 'the last scene must say the last sentence of the explanation, the answer';
-    say(undefined, 'The reel does not end with the answer.', exact, 'most');
   }
   return found;
 }

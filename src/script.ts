@@ -8,6 +8,7 @@ import type { Model } from './model.ts';
 import type { Look } from './page.ts';
 import { FRAME } from './frame.ts';
 import {
+  countFindings,
   limitsOf,
   pictureFaults,
   pictureFindings,
@@ -275,19 +276,19 @@ export const joined = (story: Story, picture: Picture): Script =>
  * What goes back to a writer, that which decides most first: nothing when all of it is too little to
  * be worth a call.
  */
-const worthACall = (found: Finding[]) => {
+export const worthACall = (found: Finding[]) => {
   const rank = ({ most, small }: Finding) => (most ? 0 : small ? 2 : 1);
   const all = found.toSorted((a, b) => rank(a) - rank(b));
   return all.every(({ small }) => small) ? [] : all.map(({ exact }) => exact);
 };
 /** Of two answers the one with less of it is kept. */
-const weightOf = (found: Finding[]) =>
+export const weightOf = (found: Finding[]) =>
   found.reduce((sum, { small }) => sum + (small ? 0.01 : 1), 0);
 /** Findings in one return: a guess. Scripts that went back with 21 and 28 kept nearly all of them. */
-const MOST_AT_ONCE = 10;
+export const MOST_AT_ONCE = 10;
 
-/** Writes the script in two calls, the story and then its picture, and saves it as plan.json. */
-export async function makeScript(options: {
+/** What a script is asked for. */
+export interface Asked {
   model: Model;
   run: Run;
   brief: string;
@@ -295,32 +296,43 @@ export async function makeScript(options: {
   look: Look;
   /** Where one is null or left out, it is worked out from the seconds. */
   scenes?: { fewestScenes: number | null; mostScenes: number | null };
-}): Promise<Script> {
-  const { model, run, brief, seconds, look } = options;
+}
+
+/** How many scenes a reel may have, and how many sentences its explanation. */
+export function sizeFor({ seconds, scenes }: Pick<Asked, 'seconds' | 'scenes'>) {
   const between = (n: number) => Math.min(10, Math.max(2, Math.round(n)));
-  const most =
-    options.scenes?.mostScenes ?? Math.max(between(seconds / 3), options.scenes?.fewestScenes ?? 0);
-  const numbers = {
-    ...FRAME,
-    ...limitsOf(look),
-    seconds,
-    fewest: options.scenes?.fewestScenes ?? Math.min(between(seconds / 5), most),
+  const most = scenes?.mostScenes ?? Math.max(between(seconds / 3), scenes?.fewestScenes ?? 0);
+  return {
+    fewest: scenes?.fewestScenes ?? Math.min(between(seconds / 5), most),
     most,
     // A scene for each, and one more for the question.
     sentences: Math.min(6, Math.max(2, most - 1)),
   };
+}
+
+/** Writes the script in two calls, the story and then its picture, and saves it as plan.json. */
+export async function makeScript(
+  options: Asked & {
+    /** The facts and the storyline that were found for it. */
+    told?: string;
+  },
+): Promise<Script> {
+  const { model, run, seconds, look } = options;
+  const size = sizeFor(options);
+  const numbers = { ...FRAME, ...limitsOf(look), seconds, ...size };
+  const brief = `Brief: ${options.brief}${options.told ? `\n\nThe story to tell, its facts checked:\n${options.told}` : ''}`;
   const story = await askJson({
     model,
     request: {
       step: 'plan story',
       system: guide('story', numbers),
-      messages: [{ role: 'user', content: `Brief: ${brief}` }],
+      messages: [{ role: 'user', content: brief }],
     },
     schema: storyShape,
     check: (answer) => storyFaults(answer, seconds),
-    wish: (answer) => worthACall(storyFindings(answer, look)),
+    wish: (answer) => worthACall([...countFindings(answer, size), ...storyFindings(answer, look)]),
     most: MOST_AT_ONCE,
-    weigh: (answer) => weightOf(storyFindings(answer, look)),
+    weigh: (answer) => weightOf([...countFindings(answer, size), ...storyFindings(answer, look)]),
     onCheck: run.addCheck,
   });
 
@@ -347,7 +359,7 @@ export async function makeScript(options: {
       messages: [
         {
           role: 'user',
-          content: `Brief: ${brief}\n\nThe story:\n${JSON.stringify({ ...story, scenes }, null, 1)}`,
+          content: `${brief}\n\nThe story:\n${JSON.stringify({ ...story, scenes }, null, 1)}`,
         },
       ],
     },
@@ -360,12 +372,8 @@ export async function makeScript(options: {
   });
   const { script, notes } = settled(picture);
   for (const note of notes) run.addNote(note);
-  saveScript(run.dir, script);
+  writeFileSync(path.join(run.dir, 'plan.json'), `${JSON.stringify(script, null, 2)}\n`);
   return script;
-}
-
-export function saveScript(dir: string, script: Script): void {
-  writeFileSync(path.join(dir, 'plan.json'), `${JSON.stringify(script, null, 2)}\n`);
 }
 
 /** Reads the plan.json of another run. What cannot be built is refused. */

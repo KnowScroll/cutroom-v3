@@ -5,7 +5,7 @@ import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { loadConfig, readApiKey } from '../src/config.ts';
+import { loadConfig, readApiKey, STEPS } from '../src/config.ts';
 import { childEnv } from '../src/env.ts';
 import { createRun, type RunLog } from '../src/job.ts';
 import { llmHeaders, resolveLlm } from '../src/llm.ts';
@@ -149,20 +149,14 @@ void test('a model name gives its address, key name and auth header; an unknown 
 });
 
 void test('CUTROOM_THINKING gives each step its level; an unknown step or level is refused', () => {
-  const off = {
-    ...{ plan: 'off', picture: 'off', describe: 'low', draw: 'off', choose: 'off' },
-    ...{ scene: 'off', fix: 'off', look: 'off' },
-  };
-  const all = {
-    ...{ plan: 'high', picture: 'high', describe: 'high', draw: 'high' },
-    ...{ choose: 'high', scene: 'high', fix: 'high' },
-  };
+  const each = (level: string) => Object.fromEntries(STEPS.map((step) => [step, level]));
+  const off = { ...each('off'), logic: 'low', facts: 'low', describe: 'low' };
   const forms: [string | undefined, object][] = [
     [undefined, off],
     ['', off],
     ['draw, scene', { ...off, draw: 'medium', scene: 'medium' }],
     ['draw=high,scene=low,fix=on', { ...off, draw: 'high', scene: 'low', fix: 'medium' }],
-    ['all=high,look=off', { ...all, look: 'off' }],
+    ['all=high,look=off', { ...each('high'), look: 'off' }],
     // The picture of a script thinks as its story does, unless it is named, before or after it.
     ['plan', { ...off, plan: 'medium', picture: 'medium' }],
     ['picture=low,plan=high', { ...off, plan: 'high', picture: 'low' }],
@@ -175,7 +169,7 @@ void test('CUTROOM_THINKING gives each step its level; an unknown step or level 
   for (const form of ['scenes', 'scene=max', 'scene=', 'scene,']) {
     assert.throws(
       () => loadConfig({ CUTROOM_THINKING: form }),
-      /is no step and no step=level\. Steps: all, plan, .*, look\. Levels: off, on, .*\n.*CUTROOM_THINKING/,
+      /is no step and no step=level\. Steps: all, idea, .*, look\. Levels: off, on, .*\n.*CUTROOM_THINKING/,
     );
   }
 });

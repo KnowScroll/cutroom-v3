@@ -8,6 +8,7 @@ import { fadeOf, faintIn } from './moves.ts';
 import { readTweens } from './refusals.ts';
 import { linesOf, roomOf, roomShape } from './room.ts';
 import type { Place, Script, ScriptScene, Step } from './script.ts';
+import { figuresShape } from './stand.ts';
 import { statesOf, thingsIn, type SceneStates, type Sides } from './states.ts';
 import { changeTo, waysShape, type Change } from './ways.ts';
 
@@ -62,6 +63,7 @@ const lookShape = z.object({
   }),
   radius: z.number(),
   room: roomShape,
+  figures: figuresShape,
   motion: z.object({
     arrive: move,
     change: move,

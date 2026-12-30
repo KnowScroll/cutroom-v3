@@ -6,6 +6,11 @@ import { DEFAULT_MODEL, MODELS, resolveLlm, runsAs } from './llm.ts';
 
 /** The one list of the steps that call a model. */
 export const STEPS = [
+  'idea',
+  'logic',
+  'facts',
+  'cast',
+  'words',
   'plan',
   'picture',
   'describe',
@@ -43,11 +48,37 @@ export type Writer = (typeof WRITERS)[number];
  */
 export const WHOLE_REEL_TOKENS = 128_000;
 
+/** How one picture may follow another. */
+export const WAYS = ['cut', 'slide', 'dive', 'pull-out', 'open', 'carry'] as const;
+
+/** How a story is found and what it may hold (#47). */
+export interface StorySettings {
+  /** null: the model takes the kind that suits the subject. "drawing" skips the search for a story. */
+  kind: 'figures' | 'drawing' | null;
+  /** Ideas of a line each, and the storylines made of them. */
+  ideas: number;
+  storylines: number;
+  /** Versions of the words on screen, of which code takes one. */
+  wordings: number;
+  /** Each of the cast and each place is drawn in calls of its own. */
+  mostCast: number;
+  mostPlaces: number;
+  mostOnGround: number;
+  /** `slide` stands in for any other, so it is always there. */
+  ways: (typeof WAYS)[number][];
+  /** The share of the changes of picture that may be plain cuts: HyperFrames' third (motion.md). */
+  cuts: number;
+  /** Where in the reel the middle of its biggest scene lies, 1 being the end (story.md, "Beats"). */
+  biggestFrom: number;
+  biggestTo: number;
+}
+
 export interface ReelSettings {
   seconds: number;
   /** null: worked out from the seconds. */
   fewestScenes: number | null;
   mostScenes: number | null;
+  story: StorySettings;
   writer: Writer;
   /** Whether the model looks again at what the fixes after the first look changed. */
   secondLook: boolean;
@@ -120,6 +151,12 @@ export const DEFAULTS: {
     thinkingLimit: null,
   },
   steps: {
+    idea: {},
+    // They judge, and nothing else thinks. The limit is about 30 s of DeepSeek's thinking.
+    logic: { thinking: 'low', thinkingLimit: 8000 },
+    facts: { thinking: 'low', thinkingLimit: 8000 },
+    cast: { returns: 2 },
+    words: {},
     plan: { returns: 2 },
     picture: { returns: 2 },
     // The limit is a guess, about 5,000 tokens.
@@ -135,6 +172,21 @@ export const DEFAULTS: {
     seconds: 20,
     fewestScenes: null,
     mostScenes: null,
+    // But for the last three these are guesses.
+    story: {
+      kind: null,
+      ideas: 5,
+      storylines: 3,
+      wordings: 4,
+      mostCast: 6,
+      mostPlaces: 3,
+      mostOnGround: 3,
+      // The page cannot do the other two yet (#50).
+      ways: ['cut', 'slide', 'dive', 'pull-out'],
+      cuts: 0.34,
+      biggestFrom: 0.6,
+      biggestTo: 0.8,
+    },
     writer: 'scenes',
     secondLook: true,
     fixes: { check: 2, look: 2, secondLook: 1 },
@@ -182,6 +234,8 @@ function closed<S extends z.ZodRawShape>(shape: S) {
 const count = z.int().min(0).max(5);
 const time = z.number().positive();
 const scenes = z.int().min(2).max(10).nullable();
+const some = z.int().min(1).max(10);
+const share = z.number().min(0).max(1);
 const stepShape = closed({
   model: z.string().min(1),
   thinking: z.enum(LEVEL),
@@ -201,6 +255,19 @@ const fileShape = closed({
     seconds: secondsSchema,
     fewestScenes: scenes,
     mostScenes: scenes,
+    story: closed({
+      kind: z.enum(['figures', 'drawing']).nullable(),
+      ideas: some,
+      storylines: some,
+      wordings: some,
+      mostCast: some,
+      mostPlaces: some,
+      mostOnGround: some,
+      ways: z.array(z.enum(WAYS)).refine((ways) => ways.includes('slide'), 'it needs "slide"'),
+      cuts: share,
+      biggestFrom: share,
+      biggestTo: share,
+    }),
     writer: z.enum(WRITERS),
     secondLook: z.boolean(),
     fixes: closed({ check: count, look: count, secondLook: count }),
@@ -228,7 +295,10 @@ const fileShape = closed({
 interface File {
   all?: Partial<StepSettings>;
   steps?: Partial<Record<Step, Partial<StepSettings>>>;
-  reel?: Partial<Omit<ReelSettings, 'fixes'>> & { fixes?: Partial<ReelSettings['fixes']> };
+  reel?: Partial<Omit<ReelSettings, 'fixes' | 'story'>> & {
+    fixes?: Partial<ReelSettings['fixes']>;
+    story?: Partial<StorySettings>;
+  };
   checks?: Partial<CheckSettings>;
 }
 
@@ -396,6 +466,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file?: string):
     ...DEFAULTS.reel,
     ...given.reel,
     fixes: { ...DEFAULTS.reel.fixes, ...given.reel?.fixes },
+    story: { ...DEFAULTS.reel.story, ...given.reel?.story },
     ...(s.CUTROOM_WRITER === undefined ? {} : { writer: s.CUTROOM_WRITER }),
     ...(s.CUTROOM_CONCURRENCY === undefined ? {} : { concurrency: s.CUTROOM_CONCURRENCY }),
   };
@@ -410,6 +481,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file?: string):
   const { fewestScenes, mostScenes } = reel;
   if (fewestScenes !== null && mostScenes !== null && fewestScenes > mostScenes) {
     throw new Error('Bad settings: reel.fewestScenes is more than reel.mostScenes');
+  }
+  if (reel.story.biggestFrom > reel.story.biggestTo) {
+    throw new Error('Bad settings: reel.story.biggestFrom is more than reel.story.biggestTo');
   }
   return {
     envFile: s.CUTROOM_ENV_FILE,

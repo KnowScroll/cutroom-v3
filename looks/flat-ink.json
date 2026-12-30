@@ -57,6 +57,22 @@
     "formula": 110,
     "gap": 20
   },
+  "figures": {
+    "ground": 1560,
+    "alone": 880,
+    "together": 760,
+    "overlap": 0.75,
+    "least": 480,
+    "nearest": 1.1,
+    "behind": { "size": 0.72, "up": 140 },
+    "hand": [0.4, 0.55],
+    "hidden": 0.1,
+    "sizes": {
+      "tall": { "wide": 0.5, "high": 1, "face": [0.5, 0.35], "clear": 0.55 },
+      "middle": { "wide": 0.45, "high": 0.55, "face": [0.8, 0.6], "clear": 0.6 },
+      "small": { "wide": 0.28, "high": 0.28, "face": [1, 1], "clear": 1 }
+    }
+  },
   "motion": {
     "arrive": { "seconds": 0.5, "ease": "power4.out" },
     "change": { "seconds": 1, "ease": "power2.inOut" },

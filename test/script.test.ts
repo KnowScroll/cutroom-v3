@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { fenced } from '../src/ask.ts';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { readLook } from '../src/page.ts';
@@ -11,6 +10,7 @@ import { findingsOf } from '../src/script-check.ts';
 import { joined, makeScript, readScript, type Picture, type Story } from '../src/script.ts';
 import { sketchScript } from '../src/sketch.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
+import { changed, shown, type Changes } from './fixtures/shown.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
 after(() => {
@@ -18,25 +18,7 @@ after(() => {
 });
 const look = readLook();
 
-/** What the writers are shown as right: it has to hold when the room or a limit changes. */
-const shown = (name: string): unknown => {
-  const file = path.join(import.meta.dirname, '../guide', `${name}.md`);
-  return JSON.parse(fenced(readFileSync(file, 'utf8'), 'json') ?? '');
-};
 const [story, picture] = [shown('story') as Story, shown('picture') as Picture];
-
-type Changes = Record<string, unknown>;
-/** Something with other values at some of its places, such as "scenes.0.text". */
-function changed(one: unknown, changes: Changes): unknown {
-  const put = (at: unknown, [key, ...rest]: string[], value: unknown): unknown => {
-    if (key === undefined) return value;
-    const old = (at ?? {}) as Changes;
-    const next = put(old[key], rest, value);
-    if (!Array.isArray(at)) return { ...old, [key]: next };
-    return Object.values({ ...old, [key]: next });
-  };
-  return Object.entries(changes).reduce((now, [at, value]) => put(now, at.split('.'), value), one);
-}
 
 /** The right script with these changes, read as a file of it is. */
 function scriptWith(changes: Changes) {

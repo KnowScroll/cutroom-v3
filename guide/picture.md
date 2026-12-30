@@ -10,7 +10,7 @@ Points and things
    - `[x, y]`, in px from the top left of the frame
    - `{ "on": "<circle>", "at": <degrees> }`, on the rim of a circle: 0 is right, 90 up, 180 left
    - `{ "x": "<point>", "y": "<point>" }`, as far across as the one and as far down as the other
-5. `things` are listed from back to front. `look` gives what makes a thing known without a name: its outline, parts and material, and a colour only where it matters. What has a name or moves alone is a thing of its own. `kind` is one of these:
+5. `things` are listed from back to front. `look` gives what makes a thing known without a name. Of an `object` that is the thing itself, never a plain shape in its place: what it is, its material and its state, and two or three details one knows it by. Of the others it is outline and line. A colour stands there only where it matters. What has a name or moves alone is a thing of its own. `kind` is one of these:
    - `line` goes straight from point to point, `curve` smoothly through them: a wave goes through its crests and troughs. `shape` is closed and filled.
    - `circle` and `object` have their middle as the one point in their list and a `size`, `[width, height]`: `"points": ["hub"], "size": [520, 520]`. In place of a number, `["hub", "rim"]` is as long as from one point to the other.
    - An `object` is one solid thing that is known by its outline, and nothing is known of its parts. So what spreads, flows, points or joins is a `line` or a `curve` of its own, and small things in great number are a `circle` that is there many times.

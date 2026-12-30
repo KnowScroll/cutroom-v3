@@ -12,29 +12,29 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 94 | 40 | 41 | 13 | 0 |
-| STARTED | 11 | 9 | 2 | 0 | 0 |
+| TAKEN | 121 | 57 | 50 | 14 | 0 |
+| STARTED | 12 | 8 | 4 | 0 | 0 |
 | PLANNED | 4 | 0 | 3 | 1 | 0 |
-| IN NAME ONLY | 32 | 16 | 14 | 2 | 0 |
-| LEFT OUT | 162 | 48 | 53 | 28 | 33 |
+| IN NAME ONLY | 25 | 11 | 12 | 2 | 0 |
+| LEFT OUT | 141 | 37 | 44 | 27 | 33 |
 | all | 303 | 113 | 113 | 44 | 33 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 94 | 40 | 41 | 13 | 0 |
+| done | 121 | 57 | 50 | 14 | 0 |
 | #37 | 7 | 2 | 4 | 1 | 0 |
-| #47 | 37 | 22 | 15 | 0 | 0 |
-| #50 | 57 | 31 | 25 | 1 | 0 |
+| #47 | 7 | 4 | 3 | 0 | 0 |
+| #50 | 59 | 32 | 26 | 1 | 0 |
 | #52 | 12 | 6 | 4 | 1 | 1 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
 | #61 | 9 | 1 | 8 | 0 | 0 |
 | later (plan) | 14 | 3 | 4 | 4 | 3 |
-| not for us | 37 | 0 | 2 | 6 | 29 |
-| open | 17 | 0 | 1 | 16 | 0 |
+| not for us | 39 | 0 | 4 | 6 | 29 |
+| open | 16 | 0 | 1 | 15 | 0 |
 | all | 303 | 113 | 113 | 44 | 33 |
 
 ## Files
@@ -57,7 +57,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | - | - | - | - | - | - | - |
 | S1 | Show real things from their source; draw only what has none | SKILL:16 | IN NAME ONLY | HIGH | D10, "later" | later: plan 12 to 14 |
 | S2 | Search the registry before hand-writing an effect, chart or card; our offered pieces can give little of what they are for | SKILL:16, data:15 | IN NAME ONLY | HIGH | "the script has all that is seen" | #50 |
-| S3 | Read the file of the kind of film first, then story, then spec | SKILL:50,64-79 | LEFT OUT | HIGH | D13 promises a kind-of-reel file (plan 16) | #47 |
+| S3 | Read the file of the kind of film first, then story, then spec | SKILL:50,64-79 | TAKEN | HIGH | the storyline says its kind first; each kind has guides of its own (`guide/cast.md`, `guide/picture.md`); two kinds so far | done |
 | S4 | Remake a video; an episode in a proven style; a film's style on a new topic | SKILL:66-68, look:21-23 | LEFT OUT | MEDIUM | D14, not designed yet | later: plan 19 |
 | S5 | One file for each scene; colours and fonts as variables | SKILL:14,41, look:54-69 | TAKEN | LOW |  | done |
 | S6 | Studio variables, memory, preview, app, capture, Figma, guides for the editor | SKILL:8,37-43,47-60, look:15-17 | LEFT OUT | does not apply | only what a person in the loop needs | not for us: needs an editor or a person |
@@ -67,33 +67,33 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
 | S7 | One thing, in one line; what is remembered, in the viewer's words | story:9-10, explainer:3 | TAKEN | HIGH |  | done |
-| S8 | One viewer doing one real task is the spine | story:11 | LEFT OUT | HIGH | none given | #47 |
-| S9 | One real piece of data travels from hook to payoff | story:11, explainer:14 | LEFT OUT | MEDIUM | none given | #47 |
+| S8 | One viewer doing one real task is the spine | story:11 | TAKEN | HIGH | asked for in `opens` (`guide/idea.md`) | done |
+| S9 | One real piece of data travels from hook to payoff | story:11, explainer:14 | TAKEN | MEDIUM | as one of the devices | done |
 | S10 | Every claim traces to a source; a number without one is left out or marked | story:12-13,87, explainer:28, data:7 | IN NAME ONLY | HIGH | a number not sure of is left out | later: plan 10 |
-| S11 | Check the science and logic of each step before animating | explainer:29 | IN NAME ONLY | HIGH | none given | #47 |
-| S12 | Three storylines that are three different films, then one | story:17 | STARTED | HIGH | was "for a person to pick"; HyperFrames also has the case without a person | #47 |
-| S13 | Five or more ideas first; keep the three that differ most; one is bold | story:17 | LEFT OUT | HIGH | none given | #47 |
-| S14 | A storyline says its first two seconds, beats, look and sound | story:19-23 | LEFT OUT | HIGH | none given | #47 |
-| S15 | Pick the one a stranger follows and remembers, before the most striking picture | story:25 | LEFT OUT | HIGH | none given | #47 |
-| S16 | Save all three, so a later turn can switch; name the other two | story:27,30 | LEFT OUT | LOW |  | open |
+| S11 | Check the science and logic of each step before animating | explainer:29 | TAKEN | HIGH | a call each for logic and facts, which did not write the story; `facts` has no source to look into | done |
+| S12 | Three storylines that are three different films, then one | story:17 | TAKEN | HIGH | `guide/idea.md`; the model picks, and the sketch page names the two others | done |
+| S13 | Five or more ideas first; keep the three that differ most; one is bold | story:17 | TAKEN | HIGH | `guide/idea.md` | done |
+| S14 | A storyline says its first two seconds, beats, look and sound | story:19-23 | TAKEN | HIGH | without the sound: the reels are silent so far | done |
+| S15 | Pick the one a stranger follows and remembers, before the most striking picture | story:25 | TAKEN | HIGH | `take` in `guide/idea.md` | done |
+| S16 | Save all three, so a later turn can switch; name the other two | story:27,30 | TAKEN | LOW | all of them in `idea.json`; the sketch page names those not taken | done |
 | S17 | Show the three and stop until the person picks | story:29 | LEFT OUT | does not apply | no step waits for a person | not for us: no step waits for a person |
-| S18 | Devices: a moment in a day, a character does the work, one object across, before and after, and so on | story:33-43 | STARTED | HIGH | "for later" | #47 |
+| S18 | Devices: a moment in a day, a character does the work, one object across, before and after, and so on | story:33-43 | TAKEN | HIGH | `guide/idea.md`; without those about a product or a brand | done |
 | S19 | Device: the object is the explanation | story:44, explainer:11 | TAKEN | HIGH | the one device we took, for every subject | done |
 | S20 | Forms: one take, object to object, endless zoom, flight, match cuts, split screen, rebuild, cut on the beat | story:46-55 | LEFT OUT | HIGH | "for later" | #50 |
 | S21 | All plain cuts means the forms were not tried | story:57 | IN NAME ONLY | HIGH | plain cuts on one drawing (#37) | #50 |
-| S22 | Before and after: the new side calm, the old side churns | story:40,57 | LEFT OUT | MEDIUM | none given | #47 |
+| S22 | Before and after: the new side calm, the old side churns | story:40,57 | TAKEN | MEDIUM | as one of the devices | done |
 | S23 | Frame 0 is the thumbnail, never empty | story:61, vertical:11 | TAKEN | HIGH |  | done |
 | S24 | At frame 0 the line is on screen already | vertical:11 | IN NAME ONLY | MEDIUM | none given | #50 |
-| S25 | The first two seconds are the densest and open on a real moment, a question or the thing working | story:61, vertical:12 | IN NAME ONLY | HIGH | design §7 claims "hook in 2 s" | #47 |
-| S26 | Let the old way, or the wrong idea, fail on screen first | story:61,70 | LEFT OUT | MEDIUM | none given | #47 |
-| S27 | Beats with shares: hook, tension, reveal, proof, payoff, claim | story:63-75 | IN NAME ONLY | MEDIUM | lost on the way | #47 |
-| S28 | The payoff is the biggest visual moment, once, 60 to 80% in, with stillness before it | story:73, motion.md:30 | LEFT OUT | HIGH | none given | #47 |
-| S29 | The process runs fast, the payoff at normal speed | story:77 | LEFT OUT | MEDIUM | none given | #47 |
-| S30 | Several worlds, each with its own ground, light and scale | story:81 | STARTED | HIGH | one place through the reel | #47 |
+| S25 | The first two seconds are the densest and open on a real moment, a question or the thing working | story:61, vertical:12 | STARTED | HIGH | a moment and its question open the story; what moves in the first two seconds comes with the steps | #47 |
+| S26 | Let the old way, or the wrong idea, fail on screen first | story:61,70 | TAKEN | MEDIUM | in `beats`: the need, or the wrong idea, which fails before his eyes | done |
+| S27 | Beats with shares: hook, tension, reveal, proof, payoff, claim | story:63-75 | TAKEN | MEDIUM | in `beats`; code works out the lengths from what happens, the biggest and the last scene stay longer | done |
+| S28 | The payoff is the biggest visual moment, once, 60 to 80% in, with stillness before it | story:73, motion.md:30 | STARTED | HIGH | once, its place checked, its main one the largest by code; the stillness before it is A11 | #50 |
+| S29 | The process runs fast, the payoff at normal speed | story:77 | STARTED | MEDIUM | the biggest scene has a second more; how fast the rest goes comes with the steps | #47 |
+| S30 | Several worlds, each with its own ground, light and scale | story:81 | TAKEN | HIGH | `places` of a story with figures | done |
 | S31 | Enter each world through an object; one home to return to; one carrier for the eye | story:81, launch:33 | LEFT OUT | HIGH | none given | #50 |
 | S32 | Reading time: 0.5 s and 0.3 s a word; last line 2 s; up to 10 words | story:85, explainer:23, spec:48 | TAKEN | HIGH |  | done |
 | S33 | Show, don't list: no bullets, no three cards | story:86, explainer:34 | TAKEN | MEDIUM |  | done |
-| S34 | Things that repeat get an idea and a layout each | story:86 | LEFT OUT | MEDIUM | run 17: holds for one diagram | #47 |
+| S34 | Things that repeat get an idea and a layout each | story:86 | TAKEN | MEDIUM | `happens` in `guide/cast.md`; a diagram still grows as one | done |
 | S35 | Banned phrases; never "Introducing" first | story:87 | IN NAME ONLY | LOW |  | open |
 | S36 | The lines alone tell it; the pictures alone tell it | story:88 | TAKEN | HIGH |  | done |
 | S37 | Voice only when asked; the screen never repeats the sentence | story:89 | LEFT OUT | LOW | silent today | later: plan 7 to 9 |
@@ -110,7 +110,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | - | - | - | - | - | - | - |
 | S44 | Every adjective becomes a number | spec:3-5,30-39 | TAKEN | MEDIUM |  | done |
 | S45 | A look that turns the story's things into abstract shapes has failed | spec:7 | STARTED | HIGH | objects are asked for as the thing itself (`guide/describe.md`); which things a story shows is open | #47 |
-| S46 | GOAL: what the viewer feels at the end | spec:12 | LEFT OUT | MEDIUM | never tried with a cheap model | #47 |
+| S46 | GOAL: what the viewer feels at the end | spec:12 | TAKEN | MEDIUM | `feels` in `guide/idea.md` | done |
 | S47 | TIME and SHOTS: one line a shot, one hero move, what is read and when | spec:14,24, storyboard-format:41 | TAKEN | HIGH |  | done |
 | S48 | SHOTS: how a shot hands off to the next | spec:25 | IN NAME ONLY | MEDIUM |  | #50 |
 | S49 | LOOK: ground texture with its amount; the medium with numbers; light, shadow, grain | spec:15-18 | IN NAME ONLY | HIGH | against the flat ink look | #53 |
@@ -148,16 +148,16 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
-| S73 | Open on a person, place or situation, and the question they ask | explainer:7 | IN NAME ONLY | HIGH | run 17: the picture is ours (one maths reel) | #47 |
-| S74 | The device enters inside that situation; the film returns to the person with the answer | explainer:7 | LEFT OUT | HIGH | same | #47 |
+| S73 | Open on a person, place or situation, and the question they ask | explainer:7 | TAKEN | HIGH | `opens` and the first scene of a story with figures | done |
+| S74 | The device enters inside that situation; the film returns to the person with the answer | explainer:7 | TAKEN | HIGH | asked for, and checked: somebody of the first scene is in the last one | done |
 | S75 | One diagram that grows, a part a beat | explainer:12 | TAKEN | HIGH | the only device, for every subject | done |
 | S76 | The camera tours the object: cutaway, exploded view, dive in | explainer:11, data:14, 3d:14 | LEFT OUT | HIGH | a move of all things does it roughly | #50 |
 | S77 | Each step morphs out of the last | explainer:13, launch:28 | IN NAME ONLY | MEDIUM | none given | #50 |
-| S78 | Shapes of information (number, myth, before and after, ...): pick the shape, then the picture | explainer:16-18 | IN NAME ONLY | HIGH | lost on the way | #47 |
+| S78 | Shapes of information (number, myth, before and after, ...): pick the shape, then the picture | explainer:16-18 | TAKEN | HIGH | `shape` in `guide/idea.md`; not the quote and the chapter card, which show words only | done |
 | S79 | Labels on the part, appearing with it; no legend | explainer:24, data:11 | TAKEN | HIGH |  | done |
 | S80 | End on the one idea in one line; no brand card | explainer:30 | TAKEN | HIGH |  | done |
 | S81 | Tells: whole diagram at once, icons in circles | explainer:34 | TAKEN | MEDIUM |  | done |
-| S82 | A character carries the film, gives each cut its cause and the jokes | character:3, story:36 | STARTED | HIGH | research advised a rigged kit, never tried | #47 |
+| S82 | A character carries the film, gives each cut its cause and the jokes | character:3, story:36 | STARTED | HIGH | figures carry the story and the ways from picture to picture; jokes are not asked for | #47 |
 | S83 | Acting: anticipation, squash, new face, settle; hold the reaction | character:7,8,14 | STARTED | HIGH | none given | #50 |
 | S84 | Idle breath and blink are life in a character | character:8 | LEFT OUT | HIGH | sound for diagrams, wrong for a cast | #37 |
 | S85 | Parts are offset, head leads; feet on the ground, eyes on what they look at | character:9-10 | LEFT OUT | MEDIUM | none given | #50 |
@@ -174,8 +174,8 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
 | S93 | Words and subject inside y 288-1248, x 120-888 | vertical:7 | TAKEN | HIGH | D25 | done |
-| S94 | The question arrives in the first beat; the picture hooks without sound | vertical:12-13 | IN NAME ONLY | HIGH | see S25 | #47 |
-| S95 | One subject, centred, stacked; side by side rebuilt as a sequence | vertical:17 | IN NAME ONLY | MEDIUM | run 17 (one reel) | #47 |
+| S94 | The question arrives in the first beat; the picture hooks without sound | vertical:12-13 | TAKEN | HIGH | the first scene says no fact, it asks (checked) | done |
+| S95 | One subject, centred, stacked; side by side rebuilt as a sequence | vertical:17 | LEFT OUT | MEDIUM | figures stand on one ground, beside or behind each other, as large as the width allows; a diagram compares side by side (run 17) | not for us |
 | S96 | Titles 4 to 9% of the height, about 5 words a line | vertical:18, motion.md:29 | IN NAME ONLY | HIGH | the old reason does not hold: most lines come out at 2.9% | #53 |
 | S97 | Shots of 1 to 2 s; the payoff before the swipe | vertical:23 | LEFT OUT | LOW | owner: reels are too fast | not for us: owner found the reels too fast |
 | S98 | Outside the safe area only decoration, but it is filled | vertical:7 | IN NAME ONLY | MEDIUM | our prompt asks for few quiet shapes | #37 |
@@ -195,13 +195,13 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S107 | Find a point in an image (`locate.mjs`) | film:48 | LEFT OUT | does not apply | no images yet | not for us: no images yet |
 | S108 | Real product UI, cursor, end card | launch:5-13,23-29,37 | LEFT OUT | does not apply | design §7: product advice | not for us: product and brand |
 | S109 | What is shared is real people and real results | launch:3 | LEFT OUT | MEDIUM | none given | open |
-| S110 | Establish the whole, isolate the part, return it with its result | launch:17-21 | LEFT OUT | MEDIUM | dropped with the launch file, as brand advice | #47 |
+| S110 | Establish the whole, isolate the part, return it with its result | launch:17-21 | TAKEN | MEDIUM | in `beats` | done |
 | S111 | Song structure, lyrics | music:5-16 | LEFT OUT | does not apply | no track | not for us: no track |
 | S112 | A physical medium carries a film further than effects | music:20 | LEFT OUT | HIGH | none given; counted with S65 | #53 |
 | S113 | 3D: simulate once, one hero, light with numbers | 3d:5-21 | LEFT OUT | does not apply | D1 | not for us: no 3D now (D1) |
 | S114 | Stills of each shot before anything is animated | storyboard:9-12 | TAKEN | HIGH | as sketches, and with the real drawings (`script --draw`) | done |
 | S115 | The board page, notes on frames, approval | storyboard:13-36 | LEFT OUT | does not apply | needs a person | not for us: needs a person |
-| S116 | Plan fields `message`, `arc`, `audience` | storyboard-format:15-17 | LEFT OUT | MEDIUM | none given | #47 |
+| S116 | Plan fields `message`, `arc`, `audience` | storyboard-format:15-17 | TAKEN | MEDIUM | as `claim`, `shape` and `beats`; the audience is always somebody who knows nothing about it | done |
 | S117 | Plan fields `reads`, `duration`, a line a frame | storyboard-format:24-41 | TAKEN | HIGH |  | done |
 
 ## Media
@@ -221,13 +221,13 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
 | S125 | Two passes: story, then picture, which may not change it | story-design, visual-design | TAKEN | HIGH |  | done |
-| S126 | The gate without a person: what subject, feeling and surface look like; five concepts, some improbable | pitch-round:11-24,34-36 | LEFT OUT | HIGH | answers "a person picks"; never noted | #47 |
-| S127 | Four structures (concept, how-to, list, story): choose one | story-design:61-74 | LEFT OUT | HIGH | never tried | #47 |
-| S128 | Nine kinds of hook; no generic definition to open | story-design:112-128 | LEFT OUT | HIGH | our example does that | #47 |
-| S129 | Clarity techniques and a feeling for each beat | story-design:130-154 | LEFT OUT | MEDIUM | never tried | #47 |
-| S130 | Value by the second beat; delete-the-evidence test | story-spine:11-18 | LEFT OUT | MEDIUM | none given | #47 |
-| S131 | Props come from the subject: if one could stand in another video, swap it | story-spine:39-43 | LEFT OUT | HIGH | none given; counted with S67 | #47 |
-| S132 | Three framings or more; three depth layers; stack in portrait | visual-design:84-99 | LEFT OUT | MEDIUM | for another kind of film | #47 |
+| S126 | The gate without a person: what subject, feeling and surface look like; five concepts, some improbable | pitch-round:11-24,34-36 | TAKEN | HIGH | `guide/idea.md`; not the question on the surface, which is always a phone, nor the check of silhouettes | done |
+| S127 | Four structures (concept, how-to, list, story): choose one | story-design:61-74 | TAKEN | HIGH | as `shape`; not the list of equal items, which explains nothing | done |
+| S128 | Nine kinds of hook; no generic definition to open | story-design:112-128 | TAKEN | HIGH | no definition opens; of the nine kinds one, a situation with its question: there is no voice for the others | done |
+| S129 | Clarity techniques and a feeling for each beat | story-design:130-154 | TAKEN | MEDIUM | comparison, belief against reality, the return to the beginning, in devices, shapes and beats; one feeling for the film, none for each beat | done |
+| S130 | Value by the second beat; delete-the-evidence test | story-spine:11-18 | LEFT OUT | MEDIUM | the claim comes last, as in story:73-75; its test, whether the pictures alone prove it, is in `guide/logic.md` | not for us |
+| S131 | Props come from the subject: if one could stand in another video, swap it | story-spine:39-43 | TAKEN | HIGH | `look` in `guide/idea.md` | done |
+| S132 | Three framings or more; three depth layers; stack in portrait | visual-design:84-99 | STARTED | MEDIUM | a row behind, a row in front and the place; the biggest one nearer; other framings come with the camera; stacking: S95 | #50 |
 | S133 | One look and movement text for the whole film, written once | visual-design:101-110 | TAKEN | MEDIUM |  | done |
 | S134 | 22 shot shapes with times (camera journey, comparison, count-up, ...) | blueprints-index:7-96 | LEFT OUT | HIGH | none fits a diagram: true for maths only; counted with S20 | #50 |
 | S135 | 48 movement recipes | hyperframes-animation/rules/ | TAKEN | MEDIUM | three taken; see I4 | done |
@@ -426,7 +426,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | H1 | A mood changes through a take | character:7 | LEFT OUT | HIGH | was: diagram parts only; void since #47 | #50 |
 | H2 | Squash, stretch, overshoot, follow-through | character:8 | LEFT OUT | HIGH | same | #50 |
 | H3 | Never all parts at once by one amount; head leads | character:9 | STARTED | HIGH | one line in `guide/moves.md`, no recipe | #50 |
-| H4 | Feet on the ground, hands on props, eyes on the thing | character:10 | STARTED | MEDIUM | contact is asked of stills only | #47 |
+| H4 | Feet on the ground, hands on props, eyes on the thing | character:10 | STARTED | MEDIUM | code puts feet on the ground and held things into hands; eyes on the thing come with the steps | #47 |
 | H5 | Play the action fast, then hold the reaction | character:14 | LEFT OUT | MEDIUM | none | #50 |
 | H6 | A rig: arm, eye and mouth states as keyed values | character:18 | STARTED | HIGH | head, arms, eyes and mouth are groups with joints; their states are open | #47 |
 | H7 | Line boil | character:19 | LEFT OUT | LOW | steady ink is our look | #53 |

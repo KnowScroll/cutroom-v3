@@ -50,7 +50,8 @@ void test('a file changes one step, its calls go by it, and the other steps stay
     'thinking "low" runs as "on" on MiniMax-M3',
     `thinking "medium" runs as "high" on ${COMMANDCODE}`,
   ]);
-  const claude = settings({ steps: { plan: { thinkingLimit: 100 } } });
+  const [plan, none] = [{ thinkingLimit: 100 }, { thinkingLimit: null }];
+  const claude = settings({ steps: { plan, logic: none, facts: none } });
   assert.deepEqual(loadConfig({ CUTROOM_LLM_MODEL: 'claude-sonnet-5-6' }, claude).notes, [
     'thinking "off" runs as "low" on claude-sonnet-5-6',
     'thinkingLimit does nothing for the plan step: claude-sonnet-5-6 sends no thinking to count',
@@ -91,7 +92,7 @@ void test('an unknown option or a bad value is refused with its name', () => {
       { steps: { plan: { thinkng: 'low' } } },
       /unknown name "thinkng"\. The names here are model, .*\n.*at steps\.plan/,
     ],
-    [{ steps: { paint: {} } }, /unknown name "paint"\. The names here are plan, picture/],
+    [{ steps: { paint: {} } }, /unknown name "paint"\. The names here are idea, logic/],
     [{ apiKey: 'x' }, /unknown name "apiKey".*have no place here/],
     [{ reel: { seconds: 200 } }, /at reel\.seconds/],
     // A byte order mark before it is no part of the JSON.

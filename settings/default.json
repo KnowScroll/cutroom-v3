@@ -8,6 +8,19 @@
     "thinkingLimit": null
   },
   "steps": {
+    "idea": {},
+    "logic": {
+      "thinking": "low",
+      "thinkingLimit": 8000
+    },
+    "facts": {
+      "thinking": "low",
+      "thinkingLimit": 8000
+    },
+    "cast": {
+      "returns": 2
+    },
+    "words": {},
     "plan": {
       "returns": 2
     },
@@ -31,6 +44,19 @@
     "seconds": 20,
     "fewestScenes": null,
     "mostScenes": null,
+    "story": {
+      "kind": null,
+      "ideas": 5,
+      "storylines": 3,
+      "wordings": 4,
+      "mostCast": 6,
+      "mostPlaces": 3,
+      "mostOnGround": 3,
+      "ways": ["cut", "slide", "dive", "pull-out"],
+      "cuts": 0.34,
+      "biggestFrom": 0.6,
+      "biggestTo": 0.8
+    },
     "writer": "scenes",
     "secondLook": true,
     "fixes": {

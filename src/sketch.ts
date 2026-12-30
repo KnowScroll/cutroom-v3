@@ -18,7 +18,9 @@ import {
 } from './page.ts';
 import { coloursOf, strokesOf } from './paint.ts';
 import type { Finding } from './script-check.ts';
-import type { Place, Script, ScriptScene, Step } from './script.ts';
+import type { Place, Script, ScriptScene, Step, Way } from './script.ts';
+import { stillsOf, type Still } from './stand.ts';
+import { isTale, type Tale } from './tale.ts';
 import {
   after,
   boxOf,
@@ -29,6 +31,7 @@ import {
   stateAt,
   statesOf,
   thingsIn,
+  type Sides,
   type State,
 } from './states.ts';
 
@@ -44,7 +47,7 @@ const SAYS = 'font-size: 36px; line-height: 1.05; text-align: center; color: var
 
 /** One picture of the script: a moment of a scene. */
 interface Moment {
-  scene: ScriptScene;
+  scene: Pick<ScriptScene, 'id' | 'text' | 'formula' | 'in'>;
   drawing: string;
   names: ScriptScene['names'];
   /** Under it, in html. */
@@ -53,6 +56,12 @@ interface Moment {
 
 /** Draws one thing as it stands in a state; `faded` is an attribute for all of it. */
 type Hand = (state: State, id: string, faded: string) => string;
+
+/** At the top of a box: so two of them with one middle can both be read. */
+function saidIn({ left, right, top }: Sides, says: string, faded = ''): string {
+  const wide = Math.max(LEAST_TEXT, right - left - 20);
+  return `<foreignObject x="${show((left + right - wide) / 2)}" y="${show(top + 8)}" width="${show(wide)}" height="1" overflow="visible"${faded}><p style="${SAYS}">${plain(says)}</p></foreignObject>`;
+}
 
 /** With a stage the objects are as they are drawn there, else an outline with their look in it. */
 function handOf(script: Script, look: Look, stage?: Stage): Hand {
@@ -77,10 +86,7 @@ function handOf(script: Script, look: Look, stage?: Stage): Hand {
       const inside = renamed(fitted(made, box), original, own);
       return `<g id="${own}-shape"${faded}><g transform="${standsAs(state, id, box)}">${inside}</g></g>`;
     }
-    // At the top of its box: so two of them with one middle can both be read.
-    const { left, right, top } = boxOf(state, [id]);
-    const wide = Math.max(LEAST_TEXT, right - left - 20);
-    return `<path id="${own}-shape" class="ink" fill="none" d="${formOf(state, id)}"${faded}/><foreignObject x="${show((left + right - wide) / 2)}" y="${show(top + 8)}" width="${show(wide)}" height="1" overflow="visible"${faded}><p style="${SAYS}">${plain(thing.look)}</p></foreignObject>`;
+    return `<path id="${own}-shape" class="ink" fill="none" d="${formOf(state, id)}"${faded}/>${saidIn(boxOf(state, [id]), thing.look, faded)}`;
   };
 }
 
@@ -130,6 +136,31 @@ function momentsOf(script: Script, look: Look, stage?: Stage): Moment[] {
       add(state, captions.join('<br>'));
     }
     return found;
+  });
+}
+
+/** Everybody of a story as a box with a face in it, and the ground they stand on. */
+function drawingOf({ stands }: Still, { figures }: Look): string {
+  // It begins where the row behind stands.
+  const ground = `M0 ${String(figures.ground - figures.behind.up)}H${String(FRAME.width)}V${String(FRAME.height)}H0Z`;
+  const all = stands.map(({ id, mood, box, face }) => {
+    const [wide, high] = [box.right - box.left, box.bottom - box.top];
+    const [across, down] = [(face.right - face.left) / 2, (face.bottom - face.top) / 2];
+    const paper = `<rect class="ink" x="${show(box.left)}" y="${show(box.top)}" width="${show(wide)}" height="${show(high)}" fill="var(--paper)" fill-opacity="0.9"/>`;
+    const round = `<ellipse cx="${show(face.left + across)}" cy="${show(face.top + down)}" rx="${show(across)}" ry="${show(down)}" fill="var(--follow)" fill-opacity="0.35"/>`;
+    return `${paper}${round}${saidIn(box, mood ? `${id}, ${mood}` : id)}`;
+  });
+  return `<path d="${ground}" fill="var(--ink)" fill-opacity="0.12"/>${all.join('')}`;
+}
+
+/** A story at both ends of each scene; where the picture goes on, its start was seen before. */
+function stillMoments(tale: Tale, look: Look): Moment[] {
+  return stillsOf(tale, look).flatMap((still, i) => {
+    const scene = tale.scenes[still.scene];
+    const isStart = i % 2 === 0;
+    if (!scene || (isStart && !scene.first)) return [];
+    const caption = isStart ? '<b>At its start</b>' : '<b>At its end</b>';
+    return [{ scene, drawing: drawingOf(still, look), names: [], caption }];
   });
 }
 
@@ -202,8 +233,36 @@ figure { width: 300px; margin: 0; }
 img { display: block; width: 300px; border: 1px solid #999; }
 figcaption { margin-top: 6px; font-size: 17px; }`;
 
+const inWords = (way: Way) =>
+  way.kind === 'cut'
+    ? 'A plain cut.'
+    : `By "${way.kind}", ${'to' in way ? `with "${way.to}"` : `to the ${way.side}`}.`;
+
+/** What is to be known before the first scene, and beside the pictures of each. */
+function textsOf(script: Script | Tale) {
+  const lines = (...all: string[]) => all.map((one) => `<p>${plain(one)}</p>`).join('\n');
+  if (!isTale(script)) {
+    return { before: lines(`Behind every scene: ${script.place}`), of: () => '' };
+  }
+  const cast = script.cast.map(({ id, is, never, look, moods, times }) => {
+    const faces = Object.entries(moods ?? {}).map(([mood, how]) => `${mood}: ${how}.`);
+    const many = times ? ` (${String(times)})` : '';
+    return `"${id}"${many} is ${is}: ${look}. ${faces.join(' ')} It never ${never}.`;
+  });
+  return {
+    before: lines(...cast, ...script.places.map(({ id, look }) => `Place "${id}": ${look}`)),
+    of: (i: number) => {
+      const scene = script.scenes[i];
+      if (!scene) return '';
+      const from = scene.way ? inWords(scene.way) : i > 0 ? 'The picture goes on.' : '';
+      return lines(`In "${scene.in}". ${from}`, scene.happens);
+    },
+  };
+}
+
 function htmlOf(
-  script: Script,
+  script: Script | Tale,
+  told: string[],
   moments: Moment[],
   pictures: string[],
   findings: Finding[],
@@ -215,6 +274,7 @@ function htmlOf(
   const undrawn = (stage?.plain ?? []).map(
     (id) => `<p class="wrong">Nobody could draw "${plain(id)}": a plain shape stands for it.</p>`,
   );
+  const texts = textsOf(script);
   const wrong = (id?: string) =>
     findings
       .filter(({ scene }) => scene === id)
@@ -235,6 +295,7 @@ function htmlOf(
     return `<section>
 <h2>Scene ${String(i + 1)}, ${show(scene.duration)} seconds</h2>
 <p>${plain(sentence)}</p>
+${texts.of(i)}
 ${wrong(scene.id)}
 <div class="row">${figures.join('\n')}</div>
 </section>`;
@@ -252,7 +313,8 @@ ${STYLE}
 <body>
 <h1>${plain(script.title)}</h1>
 <p>${about}</p>
-<p>Behind every scene: ${plain(script.place)}</p>
+${told.map((one) => `<p class="note">${plain(one)}</p>`).join('\n')}
+${texts.before}
 ${undrawn.join('\n')}
 ${wrong()}
 ${scenes.join('\n')}
@@ -397,15 +459,17 @@ export async function pictureTries(options: {
  */
 export async function sketchScript(options: {
   dir: string;
-  script: Script;
+  script: Script | Tale;
   look: Look;
   findings: Finding[];
   stage?: Stage | undefined;
+  /** What a reader should know of how the story was found, a line each. */
+  told?: string[];
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string | undefined;
 }): Promise<{ page: string; pictures: number }> {
-  const { dir, script, look, findings, stage, chrome } = options;
-  const moments = momentsOf(script, look, stage);
+  const { dir, script, look, findings, stage, told = [], chrome } = options;
+  const moments = isTale(script) ? stillMoments(script, look) : momentsOf(script, look, stage);
   const page = path.join(dir, 'script.html');
   const ground = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
   const own = sketchPage(script.title, moments, look, stage ?? { backdrop: ground });
@@ -419,7 +483,7 @@ export async function sketchScript(options: {
       const file = `${scene.id}-${String(nth)}.jpg`;
       writeFileSync(path.join(dir, 'sketch', file), Buffer.from(pictures[i] ?? '', 'base64'));
     }
-    const html = htmlOf(script, moments, pictures, findings, stage);
+    const html = htmlOf(script, told, moments, pictures, findings, stage);
     writeFileSync(page, html);
     const picture = await showOwn(opened, html, WIDTH);
     writeFileSync(path.join(dir, 'script.png'), Buffer.from(await picture('png', 0.75), 'base64'));
