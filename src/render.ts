@@ -9,6 +9,7 @@ import { DEFAULTS, type CheckSettings } from './config.ts';
 import { childEnv } from './env.ts';
 import { FPS, FRAME, show } from './frame.ts';
 import { lastLines } from './process.ts';
+import { addSounds, type Track } from './sound.ts';
 
 const VIDEO = 'out.mp4';
 const UNCHECKED = 'out.unchecked.mp4';
@@ -129,13 +130,16 @@ export async function renderVideo(options: {
   /** How long the reel must be. */
   seconds: number;
   checks?: CheckSettings;
+  /** The sounds to put under it; without them it has no sound track. */
+  track?: Track | undefined;
   /** For tests only: scripts that stand in for Chrome, FFmpeg and ffprobe. */
   chrome?: string;
   ffmpeg?: string;
   probe?: string;
   readyLimit?: number;
 }): Promise<Film> {
-  const { dir, seconds, checks = DEFAULTS.checks, chrome, ffmpeg, probe, readyLimit } = options;
+  const { dir, seconds, track, chrome, ffmpeg, probe, readyLimit } = options;
+  const { checks = DEFAULTS.checks } = options;
   const file = path.join(dir, UNCHECKED);
   const frames = framesIn(seconds);
   let waitingFor = 'Chrome';
@@ -175,6 +179,13 @@ export async function renderVideo(options: {
       cause: e,
     });
   }
+  // A mix that fails costs the sound and not the video: the file is as it was.
+  const silent = track
+    ? await addSounds(file, frames / FPS, track).then(
+        () => [],
+        (e: unknown) => [`the video has no sound, for the mix failed: ${lastLines(String(e))}`],
+      )
+    : [];
   const [wrong, notes] = await Promise.all([
     faults(file, seconds, probe),
     // A search that fails says nothing against the video.
@@ -186,7 +197,7 @@ export async function renderVideo(options: {
   ]);
   if (wrong.length > 0) throw new Error(`the video ${file} is wrong: ${wrong.join('; ')}`);
   renameSync(file, path.join(dir, VIDEO));
-  return { video: VIDEO, notes };
+  return { video: VIDEO, notes: [...silent, ...notes] };
 }
 
 /**

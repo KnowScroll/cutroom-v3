@@ -52,7 +52,7 @@ Estimates are agent working time, not promises; none is measured.
 | 25  | M9        | Reels for real KnowScroll scrolls                                                       |        | 23         | `needs-user`: the list of scrolls                                  |
 | 26  | M9        | Switch KnowScroll over                                                                  |        | 25         | the owner's                                                        |
 
-M7's sound effects are #52, taken forward.
+M7's sound effects are #52, taken forward and built (`src/sound.ts`); row 22 is the music and its levels.
 
 ## Parallel lanes
 

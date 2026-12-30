@@ -21,8 +21,8 @@ export const scriptOf = (count: number, more: Record<string, Scene> = {}): Scrip
           ? [{ id: 'bar', kind: 'line' as const, points: ['middle', 'end'], look: 'a bar' }]
           : []),
       ],
-      scenes: scenes.map(({ steps = [], names = [] }, i) => ({
-        first: i === 0 ? ['thing'] : undefined,
+      scenes: scenes.map(({ first, steps = [], names = [] }, i) => ({
+        first: first ?? (i === 0 ? ['thing'] : undefined),
         main: ['thing'],
         steps,
         names,

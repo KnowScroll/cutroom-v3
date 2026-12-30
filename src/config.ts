@@ -3,6 +3,14 @@ import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import { FRAME } from './frame.ts';
 import { DEFAULT_MODEL, MODELS, resolveLlm, runsAs } from './llm.ts';
+import {
+  EFFECTS,
+  EVENTS,
+  isSound,
+  type Effect,
+  type SoundEvent,
+  type SoundSettings,
+} from './sound.ts';
 
 /** The one list of the steps that call a model. */
 export const STEPS = [
@@ -88,6 +96,8 @@ export interface ReelSettings {
   wholeReelMaxTokens: number | null;
   /** Calls in flight per service; MiniMax never gets more than 4, whatever this says. */
   concurrency: number;
+  /** Effects on what happens (design, D4: no music). */
+  sound: SoundSettings;
 }
 
 /** What the checks and the look go by. A file named here is one of HyperFrames 0.10.79. */
@@ -192,6 +202,47 @@ export const DEFAULTS: {
     fixes: { check: 2, look: 2, secondLook: 1 },
     wholeReelMaxTokens: null,
     concurrency: 4,
+    // The volumes, the loudness and the gap are guesses nobody has heard yet; the hits are measured.
+    sound: {
+      on: true,
+      loudness: -15,
+      peak: -1.5,
+      gap: 1.2,
+      after: 1,
+      effects: {
+        pop: {
+          volume: 0.5,
+          takes: [
+            { file: 'pop-1.wav', hit: 0 },
+            { file: 'pop-2.wav', hit: 0 },
+            { file: 'pop-3.wav', hit: 0 },
+          ],
+        },
+        whoosh: {
+          volume: 0.6,
+          takes: [
+            { file: 'whoosh-1.wav', hit: 0.17 },
+            { file: 'whoosh-2.wav', hit: 0.157 },
+          ],
+        },
+        riser: { volume: 0.5, takes: [{ file: 'riser.wav', hit: 0.9 }] },
+        impact: { volume: 1, takes: [{ file: 'impact.wav', hit: 0 }] },
+        tick: { volume: 0.35, takes: [{ file: 'tick.wav', hit: 0 }] },
+      },
+      events: {
+        appear: ['pop'],
+        draw: [],
+        leave: [],
+        'point-out': [],
+        move: [],
+        copy: ['pop'],
+        turn: [],
+        travel: [],
+        row: ['tick'],
+        picture: ['whoosh'],
+        payoff: ['riser', 'impact'],
+      },
+    },
   },
   checks: {
     longestStill: 3,
@@ -236,6 +287,32 @@ const time = z.number().positive();
 const scenes = z.int().min(2).max(10).nullable();
 const some = z.int().min(1).max(10);
 const share = z.number().min(0).max(1);
+const volume = z.number().min(0).max(1);
+const effect = closed({
+  volume,
+  takes: z
+    .array(
+      z.strictObject({
+        file: z.string().refine(isSound, 'there is no such file of a sound'),
+        hit: z.number().min(0),
+      }),
+    )
+    .min(1),
+});
+const heard = z.array(z.enum(EFFECTS));
+const soundShape = closed({
+  on: z.boolean(),
+  loudness: z.number().min(-40).max(-5),
+  peak: z.number().min(-20).max(0),
+  gap: z.number().min(0),
+  after: z.int().min(0),
+  effects: closed(
+    Object.fromEntries(EFFECTS.map((name) => [name, effect])) as Record<Effect, typeof effect>,
+  ),
+  events: closed(
+    Object.fromEntries(EVENTS.map((name) => [name, heard])) as Record<SoundEvent, typeof heard>,
+  ),
+});
 const stepShape = closed({
   model: z.string().min(1),
   thinking: z.enum(LEVEL),
@@ -273,6 +350,7 @@ const fileShape = closed({
     fixes: closed({ check: count, look: count, secondLook: count }),
     wholeReelMaxTokens: z.int().min(1).nullable(),
     concurrency: z.int().min(1),
+    sound: soundShape,
   }),
   checks: closed({
     longestStill: time,
@@ -295,9 +373,13 @@ const fileShape = closed({
 interface File {
   all?: Partial<StepSettings>;
   steps?: Partial<Record<Step, Partial<StepSettings>>>;
-  reel?: Partial<Omit<ReelSettings, 'fixes' | 'story'>> & {
+  reel?: Partial<Omit<ReelSettings, 'fixes' | 'story' | 'sound'>> & {
     fixes?: Partial<ReelSettings['fixes']>;
     story?: Partial<StorySettings>;
+    sound?: Partial<Omit<SoundSettings, 'effects' | 'events'>> & {
+      effects?: Partial<Record<Effect, Partial<SoundSettings['effects'][Effect]>>>;
+      events?: Partial<SoundSettings['events']>;
+    };
   };
   checks?: Partial<CheckSettings>;
 }
@@ -450,6 +532,20 @@ function check(steps: Record<Step, StepSettings>, env: Variables): string[] {
   return [...notes];
 }
 
+/** An entry of the file changes what it names, down to one value of one effect. */
+function soundOf(given: NonNullable<File['reel']>['sound']): SoundSettings {
+  const { effects, events, ...whole } = DEFAULTS.reel.sound;
+  return {
+    ...whole,
+    ...given,
+    // Every effect of the list is there.
+    effects: Object.fromEntries(
+      EFFECTS.map((name) => [name, { ...effects[name], ...given?.effects?.[name] }]),
+    ) as SoundSettings['effects'],
+    events: { ...events, ...given?.events },
+  };
+}
+
 /** The settings of a run: the defaults, over them the file, over that the variables. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, file?: string): Config {
   const parsed = variables.safeParse(env);
@@ -467,6 +563,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file?: string):
     ...given.reel,
     fixes: { ...DEFAULTS.reel.fixes, ...given.reel?.fixes },
     story: { ...DEFAULTS.reel.story, ...given.reel?.story },
+    sound: soundOf(given.reel?.sound),
     ...(s.CUTROOM_WRITER === undefined ? {} : { writer: s.CUTROOM_WRITER }),
     ...(s.CUTROOM_CONCURRENCY === undefined ? {} : { concurrency: s.CUTROOM_CONCURRENCY }),
   };

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
@@ -12,9 +13,10 @@ import { createModels } from './model.ts';
 import { readLook, type Look, type Stage } from './page.ts';
 import { writeReel } from './reel.ts';
 import { renderVideo } from './render.ts';
+import { trackFor, type Track } from './sound.ts';
 import { writeScenes } from './scene.ts';
 import { findingsOf } from './script-check.ts';
-import { makeScript, type Script } from './script.ts';
+import { makeScript, readScript, type Script } from './script.ts';
 import { pictureScenes, sketchScript } from './sketch.ts';
 import {
   isTale,
@@ -281,8 +283,10 @@ async function make(args: string[]): Promise<void> {
   }
   say(`index.html: ${String(left.length)} errors left, ${String(cards.size)} plain cards`);
 
+  const track = trackFor(script, config.reel.sound, look);
+  say(soundSaid(track));
   const { video, notes } = await run.timed('render', () =>
-    renderVideo({ dir: run.dir, seconds, checks }),
+    renderVideo({ dir: run.dir, seconds, checks, track }),
   );
   run.setVideo(video);
   for (const note of notes) {
@@ -292,13 +296,35 @@ async function make(args: string[]): Promise<void> {
   say(path.join(run.dir, video));
 }
 
+const soundSaid = (track: Track | undefined) =>
+  track ? `${String(track.sounds.length)} sounds` : 'no sounds';
+
+/** The sounds of a saved run, by the settings of now and its plan.json; without one it is silent. */
+function savedTrack(dir: string): Track | undefined {
+  const { sound } = loadConfig().reel;
+  if (!sound.on) return undefined;
+  const plan = path.join(dir, 'plan.json');
+  if (!existsSync(plan)) {
+    say(`${plan} is not there, so the video has no sound`);
+    return undefined;
+  }
+  try {
+    return trackFor(readScript(plan), sound, readLook());
+  } catch (e) {
+    say(`${e instanceof Error ? e.message : String(e)}\nSo the video has no sound.`);
+    return undefined;
+  }
+}
+
 async function renderAgain(args: string[]): Promise<void> {
   const [dir, ...more] = args;
   if (dir === undefined || more.length > 0) throw new UsageError('render needs one run folder');
   const { checks } = loadConfig();
   const run = openRun(dir);
   const started = performance.now();
-  const { video, notes } = await renderVideo({ dir, seconds: run.secondsAsked, checks });
+  const track = savedTrack(dir);
+  say(soundSaid(track));
+  const { video, notes } = await renderVideo({ dir, seconds: run.secondsAsked, checks, track });
   run.addRender(video, secondsSince(started), notes);
   for (const note of notes) say(note);
   process.stdout.write(`${path.resolve(dir, video)}\n`);

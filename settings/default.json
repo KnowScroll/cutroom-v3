@@ -65,7 +65,86 @@
       "secondLook": 1
     },
     "wholeReelMaxTokens": null,
-    "concurrency": 4
+    "concurrency": 4,
+    "sound": {
+      "on": true,
+      "loudness": -15,
+      "peak": -1.5,
+      "gap": 1.2,
+      "after": 1,
+      "effects": {
+        "pop": {
+          "volume": 0.5,
+          "takes": [
+            {
+              "file": "pop-1.wav",
+              "hit": 0
+            },
+            {
+              "file": "pop-2.wav",
+              "hit": 0
+            },
+            {
+              "file": "pop-3.wav",
+              "hit": 0
+            }
+          ]
+        },
+        "whoosh": {
+          "volume": 0.6,
+          "takes": [
+            {
+              "file": "whoosh-1.wav",
+              "hit": 0.17
+            },
+            {
+              "file": "whoosh-2.wav",
+              "hit": 0.157
+            }
+          ]
+        },
+        "riser": {
+          "volume": 0.5,
+          "takes": [
+            {
+              "file": "riser.wav",
+              "hit": 0.9
+            }
+          ]
+        },
+        "impact": {
+          "volume": 1,
+          "takes": [
+            {
+              "file": "impact.wav",
+              "hit": 0
+            }
+          ]
+        },
+        "tick": {
+          "volume": 0.35,
+          "takes": [
+            {
+              "file": "tick.wav",
+              "hit": 0
+            }
+          ]
+        }
+      },
+      "events": {
+        "appear": ["pop"],
+        "draw": [],
+        "leave": [],
+        "point-out": [],
+        "move": [],
+        "copy": ["pop"],
+        "turn": [],
+        "travel": [],
+        "row": ["tick"],
+        "picture": ["whoosh"],
+        "payoff": ["riser", "impact"]
+      }
+    }
   },
   "checks": {
     "longestStill": 3,

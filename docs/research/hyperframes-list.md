@@ -12,30 +12,29 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 121 | 57 | 50 | 14 | 0 |
+| TAKEN | 129 | 62 | 53 | 14 | 0 |
 | STARTED | 12 | 8 | 4 | 0 | 0 |
-| PLANNED | 4 | 0 | 3 | 1 | 0 |
+| PLANNED | 6 | 1 | 4 | 1 | 0 |
 | IN NAME ONLY | 25 | 11 | 12 | 2 | 0 |
-| LEFT OUT | 141 | 37 | 44 | 27 | 33 |
-| all | 303 | 113 | 113 | 44 | 33 |
+| LEFT OUT | 132 | 31 | 40 | 30 | 31 |
+| all | 304 | 113 | 113 | 47 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 121 | 57 | 50 | 14 | 0 |
+| done | 129 | 62 | 53 | 14 | 0 |
 | #37 | 7 | 2 | 4 | 1 | 0 |
 | #47 | 7 | 4 | 3 | 0 | 0 |
 | #50 | 59 | 32 | 26 | 1 | 0 |
-| #52 | 12 | 6 | 4 | 1 | 1 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
 | #61 | 9 | 1 | 8 | 0 | 0 |
-| later (plan) | 14 | 3 | 4 | 4 | 3 |
-| not for us | 39 | 0 | 4 | 6 | 29 |
-| open | 16 | 0 | 1 | 15 | 0 |
-| all | 303 | 113 | 113 | 44 | 33 |
+| later (plan) | 16 | 4 | 5 | 4 | 3 |
+| not for us | 38 | 0 | 4 | 6 | 28 |
+| open | 20 | 0 | 1 | 19 | 0 |
+| all | 304 | 113 | 113 | 47 | 31 |
 
 ## Files
 
@@ -325,7 +324,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | C19 | Keep a version to go back to | review:42 | IN NAME ONLY | MEDIUM | each round of fixes keeps the best version of a scene (`settle` in `src/fix.ts`); none of the whole page, and the log does not name the one taken | #61 |
 | C20 | Small edit: look at just the change | review:5 | TAKEN | LOW |  | done |
 | C21 | Delivery note: measured, not measured, weakest shot | review:46-51 | LEFT OUT | LOW | none | open |
-| C22 | Measure the sound of the finished file | review:57-59 | LEFT OUT | does not apply | no sound yet | #52 |
+| C22 | Measure the sound of the finished file | review:57-59 | LEFT OUT | LOW | the mix is measured to set its level; the finished file is not read for sound | open |
 | C23 | Desktop handoff | review:61-64 | LEFT OUT | does not apply | product feature | not for us: HyperFrames product feature |
 | C24 | Path of one object drawn over time | motion:75-76 | LEFT OUT | MEDIUM | none; needs no browser for us | #50 |
 | C25 | Side by side with a reference video | motion:78 | LEFT OUT | does not apply | no reference | not for us: no reference video |
@@ -346,9 +345,9 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | D9 | The timeline does not move | lint:69 | TAKEN | HIGH | asked of each scene, on its pictures; `#pulse` is gone | done |
 | D10 | Text below the floor | lint:53 | TAKEN | MEDIUM | by fixed sizes | done |
 | D11 | First frame empty | lint:54 | TAKEN | MEDIUM |  | done |
-| D12 | Over 15 s and no sound | lint:55 | LEFT OUT | HIGH | none; counted with E1 | #52 |
+| D12 | Over 15 s and no sound | lint:55 | TAKEN | HIGH | effects are on by default, so no rule asks for them | done |
 | D13 | Blank span | lint:56 | TAKEN | LOW | on the script | done |
-| D14 | Audio file checks | lint:57-65 | LEFT OUT | does not apply | no sound | not for us: no audio files yet |
+| D14 | Audio file checks | lint:57-65 | LEFT OUT | LOW | the settings are refused when the file of a sound is not there; nothing else of a file is checked | open |
 | D15 | Movement asserted on the page | lint:92-118 | LEFT OUT | MEDIUM | a scene whose step nobody sees goes back when all stands still then; single movements are not asserted | #61 |
 | D16 | Measure at every start and end of a movement | lint:37 | LEFT OUT | MEDIUM | the page is measured at three moments of each scene and eight times a second for texts on each other, not where a movement starts and ends | #61 |
 | D17 | Findings that last are errors, passing ones notes | lint:69 | TAKEN | MEDIUM |  | done |
@@ -367,22 +366,23 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
-| E1 | Over 15 s, music and sounds on visible actions | sound:7 | LEFT OUT | HIGH | D4 speaks of music only | #52 |
-| E2 | Whoosh on a cut or a large fast card | sound:31 | LEFT OUT | HIGH | promised, lost from the plan | #52 |
-| E3 | Pop when a thing lands | sound:33 | LEFT OUT | HIGH | same | #52 |
-| E4 | Soft tick for text line by line | sound:32 | LEFT OUT | LOW | same | #52 |
-| E5 | Riser into impact once, on the payoff | sound:34 | LEFT OUT | HIGH | same | #52 |
+| E1 | Over 15 s, music and sounds on visible actions | sound:7 | PLANNED | HIGH | effects by rule are in (#52); music is not (D4) | later: plan 22 |
+| E2 | Whoosh on a cut or a large fast card | sound:31 | TAKEN | HIGH | on another picture: a `way` in, or more of what is seen changes than stays; no sound for a large fast move | done |
+| E3 | Pop when a thing lands | sound:33 | TAKEN | HIGH | on whatever appears or is copied, which is wider than a badge, chip or number; at most one moment in `gap` seconds | done |
+| E4 | Soft tick for text line by line | sound:32 | LEFT OUT | LOW | our words come at once; the tick is only for things that come one after another | open |
+| E5 | Riser into impact once, on the payoff | sound:34 | TAKEN | HIGH | on the first step of the scene that says the answer, until a script marks its biggest moment (#47) | done |
 | E6 | Click on a real cursor click | sound:30 | LEFT OUT | does not apply | no cursor | not for us: no cursor |
-| E7 | Few and exact, each with a cause on screen | sound:26 | LEFT OUT | MEDIUM | same as E2 | #52 |
-| E8 | The first strong hit lands one frame after the picture | sound:36 | LEFT OUT | MEDIUM | same as E2 | #52 |
-| E9 | Rotate two or three takes | sound:39 | LEFT OUT | MEDIUM | same as E2 | #52 |
-| E10 | Levels: hits over the bed, peak and loudness | sound:37,44 | LEFT OUT | MEDIUM | same as E2 | #52 |
-| E11 | Effects found without a key; files bundled (theirs are Pixabay licence; take CC0) | sfx:3-6 | LEFT OUT | HIGH | none | #52 |
+| E7 | Few and exact, each with a cause on screen | sound:26 | TAKEN | MEDIUM | draw, move, turn, travel, leave and point-out are silent | done |
+| E8 | The first strong hit lands one frame after the picture | sound:36 | TAKEN | MEDIUM | `after`, one frame; each take says where its hit is | done |
+| E9 | Rotate two or three takes | sound:39 | TAKEN | MEDIUM | three pops and two whooshes in turn; one riser, impact and tick | done |
+| E10 | Levels: hits over the bed, peak and loudness | sound:37,44 | PLANNED | MEDIUM | the peak is held at -1 dBTP; -16 to -14 LUFS is for a mix with a voice or music, so until then the peak decides, with no limiter | later: plan 22 |
+| E11 | Effects found without a key; files bundled (theirs are Pixabay licence; take CC0) | sfx:3-6 | TAKEN | HIGH | made by our own FFmpeg commands (THIRD_PARTY.md): the CC0 sites tried refused automated fetches | done |
 | E12 | Music by feel and tempo | sound:20, bgm | LEFT OUT | MEDIUM | D4, after the voice | later: plan 22 |
 | E13 | No music source: deliver silent and say so | sound:22 | LEFT OUT | LOW | none | open |
 | E14 | The voice is the clock | sound:14 | LEFT OUT | does not apply | D20, voice later | later: plan 8 |
 | E15 | The music is the clock; sound acts the story | sound:15-16 | LEFT OUT | LOW | until music | open |
-| E16 | Each story says its sound in one line | sound:9; storyboard-format:42 | LEFT OUT | LOW | same as E2 | open |
+| E16 | Each story says its sound in one line | sound:9; storyboard-format:42 | LEFT OUT | LOW | the table gives the sounds by rule; a story says nothing of them | open |
+| E17 | No synthesised tones, chimes or dings | sound:41 | LEFT OUT | LOW | our pop and impact have a short falling sine in them | open |
 
 ## F. Captions, overlays, other runtimes, page rules
 

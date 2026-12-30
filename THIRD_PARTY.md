@@ -35,3 +35,20 @@ Of the pieces that can run (design §6). Their words stay in the index, so the o
 
 - Licence unclear: `camera-shake` (its numbers are read from Unity Cinemachine presets, under the Unity Companion License), `text-shimmer` (adapted from an animation by jhey Tan, with no licence named).
 - Longer than a scene's writer takes: `avatar-match-cut`, `chatgpt-exchange`, `claude-exchange`, `code-morph`, `code-scroll`, `converge-to-mark`, `cursor-marquee-select`, `notes-reveal`, `shutter-slam`, `spain-map`, `us-map`, `us-map-bubble`, `us-map-flow`, `world-map`.
+
+## Sounds of our own
+
+`sounds/*.wav` are our own, made by these FFmpeg 8.1 commands from noise and sines; nothing was recorded or taken from anyone. Each ends with `-ac 1 -ar 48000 -c:a pcm_s16le -map_metadata -1 -fflags +bitexact -flags:a +bitexact <file>`.
+
+```sh
+# pop-1, pop-2 and pop-3 with F0 F1 = 720 240, 640 210, 800 270
+ffmpeg -f lavfi -i "aevalsrc='0.8*(1-exp(-t*3000))*exp(-t*55)*sin(2*PI*($F1*t+($F0-$F1)/90*(1-exp(-90*t))))+0.25*exp(-t*900)*(2*random(0)-1)':s=48000:d=0.11"
+# whoosh-1 and whoosh-2 with S1 S2 F1 F2 = 11 12 700 2600, 21 22 900 3200
+ffmpeg -f lavfi -i "anoisesrc=c=pink:r=48000:d=0.42:s=$S1:a=0.9" -f lavfi -i "anoisesrc=c=white:r=48000:d=0.42:s=$S2:a=0.5" -filter_complex "[0]bandpass=f=$F1:w=1.4:t=o,volume='if(lt(t,0.18),pow(t/0.18,2),pow(max(0,(0.40-t)/0.22),2))':eval=frame:precision=double[a];[1]bandpass=f=$F2:w=1.2:t=o,volume='if(lt(t,0.22),pow(t/0.22,3),pow(max(0,(0.42-t)/0.20),2))':eval=frame[b];[a][b]amix=inputs=2:normalize=0,asetnsamples=480,volume=2.2"
+# riser
+ffmpeg -f lavfi -i "anoisesrc=c=pink:r=48000:d=0.9:s=31:a=0.9" -f lavfi -i "anoisesrc=c=white:r=48000:d=0.9:s=32:a=0.5" -filter_complex "[0]bandpass=f=600:w=1.5:t=o,afade=t=in:d=0.6,afade=t=out:st=0.6:d=0.3:curve=tri[a];[1]highpass=f=2000,lowpass=f=7000,afade=t=in:d=0.9:curve=cub[b];[a][b]amix=inputs=2:normalize=0,afade=t=out:st=0.89:d=0.01,volume=1.6"
+# impact
+ffmpeg -f lavfi -i "aevalsrc='0.85*(1-exp(-t*2000))*exp(-t*9)*sin(2*PI*(65*t+(210-65)/28*(1-exp(-28*t))))':s=48000:d=0.55" -f lavfi -i "anoisesrc=c=brown:r=48000:d=0.55:s=41:a=1" -f lavfi -i "anoisesrc=c=white:r=48000:d=0.55:s=42:a=0.6" -filter_complex "[1]lowpass=f=900,volume='exp(-t*14)':eval=frame:precision=double[b];[2]bandpass=f=1800:w=2:t=o,volume='exp(-t*45)':eval=frame[c];[0][b][c]amix=inputs=3:normalize=0,afade=t=out:st=0.45:d=0.1,volume=0.6"
+# tick
+ffmpeg -f lavfi -i "aevalsrc='0.9*exp(-t*500)*(2*random(0)-1)':s=48000:d=0.03" -af "highpass=f=1800,lowpass=f=6000"
+```
