@@ -5,7 +5,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 ## Now
 
 - Started: 2026-12-28. Repository, labels and issues 1 to 6 created.
-- In flight: run 18, sin-cos-circle with B, all our own tools (started 12:37 on 2026-12-30, `sin-cos-r18-b`); #30 the HyperFrames package goes out (sonnet, `claude/30-package-out`)
+- In flight: run 18, sin-cos-circle with B, all our own tools (started 12:37 on 2026-12-30, `sin-cos-r18-b`). The owner changes the setup for agents in a session of their own (worktree `agent-setup`, branch `claude/agent-setup`): its pull request is reviewed and merged from here, then the new rules are read again
 - Next action: list run 18 for the owner; run 19 is the same plan with A (`--plan` with the plan.json of run 18, `--seconds 30`), both with thinking on for plan, stage, scene and fix. The owner decides between A and B after watching. The owner has a Command Code key with DeepSeek credits and wants B finished first: nothing with DeepSeek until the owner says so. The owner's rule for all of it: where something is unclear, do what HyperFrames does
 - Ruling (issue 6): **the owner makes it after watching** (2026-12-29); the orchestrator does not rule. The owner watched runs 4 and 5 and does not accept them: the explanation is muddled and things are missing. Run 1, with thinking, was much better.
 - The owner's verdict after watching (2026-12-29): run 10 is really good, run 11 is bad, run 12 is alright, run 13 is alright with a few issues. So the orchestrator's choice of run 11's setting for the two finals was wrong; run 10 had thinking for the plan, the stage, the scenes and the fixes, and not for the look. This is not yet the decision about A and B.
@@ -69,6 +69,7 @@ Kept by the orchestrator. Current after every merge and before every long wait.
 | 23 | #27 | c2016e9 | the video and the stills are made by our own code: three saved reels are the same to the eye as HyperFrames' (lowest 42.7 dB of 2,700 frames), 21 to 25 s against 25 to 31 s, 1.8 GB both; stills 3.3 s against 12.7 s |
 | 6, part 11 | #29 | f6ccc85 | version B beside A (`CUTROOM_WRITER=reel`): one call draws the stage and writes every scene in parts, only a faulty part goes back; `--plan` takes the plan of another run; A's prompts are unchanged to the letter; no model called yet |
 | 25 | #28 | d9c3c23 | our own checker (`src/audit.ts`, `src/lint.ts`, `src/inpage/`): the same findings as HyperFrames on 37 of 41 pages, the other four explained in the pull request; 18 saved pages in 51 s, before 446 s; 47 tests |
+| 30 | #31 | fae21b4 | the HyperFrames package is out: 155 packages fewer, no other version changed; `npm run check` passes without it (47 tests) |
 
 ## Notes for the orchestrator
 
