@@ -98,11 +98,13 @@ export function plainActs({ last, main, happens: reads }: PlanScene, start: Stan
     if (old.at !== at) return [{ ...told(id), do: 'go', at, ...(mood && { mood }) }];
     return mood && old.mood !== mood ? [{ ...told(id), do: 'become', mood }] : [];
   });
-  // First who leaves with empty hands, so that there is room; a new mood answers what has come.
+  // First who leaves with empty hands, so that there is room; a new mood answers what has come. Who
+  // holds something leaves, or is taken into a hand, only when that is out of his own.
   const rank = (step: Act) => {
-    if (step.do === 'leave') return step.what.some(hands) ? 3 : 0;
     if (step.do === 'become') return 4;
-    return 'at' in step && step.at in last ? 2 : 1;
+    const isTaken = 'at' in step && step.at in last;
+    if ((step.do === 'leave' || isTaken) && whoIn(step).some(hands)) return 3;
+    return step.do === 'leave' ? 0 : isTaken ? 2 : 1;
   };
   const all = [...leaves.map((id): Act => ({ ...told(id), do: 'leave' })), ...changes];
   if (all.length === 0) return [{ ...told(main), do: 'act', how: reads }];

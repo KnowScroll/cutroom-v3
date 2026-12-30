@@ -201,8 +201,9 @@ function mixOf(sounds: Sound[], from: number, seconds: number, gain: number): st
   });
   const all = sounds.map((_, i) => `[s${String(i)}]`).join('');
   const mix = `amix=inputs=${String(sounds.length)}:normalize=0:dropout_transition=0`;
-  // Never `apad` without an end: FFmpeg 8.1 then went on for ever in one of two runs.
-  const length = `atrim=end=${seconds.toFixed(5)},apad=whole_len=${String(Math.round(seconds * RATE))}`;
+  // FFmpeg 8.1's `amix` loses the time where its first sound ends, in one run of five. Then `apad`
+  // counts on from nonsense: the file ends too early, and without `whole_len` it never ends.
+  const length = `asetpts=N/SR/TB,atrim=end=${seconds.toFixed(5)},apad=whole_len=${String(Math.round(seconds * RATE))}`;
   return [...each, `${all}${mix},${length},volume=${gain.toFixed(2)}dB[mix]`].join(';');
 }
 

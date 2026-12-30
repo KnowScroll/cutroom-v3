@@ -181,6 +181,14 @@ const OTHERS: Changes[] = [
     'scenes.3.main': 'cook-2',
     'scenes.3.last': { sugar: { at: 'cook-2' }, 'cook-2': { at: 'floor', mood: 'hungry' } },
   },
+  // Who holds the sugar is himself taken into a hand, and the sugar too.
+  {
+    'scenes.3.main': 'bubble',
+    'scenes.3.last': {
+      ...{ bubble: { at: 'corner' }, 'cook-1': { at: 'bubble', mood: 'full' } },
+      sugar: { at: 'bubble' },
+    },
+  },
   {
     'places.1.spots.door': 'behind right',
     'scenes.3.main': 'cook-1',

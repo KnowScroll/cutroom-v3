@@ -16,7 +16,8 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Named, because the packages below fit no other: the key of their cache goes with it.
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,6 +25,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      # Ubuntu's mirror was too slow for the time limit twice: it is asked only without a cache.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ffmpeg
+        with:
+          path: ~/ffmpeg/*.deb
+          key: ffmpeg-ubuntu-26.04
+      - if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/ffmpeg/partial
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends --download-only -o Dir::Cache::archives="$HOME/ffmpeg" ffmpeg
+      - run: sudo dpkg -i ~/ffmpeg/*.deb
       - run: npm ci
       - run: npm run check
