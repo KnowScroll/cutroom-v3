@@ -1,9 +1,13 @@
 // Written after packages/cli/src/utils/ of HyperFrames v0.8.34 (Apache-2.0, THIRD_PARTY.md):
 // checkPipeline.ts, checkBrowser.ts and layoutAudit.ts. The limits, severities and words are theirs.
+// How long nothing changes is after its later version, as said there.
 import { readFileSync } from 'node:fs';
 import type { Page } from 'puppeteer-core';
 import { z } from 'zod';
-import { inChrome, type OpenPage } from './chrome.ts';
+import { frameOf, inChrome, type OpenPage } from './chrome.ts';
+import type { CheckSettings } from './config.ts';
+import { FPS, FRAME } from './frame.ts';
+import type { ScriptScene } from './script.ts';
 
 const severity = z.enum(['error', 'warning', 'info']);
 
@@ -221,23 +225,92 @@ function tooPale(measured: Measured[]): Raw[] {
   });
 }
 
-/** When nothing differs between any two moments, going to a second does not move the timeline. */
-function standsStill(seconds: number, prints: string[]): Raw[] {
-  const moved = prints.some((print) => print !== prints[0]) || !prints[0];
-  if (seconds < 3 || prints.length < 2 || moved) return [];
-  return [
-    {
-      ...found({
-        code: 'sweep_static',
-        severity: 'error',
-        message:
-          'Timeline did not advance under seek; every green verdict on this run is unreliable.',
-        time: 0,
-      }),
-      fixHint:
-        'Confirm the composition seeks a paused GSAP/CSS timeline under `data-*` timing attributes rather than only autoplaying.',
-    },
-  ];
+const STANDS = 'Nothing on screen changes in this time.';
+
+type Timed = Pick<ScriptScene, 'id' | 'start' | 'duration'>;
+const endOf = ({ start, duration }: Pick<Timed, 'start' | 'duration'>) => start + duration;
+
+/** A moment of the reel. Those with the same `state` show the same: nothing in the page changed. */
+interface Moment {
+  time: number;
+  state: number;
+}
+
+/** Moments of a scene that look the same. */
+interface Stretch {
+  from: number;
+  to: number;
+  /** The nearest moments that are known to look different, or the ends of the scene. */
+  after: number;
+  before: number;
+  /** Moments in it and right beside it that nobody has a picture of. */
+  unseen: Moment[];
+}
+
+/** `pictures` has what each state looks like, as far as a picture was taken. */
+function stretchesOf(moments: Moment[], pictures: Map<number, string>): Stretch[] {
+  const seen = moments.flatMap(({ state }, i) => {
+    const picture = pictures.get(state);
+    return picture === undefined ? [] : [{ i, picture }];
+  });
+  const firsts = seen.filter(({ picture }, n) => picture !== seen[n - 1]?.picture);
+  const timeOf = (i: number) => moments[Math.min(Math.max(i, 0), moments.length - 1)]?.time ?? 0;
+  return firsts.map(({ i: first }, n) => {
+    const next = firsts[n + 1]?.i ?? moments.length;
+    const last = seen.findLast(({ i }) => i < next)?.i ?? first;
+    return {
+      from: timeOf(first),
+      to: timeOf(last),
+      after: timeOf(seen.findLast(({ i }) => i < first)?.i ?? 0),
+      before: timeOf(next),
+      unseen: moments
+        .slice(Math.max(first - 1, 0), last + 2)
+        .filter(({ state }) => !pictures.has(state)),
+    };
+  });
+}
+
+/**
+ * Where nothing changes for a viewer. A whole scene is judged as HyperFrames judges a whole reel
+ * (`sweep_static`). They compare boxes first; we compare pictures only, because in run 10 a point
+ * moved under a sheet: its box moved, and nobody saw it.
+ */
+async function stillStretches(options: {
+  scenes: Timed[];
+  moments: Moment[];
+  pictures: Map<number, string>;
+  checks: CheckSettings;
+  take: (time: number) => Promise<string>;
+}): Promise<(Stretch & { scene: string })[]> {
+  const { scenes, moments, pictures, checks, take } = options;
+  const { longestStill, stillEnding } = checks;
+  const ending = Math.max(...scenes.map(endOf)) - stillEnding;
+  const isLong = (from: number, to: number) => Math.min(to, ending) - from > longestStill;
+  const own = scenes.map((scene) =>
+    moments.filter(({ time }) => {
+      const frame = frameOf(time) + 0.001;
+      return frame >= scene.start * FPS && frame < endOf(scene) * FPS;
+    }),
+  );
+  for (;;) {
+    const each = own.map((all) => stretchesOf(all, pictures));
+    const moves = each.some((all) => all.length > 1);
+    const isWhole = (all: Stretch[], i: number) =>
+      all.length === 1 && (!moves || (scenes[i]?.duration ?? 0) >= longestStill);
+    const [unsure] = each.flatMap((all, i) =>
+      all
+        .filter(({ after, before }) => isWhole(all, i) || isLong(after, before))
+        .flatMap(({ unseen }) => unseen),
+    );
+    if (!unsure) {
+      return scenes.flatMap(({ id }, i) => {
+        const all = each[i] ?? [];
+        const long = all.filter(({ from, to }) => isWhole(all, i) || isLong(from, to));
+        return long.map((one) => ({ ...one, scene: id }));
+      });
+    }
+    pictures.set(unsure.state, await take(unsure.time));
+  }
 }
 
 export interface Audit {
@@ -252,16 +325,18 @@ const LIMIT = 120;
 
 /**
  * Opens the page of `dir` and measures it at the moments of each group, and between them for texts
- * on each other. A group is judged by itself: how long a thing lasts, which of its moments are
- * measured for contrast (five at most) and whether anything moves.
+ * on each other and for how long nothing changes. A group is judged by itself: how long a thing
+ * lasts, and which of its moments are measured for contrast (five at most).
  */
 export async function auditPage(options: {
   dir: string;
-  seconds: number;
+  scenes: Timed[];
   groups: number[][];
+  checks: CheckSettings;
   chrome?: string | undefined;
 }): Promise<Audit> {
-  const { dir, seconds, groups, chrome } = options;
+  const { dir, scenes, groups, checks, chrome } = options;
+  const seconds = Math.max(...scenes.map(endOf));
   let now = 0;
   const runtime: Raw[] = [];
   return inChrome({ dir, limit: LIMIT, chrome }, async (open) => {
@@ -286,7 +361,13 @@ export async function auditPage(options: {
     const issues = z.array(issueShape);
     const go = async (time: number) => {
       now = time;
-      await goTo(time);
+      return goTo(time);
+    };
+    // As small as on a phone: what cannot be seen there does not move.
+    const seenNow = () => picture('jpeg', checks.phoneWidth / FRAME.width);
+    const take = async (time: number) => {
+      await go(time);
+      return seenNow();
     };
     const contrastAt = async (time: number) => {
       try {
@@ -299,16 +380,14 @@ export async function auditPage(options: {
     };
     const measure = async (moments: number[]) => {
       const layout: Issue[] = [];
-      const prints: string[] = [];
       const measured: Measured[] = [];
       const measuredAt = contrastMoments(moments);
       for (const time of moments) {
         await go(time);
         layout.push(...(await ask(issues, '__hyperframesLayoutAudit', { time })));
-        prints.push(await ask(z.string(), '__hyperframesLayoutGeometry'));
         if (measuredAt.includes(time)) measured.push(...(await contrastAt(time)));
       }
-      return { moments, layout, prints, measured };
+      return { moments, layout, measured };
     };
 
     // What cannot be loaded may say so only after a second or two; 3 s is HyperFrames' own limit.
@@ -318,16 +397,32 @@ export async function auditPage(options: {
     const seen = [];
     for (const moments of groups) seen.push(await measure(moments));
     const between: Issue[] = [];
+    const swept: Moment[] = [];
+    const pictures = new Map<number, string>();
+    let state = 0;
+    let due = 0;
     for (const time of overlapMoments(seconds)) {
-      await go(time);
+      if (await go(time)) state += 1;
+      swept.push({ time, state });
       between.push(...(await ask(issues, '__hyperframesOverlapAudit', { time })));
+      if (time < due) continue;
+      due = time + checks.stillEvery - 0.001;
+      if (!pictures.has(state)) pictures.set(state, await seenNow());
     }
+    const still = await stillStretches({ scenes, moments: swept, pictures, checks, take });
     return {
       runtime,
-      layout: seen.flatMap(({ moments, layout, prints }) => [
-        ...lasting([...layout, ...between.filter(({ time }) => !moments.includes(time))]),
-        ...standsStill(seconds, prints),
-      ]),
+      layout: [
+        ...seen.flatMap(({ moments, layout }) =>
+          lasting([...layout, ...between.filter(({ time }) => !moments.includes(time))]),
+        ),
+        ...still.map(({ scene, from, to }) => ({
+          ...found({ code: 'dead_stretch', severity: 'warning', message: STANDS, time: from }),
+          scene,
+          firstSeen: from,
+          lastSeen: to,
+        })),
+      ],
       contrast: seen.flatMap(({ measured }) => tooPale(measured)),
     };
   });

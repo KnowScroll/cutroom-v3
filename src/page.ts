@@ -340,7 +340,6 @@ export function style(look: Look): string {
 html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; overflow: hidden; }
 #root { position: relative; background: var(--paper); color: var(--ink); font-family: "${type.family}", sans-serif; }
 #backdrop, .clip, .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
-#pulse { position: absolute; width: 1px; height: 1px; }
 svg { display: block; overflow: visible; }
 .words { ${board} }
 .words span { display: inline-block; }
@@ -395,20 +394,6 @@ function fixed(look: Look): string {
 
 /** In a style attribute it would win even over the rules that no scene can change. */
 const IMPORTANT = /(?<=\sstyle=(?:"[^"]*|'[^']*))!\s*important/gi;
-
-/**
- * Makes `#pulse`, a point that paints nothing, jump once in every scene, between two moments of a
- * check. HyperFrames calls a timeline broken when no box differs between its moments, and plain
- * cards, or scenes that have landed, all stand still. No tween: a video frame is drawn anew
- * wherever one runs.
- */
-const pulse = (scenes: Shot[]) =>
-  scenes
-    .map(
-      ({ start, duration }, i) =>
-        `tl.set("#pulse", { x: ${String(i + 1)} }, ${show(start + 0.6 * duration)});`,
-    )
-    .join('\n');
 
 /**
  * Gives each thing the point it grows or turns around before any call moves it. When a later call
@@ -489,7 +474,6 @@ ${parts
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${show(seconds)}" ${size}>
 <div id="backdrop" data-layout-ignore><svg viewBox="${VIEW_BOX}">${ARROW_HEAD}${backdrop}</svg></div>
-<div id="pulse"></div>
 ${parts
   .map(({ scene, code, own, place }, i) => {
     const { from = 0 } = parts[i]?.change ?? {};
@@ -522,7 +506,8 @@ const follows = ${JSON.stringify(parts.flatMap(({ own }) => own.follow ?? []))};
 window.__timelines = window.__timelines || {};
 const tl = gsap.timeline({ paused: true });
 ${parts.map(({ scene, code, own, change }) => `// ${scene.id}\n${own.calls}\n${origins(code.js)}${early(code.js, scene.start, change?.lands)}${unspoilt(code.js)}`).join('\n')}
-${pulse(shots)}
+// It is as long as the reel, also when nothing moves: who waits for it waits for a length.
+tl.set({}, {}, ${show(seconds)});
 const formed = followPoints(tl, follows, ${String(FPS)});
 // The names are measured in their own type, which loads once something is laid out in it.
 document.body.getBoundingClientRect();

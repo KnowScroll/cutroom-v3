@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
+import { FRAME } from './frame.ts';
 import { DEFAULT_MODEL, MODELS, resolveLlm, runsAs } from './llm.ts';
 
 /** The one list of the steps that call a model. */
@@ -58,6 +59,47 @@ export interface ReelSettings {
   concurrency: number;
 }
 
+/** What the checks and the look go by. A file named here is one of HyperFrames 0.10.79. */
+export interface CheckSettings {
+  /** In seconds: how long nothing may change (craftAudit.ts, `dead_stretch`). */
+  longestStill: number;
+  /** In seconds at the end of the reel, where the picture may stand still (the same place). */
+  stillEnding: number;
+  /**
+   * In seconds from one picture to the next that it is compared with. Theirs is 0.5
+   * (verifyHolds.ts); at 1 the same was found on 4 saved pages, in less time.
+   */
+  stillEvery: number;
+  /** In seconds: how long the video may be empty, black included (blankSpan.ts). */
+  longestEmpty: number;
+  /**
+   * In dB: frames of the video that differ by less are the same. Measured on 7 saved videos: -70
+   * misses a small thing that moves (run 15), -90 takes the noise of the encoder for movement.
+   */
+  freezeNoise: number;
+  /** Of 255: an edge in the video fainter than this is none (framePixels.ts, as the next). */
+  faintestEdge: number;
+  /** A frame with fewer pixels on an edge is empty. */
+  fewestEdgePixels: number;
+  /** Whether someone who is told nothing says first what the stills show. */
+  stranger: boolean;
+  /**
+   * In seconds: then the look goes on without the stranger. Measured: a look took 2 to 8 s in 11
+   * runs, and 172 to 285 s in 4 where the model thought: thinking in `look` needs a longer limit.
+   */
+  strangerLimit: number;
+  /** In seconds after a scene's picture stands (snapshotReview.ts, as all that follow). */
+  afterStart: number;
+  /** In seconds after a change to another picture; the last still before it is as near to it. */
+  afterCut: number;
+  /** Stills of a scene's main step, evenly spread over it. Theirs are 8; issue #51 asks for 3. */
+  duringStep: number;
+  /** In seconds: a still nearer than this to another one is not taken. Theirs is 0.05. */
+  stillsApart: number;
+  /** In px: how wide these stills are. The two of a scene's hold are 540. */
+  phoneWidth: number;
+}
+
 /**
  * Every setting, in the file's form (settings/default.json); a step takes `all` but for what it names.
  * Thinking off is the owner's choice of 2026-12-29, not settled: run 1, with it everywhere, took
@@ -67,6 +109,7 @@ export const DEFAULTS: {
   all: StepSettings;
   steps: Record<Step, Partial<StepSettings>>;
   reel: ReelSettings;
+  checks: CheckSettings;
 } = {
   all: {
     model: DEFAULT_MODEL,
@@ -98,6 +141,22 @@ export const DEFAULTS: {
     wholeReelMaxTokens: null,
     concurrency: 4,
   },
+  checks: {
+    longestStill: 3,
+    stillEnding: 3,
+    stillEvery: 1,
+    longestEmpty: 0.5,
+    freezeNoise: -80,
+    faintestEdge: 24,
+    fewestEdgePixels: 16,
+    stranger: true,
+    strangerLimit: 20,
+    afterStart: 0.3,
+    afterCut: 0.1,
+    duringStep: 3,
+    stillsApart: 0.1,
+    phoneWidth: 360,
+  },
 };
 
 export const secondsSchema = z.number().min(5).max(90);
@@ -121,6 +180,7 @@ function closed<S extends z.ZodRawShape>(shape: S) {
 }
 
 const count = z.int().min(0).max(5);
+const time = z.number().positive();
 const scenes = z.int().min(2).max(10).nullable();
 const stepShape = closed({
   model: z.string().min(1),
@@ -147,12 +207,29 @@ const fileShape = closed({
     wholeReelMaxTokens: z.int().min(1).nullable(),
     concurrency: z.int().min(1),
   }),
+  checks: closed({
+    longestStill: time,
+    stillEnding: z.number().min(0),
+    stillEvery: time,
+    longestEmpty: time,
+    freezeNoise: z.number().negative(),
+    faintestEdge: z.int().min(1).max(63),
+    fewestEdgePixels: z.int().min(1),
+    stranger: z.boolean(),
+    strangerLimit: time,
+    afterStart: time,
+    afterCut: time,
+    duringStep: z.int().min(0).max(8),
+    stillsApart: z.number().min(0),
+    phoneWidth: z.int().min(90).max(FRAME.width),
+  }),
 });
 /** A file's settings: any of them, in the form of DEFAULTS. */
 interface File {
   all?: Partial<StepSettings>;
   steps?: Partial<Record<Step, Partial<StepSettings>>>;
   reel?: Partial<Omit<ReelSettings, 'fixes'>> & { fixes?: Partial<ReelSettings['fixes']> };
+  checks?: Partial<CheckSettings>;
 }
 
 function readSettings(file: string | undefined): File {
@@ -228,6 +305,7 @@ export interface Config {
   model: string;
   steps: Record<Step, StepSettings>;
   reel: ReelSettings;
+  checks: CheckSettings;
   /** What a person should know about these settings. */
   notes: string[];
 }
@@ -339,6 +417,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file?: string):
     model: s.CUTROOM_LLM_MODEL ?? given.all?.model ?? DEFAULTS.all.model,
     steps,
     reel,
+    checks: { ...DEFAULTS.checks, ...given.checks },
     notes,
   };
 }

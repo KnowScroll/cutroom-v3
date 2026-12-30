@@ -125,7 +125,9 @@ function noted(run: Run, { notes }: Config): void {
   }
 }
 
-const settingsOf = ({ steps, reel }: Config, { drawing }: Look) => ({ steps, reel, drawing });
+const settingsOf = ({ steps, reel, checks }: Config, { drawing }: Look) => ({
+  ...{ steps, reel, checks, drawing },
+});
 
 /** The script of a run, made or given, with what the checks still find in it: that stops nothing. */
 async function scriptFor(
@@ -231,10 +233,11 @@ async function make(args: string[]): Promise<void> {
   say(`pieces.json: a piece for ${String(pieces.size)} of the scenes`);
   say(`scenes/: ${String(scenes.size - cards.size)} of ${String(scenes.size)} scenes written`);
 
+  const { checks } = config;
   const written = { stage, returned, scenes, cards };
-  const page = pageFixer({ model, run, script, look, fixes, ...written });
+  const page = pageFixer({ model, run, script, look, fixes, checks, ...written });
   await run.timed('check and fix', () => page.fix());
-  await lookAndFix({ model, page, run, script, say, secondLook });
+  await lookAndFix({ model, page, run, script, look, say, secondLook, checks });
   const found = await run.timed('last check', () => page.check());
   const left = found.filter(({ severity }) => severity === 'error');
   if (left.length > 0) {
@@ -247,18 +250,26 @@ async function make(args: string[]): Promise<void> {
   }
   say(`index.html: ${String(left.length)} errors left, ${String(cards.size)} plain cards`);
 
-  const video = await run.timed('render', () => renderVideo({ dir: run.dir, seconds }));
+  const { video, notes } = await run.timed('render', () =>
+    renderVideo({ dir: run.dir, seconds, checks }),
+  );
   run.setVideo(video);
+  for (const note of notes) {
+    run.addNote(note);
+    say(note);
+  }
   say(path.join(run.dir, video));
 }
 
 async function renderAgain(args: string[]): Promise<void> {
   const [dir, ...more] = args;
   if (dir === undefined || more.length > 0) throw new UsageError('render needs one run folder');
+  const { checks } = loadConfig();
   const run = openRun(dir);
   const started = performance.now();
-  const video = await renderVideo({ dir, seconds: run.secondsAsked });
-  run.addRender(video, secondsSince(started));
+  const { video, notes } = await renderVideo({ dir, seconds: run.secondsAsked, checks });
+  run.addRender(video, secondsSince(started), notes);
+  for (const note of notes) say(note);
   process.stdout.write(`${path.resolve(dir, video)}\n`);
 }
 

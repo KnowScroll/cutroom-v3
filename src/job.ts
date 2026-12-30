@@ -62,6 +62,12 @@ export interface LookFinding {
   problem: string;
 }
 
+/** What someone sees in the stills of a scene who has been told nothing about it. */
+export interface Sight {
+  scene: string;
+  sees: string;
+}
+
 export interface RunLog {
   /** A "script" run ends with the script and its sketch: it has no scenes and no video. */
   kind: 'reel' | 'script';
@@ -71,7 +77,7 @@ export interface RunLog {
   /** Version A, "scenes", or version B, "reel". */
   writer: Writer;
   /** What the run was set to. No key and no path of a key file is among them. */
-  settings?: Pick<Config, 'steps' | 'reel'> & Partial<Pick<Look, 'drawing'>>;
+  settings?: Pick<Config, 'steps' | 'reel' | 'checks'> & Partial<Pick<Look, 'drawing'>>;
   started: string;
   /** From the start to the last thing written here. */
   seconds: number;
@@ -85,6 +91,8 @@ export interface RunLog {
   scenes: Record<string, PartLog>;
   /** null when nobody chose between the drawings. */
   picks: PickEntry[] | null;
+  /** null when nobody was asked, or when there was no answer that could be read. */
+  stranger: Sight[] | null;
   /** null when there was no answer that could be read. */
   look: LookFinding[] | null;
   /** The same for the look at what the fixes changed; null too when they changed nothing. */
@@ -116,6 +124,7 @@ export interface Run {
   addTry: (id: string, entry: TryEntry) => void;
   setEnd: (id: string, end: PartLog['end']) => void;
   setPicks: (picks: PickEntry[]) => void;
+  setStranger: (seen: Sight[]) => void;
   setLook: (findings: LookFinding[], which: 'look' | 'secondLook') => void;
   setVideo: (file: string) => void;
   addNote: (note: string) => void;
@@ -169,6 +178,7 @@ export function createRun(options: {
     checks: [],
     scenes: {},
     picks: null,
+    stranger: null,
     look: null,
     secondLook: null,
     video: null,
@@ -224,6 +234,10 @@ export function createRun(options: {
       log.picks = picks;
       save();
     },
+    setStranger(seen) {
+      log.stranger = seen;
+      save();
+    },
     setLook(findings, which) {
       log[which] = findings;
       save();
@@ -248,20 +262,25 @@ export function createRun(options: {
   };
 }
 
-const pastLog = z.looseObject({ secondsAsked: z.number(), steps: z.array(z.unknown()) });
+const pastLog = z.looseObject({
+  secondsAsked: z.number(),
+  steps: z.array(z.unknown()),
+  notes: z.array(z.string()).default([]),
+});
 
 /** A run that is over: the length that was asked for, and a way to log one more render of it. */
 export function openRun(dir: string): {
   secondsAsked: number;
-  addRender: (file: string, seconds: number) => void;
+  addRender: (file: string, seconds: number, notes: string[]) => void;
 } {
   const file = path.join(dir, 'log.json');
   const log = pastLog.parse(JSON.parse(readFileSync(file, 'utf8')));
   return {
     secondsAsked: log.secondsAsked,
-    addRender(video, seconds) {
+    addRender(video, seconds, found) {
       const steps = [...log.steps, { step: 'render again', seconds }];
-      writeFileSync(file, `${JSON.stringify({ ...log, steps, video }, null, 2)}\n`);
+      const notes = [...log.notes, ...found];
+      writeFileSync(file, `${JSON.stringify({ ...log, steps, video, notes }, null, 2)}\n`);
     },
   };
 }

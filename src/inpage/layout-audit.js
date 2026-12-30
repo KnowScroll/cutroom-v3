@@ -2,7 +2,8 @@
 // (https://github.com/heygen-com/hyperframes, Apache-2.0, licence text in
 // blocks/LICENSE). Only cut by cutroom-v3: the connector and rotation
 // findings, the geometry candidates (caption zone, frame check), the pixels of images, canvases and
-// videos, scenes that are compositions of their own, and the option for the coverage floor.
+// videos, scenes that are compositions of their own, the option for the coverage floor, and the
+// print of all boxes.
 
 (function () {
   const IGNORE_TAGS = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "META", "LINK"]);
@@ -1170,39 +1171,4 @@
       document.body;
     return contentOverlapIssues(root, time);
   };
-
-  // Frozen-sweep guard (#U10, src/audit.ts): a compact per-sample
-  // fingerprint of every visible element's box + opacity, in DOM order. Node
-  // calls this once per seeked grid point and compares the strings across the
-  // whole run — if every sample produces the identical string, the seek never
-  // actually moved anything and the whole audit run is unreliable. Deliberately
-  // a single opaque string (not a structured array) since Node only ever needs
-  // equality, not per-element diffing.
-  window.__hyperframesLayoutGeometry = function collectLayoutGeometry() {
-    const root =
-      document.querySelector("[data-composition-id][data-width][data-height]") ||
-      document.querySelector("[data-composition-id]") ||
-      document.body;
-    const elements = Array.from(root.querySelectorAll("*")).filter((element) =>
-      isVisibleElement(element),
-    );
-    const parts = elements.map((element) => {
-      const rect = toRect(element.getBoundingClientRect());
-      const opacity = round(opacityChain(element));
-      // Variable-font axis animation (font-variation-settings) is a real,
-      // visible motion channel that moves no geometry and no opacity, so a
-      // box+opacity fingerprint reads it as a frozen timeline. Worse in a
-      // DUPLEXED face (Recursive holds an identical advance width at every
-      // weight by design), where not even the line width shifts — the whole
-      // run then false-positives sweep_static. Fold the computed axis string
-      // in; it is "normal" for every element that does not use it, so this
-      // adds nothing to the fingerprint of an ordinary composition.
-      const axes = getComputedStyle(element).fontVariationSettings;
-      return `${rect.left},${rect.top},${rect.width},${rect.height},${opacity},${
-        axes && axes !== "normal" ? axes : ""
-      }`;
-    });
-    return parts.join("|");
-  };
-
 })();

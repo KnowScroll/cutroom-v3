@@ -40,5 +40,21 @@
     },
     "wholeReelMaxTokens": null,
     "concurrency": 4
+  },
+  "checks": {
+    "longestStill": 3,
+    "stillEnding": 3,
+    "stillEvery": 1,
+    "longestEmpty": 0.5,
+    "freezeNoise": -80,
+    "faintestEdge": 24,
+    "fewestEdgePixels": 16,
+    "stranger": true,
+    "strangerLimit": 20,
+    "afterStart": 0.3,
+    "afterCut": 0.1,
+    "duringStep": 3,
+    "stillsApart": 0.1,
+    "phoneWidth": 360
   }
 }

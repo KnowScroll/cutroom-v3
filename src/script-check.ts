@@ -17,6 +17,7 @@ import {
   scaleOf,
   sizeOf,
   standing,
+  startsAnew,
   stateAt,
   statesOf,
   thingsIn,
@@ -781,12 +782,7 @@ function busyOf(all: SceneStates[], say: Say): void {
     const exact = `something moves in ${px(100 * moving)}% of the reel, and ${px(100 * MOVING)}% is the most: take out about a third of it and keep the movements that lead the eye`;
     say(undefined, 'The reel is restless: something moves nearly all the time.', exact);
   }
-  const fresh = all.flatMap(({ scene: { id, first } }, i) => {
-    const before = all[i - 1];
-    if (!before || !first) return [];
-    const old = stateAt(before, before.scene.duration).seen;
-    return first.length === 0 || first.some((thing) => !old.has(thing)) ? [id] : [];
-  });
+  const fresh = all.flatMap((one, i) => (startsAnew(one, all[i - 1]) ? [one.scene.id] : []));
   if (fresh.length > NEW_PICTURES * all.length) {
     const exact = `${String(fresh.length)} of ${String(all.length)} scenes start another picture (${fresh.join(', ')}): let one drawing stay and change, and give "first" only where the subject itself changes`;
     say(undefined, 'It is a row of pictures and not one drawing that grows.', exact);

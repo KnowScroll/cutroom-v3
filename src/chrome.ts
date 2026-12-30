@@ -183,13 +183,16 @@ function show(frame: number, fps: number): boolean {
   return reel.shown !== before;
 }
 
+/** The frame of the video that shows this second. */
+export const frameOf = (seconds: number) => Math.floor(seconds * FPS + 1e-9);
+
 /** A page that is ready: its type is loaded and its timeline is there. */
 export interface OpenPage {
   page: Page;
   /** Shows the reel as it is at this second; false when that looks like what was shown before. */
   goTo: (seconds: number) => Promise<boolean>;
-  /** The whole frame as it is now, a file in base64. */
-  picture: (format: 'jpeg' | 'png') => Promise<string>;
+  /** The whole frame as it is now, a file in base64; `size` is of the frame's, else as opened. */
+  picture: (format: 'jpeg' | 'png', size?: number) => Promise<string>;
 }
 
 async function openPage(options: {
@@ -236,16 +239,16 @@ async function openPage(options: {
   const client = await page.createCDPSession();
   return {
     page,
-    goTo: (seconds) => page.evaluate(show, Math.floor(seconds * FPS + 1e-9), FPS),
+    goTo: (seconds) => page.evaluate(show, frameOf(seconds), FPS),
     // Not `page.screenshot`: that lets only one page of the browser at a time take its picture.
-    picture: async (format) => {
+    picture: async (format, size = scale) => {
       const { data } = await client.send('Page.captureScreenshot', {
         format,
         ...(format === 'jpeg' ? { quality: JPEG_QUALITY } : {}),
         fromSurface: true,
         captureBeyondViewport: false,
         optimizeForSpeed: format === 'jpeg',
-        clip: { x: 0, y: 0, ...FRAME, scale },
+        clip: { x: 0, y: 0, ...FRAME, scale: size },
       });
       return data;
     },

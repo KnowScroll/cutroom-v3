@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { renderVideo } from '../src/render.ts';
+import { DEFAULTS } from '../src/config.ts';
+import { nothingSeen, renderVideo } from '../src/render.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
 after(() => {
@@ -40,8 +42,26 @@ void test('a video of the wrong size or length fails the run, and is not out.mp4
   await assert.rejects(render(720, 5), /it is 720x1920, not 1080x1920$/);
   await assert.rejects(render(1080, 3), /it is 3 s long, not 5 s$/);
   assert.ok(!existsSync(video));
-  await render(1080, 5);
+  const { notes } = await render(1080, 5, 'unsearchable');
   assert.ok(existsSync(video));
+  assert.match(notes.join(), /was not searched .*No such filter: 'freezedetect'$/s);
+});
+
+void test('a video that freezes or goes black is told with its seconds', async () => {
+  const file = path.join(dir, 'frozen.mkv');
+  // It moves for 1 s, stands still to second 6, is black for 1 s and moves again to second 12.
+  const parts = [
+    'testsrc2=s=90x160:r=10:d=1,tpad=stop_mode=clone:stop_duration=5[a]',
+    'color=black:s=90x160:r=10:d=1[b]',
+    'testsrc2=s=90x160:r=10:d=5[c]',
+    '[a][b][c]concat=n=3,format=yuv420p',
+  ];
+  const as = ['-c:v', 'ffv1', file];
+  execFileSync('ffmpeg', ['-v', 'error', '-filter_complex', parts.join(';'), ...as]);
+  assert.deepEqual(await nothingSeen(file, 12, DEFAULTS.checks), [
+    'the video is empty from 6 to 7 s',
+    'the video stands still from 0.9 to 6 s',
+  ]);
 });
 
 void test('a script that cannot be fetched is left to Chrome, and is named when nothing starts', async (t) => {

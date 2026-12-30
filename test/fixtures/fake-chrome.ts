@@ -5,8 +5,8 @@ import type { Duplex } from 'node:stream';
 
 // Stands in for headless Chrome: over its socket it answers as much of the DevTools protocol as
 // puppeteer-core 25 needs. It runs no script. The timeline of a page is there, unless the page has
-// "unstarted" in it, and the picture of a page is its source. What is measured in a page is what
-// the ids in the scene that is on say, in the shapes that src/inpage gives.
+// "unstarted" in it; its picture is its source and how far each call has come. What is measured in
+// a page is what the ids in the scene that is on say, in the shapes that src/inpage gives.
 interface Asked {
   id: number;
   method: string;
@@ -27,6 +27,12 @@ function say(message: object): void {
 const pages = new Map<string, string>();
 /** The second of the reel that each page shows. */
 const shown = new Map<string, number>();
+
+/** The share of each call that is over; a `tl.set` moves nothing that can be seen. */
+const moved = (source: string, now: number) =>
+  [...source.matchAll(/^tl\.(?!set).*duration: ([\d.]+).*, ([\d.]+)\);$/gm)].map(
+    ([, duration, at]) => Math.min(1, Math.max(0, (now - Number(at)) / Number(duration))),
+  );
 
 /** What a script of src/inpage finds in a page at this second. */
 function measured(source: string, now: number, script: string): unknown {
@@ -67,12 +73,6 @@ function measured(source: string, now: number, script: string): unknown {
         kind === 'crossing' && since > 1 && since < 1.4
           ? [issue(id, 'content_overlap', 'warning')]
           : [],
-      );
-    case '__hyperframesLayoutGeometry':
-      // How many calls have run: what a box that moves shows.
-      return String(
-        [...source.matchAll(/^tl\..*, ([\d.]+)\);$/gm)].filter(([, at]) => Number(at) <= now)
-          .length,
       );
     case '__contrastAuditFinish':
       // The dark is behind the words. An element without an id is named by its path in the page.
@@ -128,9 +128,11 @@ async function answer({ id, method, params = {}, sessionId }: Asked): Promise<vo
       const value = measured(pages.get(page) ?? '', shown.get(page) ?? 0, script);
       return { result: { type: 'object', value } };
     },
-    'Page.captureScreenshot': () => ({
-      data: Buffer.from(pages.get(page) ?? '').toString('base64'),
-    }),
+    'Page.captureScreenshot': () => {
+      const source = pages.get(page) ?? '';
+      const now = moved(source, shown.get(page) ?? 0);
+      return { data: Buffer.from(`${source}${now.join()}`).toString('base64') };
+    },
   };
 
   if (method === 'Target.setAutoAttach' && sessionId === undefined) open('first');

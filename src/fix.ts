@@ -1,6 +1,6 @@
 import { gaveUp, RefusedError } from './ask.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
-import { DEFAULTS, type ReelSettings } from './config.ts';
+import { DEFAULTS, type CheckSettings, type ReelSettings } from './config.ts';
 import { BACKDROP, drawingIn, drawnFor, mend, named, saveStage, subjectsOf } from './draw.ts';
 import { secondsSince, type LookFinding, type Run, type TryEntry } from './job.ts';
 import { lookAtPage, SCRIPT, type Changed } from './look.ts';
@@ -73,6 +73,7 @@ export function pageFixer(options: {
   chrome?: string;
   /** How often a part can go back, by what found something wrong with it. */
   fixes?: ReelSettings['fixes'];
+  checks?: CheckSettings;
 }): {
   check: () => Promise<Finding[]>;
   /**
@@ -83,7 +84,7 @@ export function pageFixer(options: {
   /** The faults in the pictures, as they are now, that their code shows. */
   picture: () => string[];
 } {
-  const { run, script, look, scenes, cards, chrome } = options;
+  const { run, script, look, scenes, cards, checks, chrome } = options;
   const { fixes = DEFAULTS.reel.fixes, returned = new Map<string, number>() } = options;
   const most: Record<TryEntry['after'], number> = {
     check: fixes.check,
@@ -101,13 +102,13 @@ export function pageFixer(options: {
     stage: stagesOf(script, look, one).get(id) ?? '',
     backdrop: placeOf(one, script.scenes.find((scene) => scene.id === id) ?? {}).svg,
   });
-  let checks = 0;
+  let count = 0;
   const known = new Map<string, Finding[]>();
 
   /** Joins the page and checks it, unless this very page was checked before. */
   async function check(): Promise<Finding[]> {
     const page = joinPage(run.dir, script, look, stage);
-    const asked = { dir: run.dir, script, stage, scenes, chrome };
+    const asked = { dir: run.dir, script, look, stage, scenes, checks, chrome };
     const stages = stagesOf(script, look, stage);
     const before = known.get(page);
     if (before) return before;
@@ -133,9 +134,9 @@ export function pageFixer(options: {
     }
 
     const errors = found.filter(({ severity }) => severity === 'error');
-    checks += 1;
+    count += 1;
     run.addCheck({
-      step: `check ${String(checks)}`,
+      step: `check ${String(count)}`,
       seconds: secondsSince(started),
       ok: errors.length === 0,
       errors: errors.length,
@@ -421,9 +422,11 @@ export async function lookAndFix(options: {
   page: ReturnType<typeof pageFixer>;
   run: Run;
   script: Script;
+  look: Look;
   say: (line: string) => void;
   /** Left out, it does. */
   secondLook?: boolean;
+  checks?: CheckSettings;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string;
 }): Promise<void> {

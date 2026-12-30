@@ -44,6 +44,17 @@ export function landsAt({ way }: Pick<ScriptScene, 'way'>, { motion }: Look): nu
   if (way.kind === 'open' || way.kind === 'carry') throw new Error(notBuilt(way.kind));
   return motion.ways[way.kind].lands;
 }
+
+/** From which second of a scene on nothing of its way in moves. */
+export function overAt(scene: Pick<ScriptScene, 'way'>, look: Look): number {
+  const lands = landsAt(scene, look);
+  const kind = scene.way?.kind;
+  const { ways } = look.motion;
+  if (kind === 'slide') return ways.slide.seconds;
+  if (kind !== 'dive' && kind !== 'pull-out') return lands;
+  return Math.max(ways[kind].out.seconds + ways[kind].in.seconds, lands + ways.fade);
+}
+
 const notBuilt = (kind: string) => `the page cannot do the way "${kind}" yet (#50)`;
 
 /** Why a way cannot be taken from what is seen as one scene ends to what is seen as the next starts. */

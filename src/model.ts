@@ -27,6 +27,8 @@ export interface ModelRequest {
   system: string;
   messages: Message[];
   maxTokens?: number;
+  /** In seconds. A call with one is made once, and stopped then. */
+  limit?: number;
 }
 
 export interface ModelResult {
@@ -274,6 +276,7 @@ export function createModel(options: {
     const res = await fetch(options.endpoint ?? llm.url, {
       method: 'POST',
       redirect: 'error',
+      signal: request.limit === undefined ? null : AbortSignal.timeout(request.limit * 1000),
       headers: llmHeaders(llm, apiKey),
       body: JSON.stringify(
         body(llm, request, level, request.maxTokens ?? settingsOf(request.step).maxTokens),
@@ -337,7 +340,9 @@ export function createModel(options: {
       let retryable = true;
       let cutOff: string | undefined;
       if (e instanceof ModelError) ({ message: detail, retryable, cutOff } = e);
-      else if (e instanceof Error) {
+      else if (e instanceof Error && e.name === 'TimeoutError') {
+        detail = `stopped: not done in ${String(request.limit)} s`;
+      } else if (e instanceof Error) {
         const cause = e.cause instanceof Error ? ` (${e.cause.message})` : '';
         detail = `network error (can be retried): ${e.message}${cause}`;
       }
@@ -382,6 +387,7 @@ export function createModel(options: {
     // A call keeps its place while it waits, so a busy service gets fewer calls and not more.
     limit(async () => {
       const level = settingsOf(request.step).thinking;
+      if (request.limit !== undefined) return call(request, level);
       let why: string;
       try {
         return await callWithRetries(request, level);

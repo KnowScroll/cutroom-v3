@@ -353,6 +353,13 @@ export function stateAt({ moments }: SceneStates, seconds: number): State {
   return found.state;
 }
 
+/** Whether a scene starts another picture: it begins with something that the last did not end with. */
+export function startsAnew({ scene: { first } }: SceneStates, before?: SceneStates): boolean {
+  if (!before || !first) return false;
+  const old = stateAt(before, before.scene.duration).seen;
+  return first.length === 0 || first.some((thing) => !old.has(thing));
+}
+
 /** Works out where everything stands at every moment of a script, which its writer never says. */
 export function statesOf(script: Script): SceneStates[] {
   let state: State = {

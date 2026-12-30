@@ -3,16 +3,19 @@ import { askJson, gaveUp } from './ask.ts';
 import { momentsOf } from './check.ts';
 import { BACKDROP } from './draw.ts';
 import { inChrome } from './chrome.ts';
+import { DEFAULTS, type CheckSettings } from './config.ts';
 import { guide } from './guide.ts';
-import type { LookFinding, Run } from './job.ts';
+import type { LookFinding, Run, Sight } from './job.ts';
 import type { ContentBlock, Model } from './model.ts';
-import { FRAME, show } from './frame.ts';
-import type { Script, ScriptScene } from './script.ts';
-import { endOf } from './states.ts';
+import { FPS, FRAME, show } from './frame.ts';
+import type { Look } from './page.ts';
+import type { Script } from './script.ts';
+import { endOf, startsAnew, stateAt, statesOf, wayOf, type SceneStates } from './states.ts';
+import { landsAt } from './ways.ts';
 
 /**
- * Half the frame's size, 540 x 960: a label of 56 px is still 28 px tall. Two stills of each scene,
- * at about 700 input tokens each by the usual count of width x height / 750.
+ * Of the stills of a scene's hold, half the frame's size, 540 x 960: a label of 56 px is still 28 px
+ * tall. Two of each scene, at about 700 input tokens each by the usual count of width x height / 750.
  */
 const SCALE = 0.5;
 
@@ -23,6 +26,7 @@ const LIMIT = 120;
 export const SCRIPT = 'script';
 
 const list = z.array(z.object({ scene: z.string(), problem: z.string().min(1) }));
+const sights = z.array(z.object({ scene: z.string(), sees: z.string().min(1) })).min(1);
 
 /** PNG files in base64, by the second of the reel they show. */
 type Stills = Map<string, string>;
@@ -33,16 +37,68 @@ export interface Changed {
   sent: string[];
 }
 
-/** The moments of a scene's hold that are looked at. */
-const holdOf = (scene: ScriptScene) => momentsOf(scene, [0.6]);
+/** A moment that is looked at. */
+export interface Glance {
+  /** The second of the reel. */
+  at: string;
+  /** What it is taken for; '' in a scene's hold, whose stills are the large ones. */
+  why: string;
+}
 
-const takeStills = (dir: string, scenes: ScriptScene[], chrome?: string): Promise<Stills> =>
+/**
+ * The moments of a scene that are looked at, after HyperFrames' snapshotReview.ts. The other side of
+ * a change of picture is the last still of the scene before. The main step is the one that goes
+ * farthest, or the longest where nothing goes anywhere.
+ */
+export function glancesAt(
+  one: SceneStates,
+  before: SceneStates | undefined,
+  look: Look,
+  checks: CheckSettings,
+): Glance[] {
+  const { scene } = one;
+  const lands = scene.start + landsAt(scene, look);
+  const { afterStart, afterCut, duringStep, stillsApart } = checks;
+  const [main] = scene.steps
+    .filter(({ seconds }) => seconds > 0)
+    .map((step) => ({ step, way: wayOf(stateAt(one, step.at), step), long: endOf(step) - step.at }))
+    .toSorted((a, b) => b.way - a.way || b.long - a.long);
+  const shares = Array.from({ length: duringStep }, (_, i) => (i + 0.5) / duringStep);
+  const small = [
+    { at: lands + afterStart, why: 'just after it starts' },
+    ...(startsAnew(one, before) || lands > scene.start
+      ? [{ at: lands + afterCut, why: 'right after the change to another picture' }]
+      : []),
+    ...(main
+      ? shares.map((share) => ({
+          at: scene.start + main.step.at + share * main.long,
+          why: `on the way of its main movement (${main.step.reads})`,
+        }))
+      : []),
+  ];
+  const all: Glance[] = momentsOf(scene, [0.6]).map((at) => ({ at, why: '' }));
+  for (const { at, why } of small) {
+    if (all.every((other) => Math.abs(Number(other.at) - at) > stillsApart - 0.001)) {
+      all.push({ at: show(at), why });
+    }
+  }
+  return all.toSorted((a, b) => Number(a.at) - Number(b.at));
+}
+
+const takeStills = (
+  dir: string,
+  glances: Glance[],
+  checks: CheckSettings,
+  chrome?: string,
+): Promise<Stills> =>
   inChrome({ dir, limit: LIMIT, chrome }, async (open) => {
     const page = await open(SCALE);
     const stills: Stills = new Map();
-    for (const at of scenes.flatMap(holdOf)) {
-      await page.goTo(Number(at));
-      stills.set(at, await page.picture('png'));
+    for (const { at, why } of glances) {
+      // Up to the next frame, since a scene may start between two; `at` is off by 0.5 ms at most.
+      await page.goTo(Math.ceil(Number(at) * FPS - 0.02) / FPS);
+      const size = why === '' ? SCALE : checks.phoneWidth / FRAME.width;
+      stills.set(at, await page.picture('png', size));
     }
     return stills;
   });
@@ -55,32 +111,78 @@ const still = (label: string, data: string | undefined): ContentBlock[] =>
         { type: 'image', source: { type: 'base64', media_type: 'image/png', data } },
       ];
 
+/** What the stills show to someone who is told nothing. It is an extra: asked once, or left out. */
+async function askStranger(
+  model: Model,
+  run: Run,
+  stills: ContentBlock[],
+  limit: number,
+): Promise<Sight[]> {
+  try {
+    const seen = await askJson({
+      model,
+      request: {
+        step: 'look as a stranger',
+        system: guide('stranger', { ...FRAME }),
+        messages: [{ role: 'user', content: stills }],
+        limit,
+      },
+      schema: sights,
+      check: () => [],
+      returns: 0,
+      onCheck: run.addCheck,
+    });
+    run.setStranger(seen);
+    return seen;
+  } catch (e) {
+    if (!gaveUp(e)) throw e;
+    run.addNote(`nobody said what the stills show to a stranger: ${e.message}`);
+    return [];
+  }
+}
+
 /**
- * Has the model look at every scene in its hold and list what is wrong; with `again`, only at the
- * scenes that changed since, beside their stills from before. The list is empty, with a note in
- * the log, when no answer can be read: the page has passed its check without it.
+ * Has the model look at every scene and list what is wrong; with `again`, only at the scenes that
+ * changed since, those of their hold beside their stills from before. The list is empty, with a
+ * note in the log, when no answer can be read: the page has passed its check without it.
  */
 export async function lookAtPage(options: {
   model: Model;
   run: Run;
   script: Script;
+  look: Look;
   again?: { changed: Changed[]; before: Stills };
+  checks?: CheckSettings | undefined;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string | undefined;
 }): Promise<{ problems: LookFinding[]; stills: Stills }> {
-  const { model, run, script, again, chrome } = options;
+  const { model, run, script, look, again, checks = DEFAULTS.checks, chrome } = options;
   const sentOf = (id: string) => again?.changed.find(({ scene }) => scene === id)?.sent;
-  const shown = script.scenes.filter(({ id }) => !again || sentOf(id));
-  const stills = await takeStills(run.dir, shown, chrome);
+  const shown = statesOf(script)
+    .map((one, i, all) => ({ scene: one.scene, glances: glancesAt(one, all[i - 1], look, checks) }))
+    .filter(({ scene: { id } }) => !again || sentOf(id));
+  const glances = shown.flatMap((one) => one.glances);
+  const stills = await takeStills(run.dir, glances, checks, chrome);
 
-  const pictures = shown.flatMap((scene): ContentBlock[] => {
+  const untold = shown.flatMap(({ scene: { id }, glances }) =>
+    glances.flatMap(({ at }) => still(`${id} at ${at} s`, stills.get(at))),
+  );
+  const seen =
+    checks.stranger && !again ? await askStranger(model, run, untold, checks.strangerLimit) : [];
+
+  const pictures = shown.flatMap(({ scene, glances }): ContentBlock[] => {
     const { id, start, says, text, main, names, steps } = scene;
     const sent = sentOf(id);
     const sentence = script.explanation[says - 1] ?? 'It only asks the question.';
+    const sees = seen.filter((one) => one.scene === id).map((one) => one.sees);
     const about = `${id}, "${text}". ${sentence}\nIt is about: ${main.join(', ')}.${names.length > 0 ? ` Its names: ${names.map((one) => `"${one.text}" at ${one.of}`).join(', ')}.` : ''}`;
-    const lines = [about, ...(sent ? [`It was changed for:\n${sent.join('\n')}`] : [])];
+    const lines = [
+      about,
+      ...sees.map((one) => `A stranger, told nothing, saw in these stills: ${one}`),
+      ...(sent ? [`It was changed for:\n${sent.join('\n')}`] : []),
+    ];
     let read = -1;
-    return holdOf(scene).flatMap((at, i): ContentBlock[] => {
+    return glances.flatMap(({ at, why }, i): ContentBlock[] => {
       // What is over by then: each step is told before the first still that shows all of it.
       const now = steps.filter((one) => {
         const end = start + endOf(one);
@@ -91,8 +193,11 @@ export async function lookAtPage(options: {
       const before = [...(i === 0 ? lines : []), ...reads].join('\n');
       return [
         ...(before ? [{ type: 'text' as const, text: before }] : []),
-        ...still(`${id} at ${at} s, before`, again?.before.get(at)),
-        ...still(`${id} at ${at} s${again ? ', after' : ''}`, stills.get(at)),
+        ...(why === '' ? still(`${id} at ${at} s, before`, again?.before.get(at)) : []),
+        ...still(
+          `${id} at ${at} s${again ? ', after' : ''}${why === '' ? '' : `, ${why}`}`,
+          stills.get(at),
+        ),
       ];
     });
   });
@@ -101,7 +206,7 @@ export async function lookAtPage(options: {
   const story = `What the reel explains:\n${script.explanation.map((one, i) => `${String(i + 1)}. ${one}`).join('\n')}\n\nThe place behind it: ${script.place}\nIts things:\n${things.join('\n')}\n\nThe scenes:`;
   // What is drawn again after the second look would lie under every scene, and nobody would see it.
   const drawn = [BACKDROP, ...script.things.map(({ id }) => id)];
-  const known = [...shown.map(({ id }) => id), ...(again ? [] : [...drawn, SCRIPT])];
+  const known = [...shown.map(({ scene }) => scene.id), ...(again ? [] : [...drawn, SCRIPT])];
   try {
     const problems = await askJson({
       model,

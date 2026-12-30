@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, mock, test, type TestContext } from 'node:test';
 import { checkPage } from '../src/check.ts';
+import { DEFAULTS } from '../src/config.ts';
 import { lookAndFix, pageFixer } from '../src/fix.ts';
 import { createRun, type RunLog } from '../src/job.ts';
 import { lintFindings } from '../src/lint.ts';
+import { glancesAt } from '../src/look.ts';
 import { createModel } from '../src/model.ts';
 import {
   joinPage,
@@ -16,6 +18,7 @@ import {
   type SceneCode,
   type Stage,
 } from '../src/page.ts';
+import { statesOf } from '../src/states.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
 import { scriptOf, turn } from './fixtures/script.ts';
 
@@ -115,6 +118,42 @@ void test('a finding in one scene is one new call, and the other scenes stay as 
 
 const sheet =
   '<svg class="frame" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="var(--paper)"/></svg>';
+
+void test('a scene that stands still while its script moves it goes back to its writer', async (t) => {
+  // From second 9 to 23; its step is in second 10.
+  const reel = scriptOf(4, { s4: { duration: 14, steps: [turn] } });
+  const { options, page } = await setUp(t, 'still', {}, () => '', 'thing-mark', reel);
+  const movedAt = async (...seconds: number[]) => {
+    const calls = seconds.map(
+      (at) => `tl.to("#s4-thing-body", { x: 9, duration: 1 }, ${at.toFixed(1)});`,
+    );
+    const code = { ...sceneOf('s4'), js: calls.join('\n') };
+    options.scenes.set('s4', code);
+    saveScene(options.run.dir, code);
+    return (await page.check()).map(({ where, sent, text }) => [
+      ...[where, sent, / at ([\d.]+ to [\d.]+) s/.exec(text)?.[1]],
+      text.includes('9.5 s: it falls on its side'),
+    ]);
+  };
+  assert.deepEqual(await movedAt(9, 12.5, 16), []);
+  // It stands still twice, and the second time nothing should have moved.
+  assert.deepEqual(await movedAt(9, 14.5), [
+    ['s4', true, '10 to 14.5', true],
+    ['s4', false, '15.5 to 22.875', false],
+  ]);
+});
+
+void test('a scene is looked at as it starts, along its main movement and after a new picture', () => {
+  const reel = scriptOf(4, { s3: { steps: [turn] } });
+  const seconds = (first: string[] | undefined) => {
+    const scenes = reel.scenes.map((scene) => (scene.id === 's3' ? { ...scene, first } : scene));
+    const [, before, one] = statesOf({ ...reel, scenes });
+    assert.ok(before && one);
+    return glancesAt(one, before, readLook(), DEFAULTS.checks).map(({ at }) => at);
+  };
+  assert.deepEqual(seconds(undefined), ['6.3', '6.75', '7.25', '7.8', '8.9']);
+  assert.deepEqual(seconds([]), ['6.1', '6.3', '6.75', '7.25', '7.8', '8.9']);
+});
 
 void test('an error in the script of the page is reported', async (t) => {
   const { page } = await setUp(t, 'throws', { s2: 'throws' }, () => '');
@@ -363,7 +402,8 @@ void test('every scene of a long reel is measured', async () => {
   const stage = { backdrop: '', things: [{ id: 'thing', svg: drawing('thing-mark') }] };
   joinPage(dir, long, readLook(), stage);
   const stages = stagesOf(long, readLook(), stage);
-  const found = await checkPage({ dir, script: long, stage, stages, scenes, chrome });
+  const look = readLook();
+  const found = await checkPage({ dir, script: long, look, stage, stages, scenes, chrome });
   assert.deepEqual(new Set(found.map(({ where }) => where)), new Set(many));
 });
 
@@ -374,20 +414,23 @@ void test('a look answer that is no list is refused, and the run goes on with th
   const turning = scriptOf(4, { s3: { steps: [turn] } });
   await lookAndFix({ ...options, script: turning, page, say: () => undefined });
 
-  assert.equal(requests.length, 2);
+  // The stranger is asked once, the look twice.
+  assert.equal(requests.length, 3);
   // What is over at 8 s is told between the still of 7.8 s and the one after it.
-  assert.match(requests[0] ?? '', /s3 at 7\.8 s:[^]*6\.5 s: it falls on its side[^]*s3 at 8\.9 s:/);
+  assert.match(requests[1] ?? '', /s3 at 7\.8 s:[^]*6\.5 s: it falls on its side[^]*s3 at 8\.9 s:/);
   assert.equal(read('index.html'), before);
   const { look, checks, notes } = log();
   assert.equal(look, null);
-  assert.equal(checks.filter(({ step, ok }) => step.startsWith('look') && !ok).length, 2);
+  assert.equal(checks.filter(({ step, ok }) => step.startsWith('look') && !ok).length, 3);
   assert.match(notes.join('\n'), /nobody looked at the page: the look step was refused twice/);
 });
 
 void test('what the fixes changed is looked at once more, and what they made worse goes back once', async (t) => {
   const listed = (...scenes: string[]) =>
     JSON.stringify(scenes.map((scene) => ({ scene, problem: `a part of ${scene} is gone` })));
-  const looks = [listed('s1', 's3'), listed('s3', 'thing'), listed('s3'), listed()];
+  const sight = JSON.stringify([{ scene: 's3', sees: 'a stick' }]);
+  const first = [sight, listed('s1', 's3')];
+  const looks = [...first, listed('s3', 'thing'), listed('s3'), sight, listed()];
   // Neither try at s1 can be used, so it stays as it was; the last one at s3 is worse than the first.
   const fixes: Record<string, string[]> = {
     s1: ['overflow', 'overflow'],
@@ -400,7 +443,9 @@ void test('what the fixes changed is looked at once more, and what they made wor
   await lookAndFix({ ...options, page, say: () => undefined });
 
   const about = requests.map((body) => /Scene (s\d),/.exec(body)?.[1] ?? 'look');
-  assert.deepEqual(about.toSorted(), ['look', 'look', 'look', 's1', 's1', 's3', 's3']);
+  assert.deepEqual(about.toSorted(), ['look', 'look', 'look', 'look', 's1', 's1', 's3', 's3']);
+  assert.doesNotMatch(requests[0] ?? '', /One|So two|a shape/);
+  assert.match(requests[1] ?? '', /saw in these stills: a stick/);
   assert.equal(about.at(-1), 's3');
   assert.match(requests.at(-1) ?? '', /s3: a part of s3 is gone/);
 
@@ -440,5 +485,5 @@ void test('what the fixes changed is looked at once more, and what they made wor
 
   // Nothing is listed, so nothing changes, and nobody looks a second time.
   await lookAndFix({ ...options, page, say: () => undefined });
-  assert.equal(requests.length, about.length + 1);
+  assert.equal(requests.length, about.length + 2);
 });

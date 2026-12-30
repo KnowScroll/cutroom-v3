@@ -5,6 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { inChrome, type OpenPage } from './chrome.ts';
+import { DEFAULTS, type CheckSettings } from './config.ts';
 import { childEnv } from './env.ts';
 import { FPS, FRAME, show } from './frame.ts';
 import { lastLines } from './process.ts';
@@ -113,21 +114,28 @@ function startFilm(file: string, stand?: string) {
   };
 }
 
+/** A video, and one sentence for each stretch of it in which a viewer sees nothing or no change. */
+interface Film {
+  video: string;
+  notes: string[];
+}
+
 /**
  * Makes a video of the index.html in `dir`, checks it and returns its name there. A video that
- * fails the check never gets that name.
+ * fails the check never gets that name; one that is empty or frozen for a while does.
  */
 export async function renderVideo(options: {
   dir: string;
   /** How long the reel must be. */
   seconds: number;
+  checks?: CheckSettings;
   /** For tests only: scripts that stand in for Chrome, FFmpeg and ffprobe. */
   chrome?: string;
   ffmpeg?: string;
   probe?: string;
   readyLimit?: number;
-}): Promise<string> {
-  const { dir, seconds, chrome, ffmpeg, probe, readyLimit } = options;
+}): Promise<Film> {
+  const { dir, seconds, checks = DEFAULTS.checks, chrome, ffmpeg, probe, readyLimit } = options;
   const file = path.join(dir, UNCHECKED);
   const frames = framesIn(seconds);
   let waitingFor = 'Chrome';
@@ -167,10 +175,59 @@ export async function renderVideo(options: {
       cause: e,
     });
   }
-  const wrong = await faults(file, seconds, probe);
+  const [wrong, notes] = await Promise.all([
+    faults(file, seconds, probe),
+    // A search that fails says nothing against the video.
+    nothingSeen(file, seconds, checks, ffmpeg).catch((e: unknown) => {
+      const late = e instanceof Error && 'killed' in e && e.killed === true;
+      const why = late ? `it took over ${String(PROBE_LIMIT / 1000)} s` : lastLines(String(e));
+      return [`the video was not searched for empty and frozen stretches: ${why}`];
+    }),
+  ]);
   if (wrong.length > 0) throw new Error(`the video ${file} is wrong: ${wrong.join('; ')}`);
   renameSync(file, path.join(dir, VIDEO));
-  return VIDEO;
+  return { video: VIDEO, notes };
+}
+
+/**
+ * Where a video is empty or frozen. Empty is a frame without edges (HyperFrames' framePixels.ts):
+ * black, another colour, or a soft change from one to another.
+ */
+export async function nothingSeen(
+  file: string,
+  seconds: number,
+  checks: CheckSettings,
+  ffmpeg?: string,
+): Promise<string[]> {
+  const { longestStill, stillEnding, longestEmpty, freezeNoise } = checks;
+  // Sobel counts a step between two pixels four times.
+  const faintest = (4 * checks.faintestEdge) / 255;
+  const plain = 1 - checks.fewestEdgePixels / (FRAME.width * FRAME.height);
+  const measures = [
+    `freezedetect=n=${String(freezeNoise)}dB:d=${String(longestStill)}`,
+    'format=gray,sobel',
+    `blackdetect=d=${String(longestEmpty)}:pix_th=${show(faintest)}:pic_th=${String(plain)}`,
+  ];
+  const args = ['-hide_banner', '-nostats', '-i', file, '-vf', measures.join(), '-f', 'null', '-'];
+  const [command, script] = ffmpeg ? [process.execPath, [ffmpeg]] : ['ffmpeg', []];
+  const { stderr } = await promisify(execFile)(command, [...script, ...args], {
+    env: childEnv(),
+    timeout: PROBE_LIMIT,
+  });
+  const times = (name: string) =>
+    [...stderr.matchAll(new RegExp(`\\b${name}: ?([\\d.]+)`, 'g'))].map(([, at]) => Number(at));
+  // What lasts to the end of the video may have no end of its own.
+  const stretches = (name: string) => {
+    const ends = times(`${name}_end`);
+    return times(`${name}_start`).map((from, i) => ({ from, to: ends[i] ?? seconds }));
+  };
+  const frozen = stretches('freeze').filter(
+    ({ from, to }) => Math.min(to, seconds - stillEnding) - from > longestStill,
+  );
+  return Object.entries({ 'is empty': stretches('black'), 'stands still': frozen }).flatMap(
+    ([what, all]) =>
+      all.map(({ from, to }) => `the video ${what} from ${show(from, 2)} to ${show(to, 2)} s`),
+  );
 }
 
 /** What is wrong with a video. It is read to its end, so one that breaks off is found. */

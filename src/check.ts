@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { auditPage, type Audit, type Raw } from './audit.ts';
+import { DEFAULTS, type CheckSettings } from './config.ts';
 import { lintFindings } from './lint.ts';
 import { show } from './frame.ts';
-import type { SceneCode, Stage } from './page.ts';
+import type { Look, SceneCode, Stage } from './page.ts';
 import { readMarkup } from './refusals.ts';
 import type { Script, ScriptScene } from './script.ts';
+import { endOf } from './states.ts';
+import { overAt } from './ways.ts';
 
 /** Where a finding in what the scenes share belongs; no scene has that id. */
 export const STAGE = 'stage';
@@ -37,6 +40,8 @@ const SENT_WARNINGS = new Set([
   'panel_out_of_canvas',
 ]);
 
+const HIDDEN = 'It has to be seen: take away what lies over it, or show what is hidden.';
+
 /** Moments in a scene, at these shares of its time and just before its end. */
 export function momentsOf({ start, duration }: ScriptScene, shares: number[]): string[] {
   return [...shares.map((share) => share * duration), duration - 0.1].map((at) => show(start + at));
@@ -65,15 +70,35 @@ function momentsIn({ scenes }: Script): number[][] {
 async function auditOf(
   dir: string,
   script: Script,
+  look: Look,
+  checks: CheckSettings,
   chrome?: string,
 ): Promise<{ lint: Raw[] } & Audit> {
   const lint = lintFindings(readFileSync(path.join(dir, 'index.html'), 'utf8'));
   if (lint.some(({ severity }) => severity === 'error')) {
     return { lint, runtime: [], layout: [], contrast: [] };
   }
-  const seconds = Math.max(...script.scenes.map(({ start, duration }) => start + duration));
-  return { lint, ...(await auditPage({ dir, seconds, groups: momentsIn(script), chrome })) };
+  // A change of picture is no movement of the scene that it leads to.
+  const scenes = script.scenes.map((scene) => {
+    const over = overAt(scene, look);
+    return { id: scene.id, start: scene.start + over, duration: scene.duration - over };
+  });
+  return { lint, ...(await auditPage({ dir, scenes, groups: momentsIn(script), checks, chrome })) };
 }
+
+/**
+ * What the script has happen in a stretch in which nobody sees anything change. Only that can be
+ * mended by a writer; where the script itself stands still, its own check has said so.
+ */
+const unseenIn = ({ scenes }: Script, { time, lastSeen = time }: Raw): string[] =>
+  scenes.flatMap(({ start, steps }) =>
+    steps
+      .filter((one) => {
+        const middle = start + (one.at + endOf(one)) / 2;
+        return one.seconds > 0 && middle >= time && middle <= lastSeen;
+      })
+      .map((one) => `${show(start + one.at)} s: ${one.reads}`),
+  );
 
 /** The stage in a section, where an element without an id is told by its path. */
 const STAGE_PATH = /section(?::nth-of-type\(\d+\))? > div(?::nth-of-type\(1\))? > /;
@@ -102,15 +127,17 @@ function holds(message: string, html: string, js = ''): boolean {
 export async function checkPage(options: {
   dir: string;
   script: Script;
+  look: Look;
   stage: Stage;
   /** What each scene shows of it, by its id. */
   stages: Map<string, string>;
   scenes: Map<string, SceneCode>;
+  checks?: CheckSettings | undefined;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string | undefined;
 }): Promise<Finding[]> {
-  const { dir, script, stage, stages, scenes, chrome } = options;
-  const found = await auditOf(dir, script, chrome);
+  const { dir, script, look, stage, stages, scenes, checks = DEFAULTS.checks, chrome } = options;
+  const found = await auditOf(dir, script, look, checks, chrome);
   const shared = new Set(
     [...stages.values()].flatMap((svg) =>
       [...svg.matchAll(/\bid\s*=\s*["']?([\w-]+)/g)].map(([, one]) => one),
@@ -150,23 +177,31 @@ export async function checkPage(options: {
     { raw: Raw; finding: Omit<Finding, 'text' | 'key'>; times: number[] }
   >();
   for (const name of ['lint', 'runtime', 'layout', 'contrast'] as const) {
-    for (const raw of found[name]) {
-      const { severity } = raw;
+    for (const one of found[name]) {
+      const { severity } = one;
       if (severity === 'info') continue;
+      const unseen = one.code === 'dead_stretch' ? unseenIn(script, one) : [];
+      const raw =
+        unseen.length === 0
+          ? one
+          : { ...one, fixHint: `The script has this then: ${unseen.join('; ')}. ${HIDDEN}` };
       const seen = name === 'layout' || name === 'contrast';
       for (const where of new Set(placesOf(raw, seen))) {
         const own = raw.selector.replace(/^div > section\S* > /, '');
         const selector = where === STAGE ? own.replace(/([#.])s\d+-/g, '$1') : own;
         // A tween that passes through bad values makes one message for each of them.
         const said = raw.time > 0 ? raw.message.replace(/"[^"]*"/g, '') : raw.message;
-        const key = [where, raw.code, selector, raw.text || said].join('|');
+        // Of two standstills in a scene each is a finding; one with steps is the same in any version.
+        const which = raw.code === 'dead_stretch' ? unseen.join() || show(raw.time) : '';
+        const key = [where, raw.code, selector, raw.text || said, which].join('|');
         const entry = all.get(key) ?? {
           raw: { ...raw, selector },
           finding: { where, severity, sent: false, blocks: false },
           times: [],
         };
         if (severity === 'error') entry.finding.severity = 'error';
-        entry.finding.sent = entry.finding.severity === 'error' || SENT_WARNINGS.has(raw.code);
+        entry.finding.sent =
+          entry.finding.severity === 'error' || SENT_WARNINGS.has(raw.code) || unseen.length > 0;
         entry.finding.blocks = name === 'lint' && entry.finding.severity === 'error';
         entry.times.push(raw.firstSeen ?? raw.time, raw.lastSeen ?? raw.time);
         all.set(key, entry);
