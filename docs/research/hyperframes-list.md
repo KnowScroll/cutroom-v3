@@ -3,7 +3,7 @@
 This is the list of HyperFrames' instructions at commit `427caa5`, with a few rows from its older tag `v0.8.34`, set against this project at `73e097a`.
 **TAKEN**: we carry it and nothing of ours works against it; **IN NAME ONLY**: a text of ours claims it, but no prompt or code carries it, or another line contradicts it; **STARTED** and **PLANNED**: an open issue already named it when the list was made, or a part of it is here since; **LEFT OUT**: none of these.
 Worth is how much a row would do for our reels, and "now" says what happens to it: done, an issue, a row of `docs/plan.md`, not for us with the reason, or open (nothing covers it yet).
-**The rule:** whoever leaves something of HyperFrames out, or takes out something we had from it, changes its row here in the same pull request, and the reason stands in the row; "the owner is told" means in the report of the work that drops it. A row that says "left out" with worth HIGH has an issue.
+**The rule:** whoever leaves something of HyperFrames out, or takes out something we had from it, changes its row here in the same pull request, and the reason stands in the row; "the owner is told" means in the report of the work that drops it. A row that says "left out" with worth HIGH has an issue, or a decision of the owner.
 A row that still says open is covered by nothing yet and is not decided.
 
 ## Counts
@@ -12,29 +12,29 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 130 | 62 | 54 | 14 | 0 |
-| STARTED | 12 | 8 | 4 | 0 | 0 |
+| TAKEN | 133 | 63 | 56 | 14 | 0 |
+| STARTED | 16 | 9 | 7 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
-| IN NAME ONLY | 25 | 11 | 12 | 2 | 0 |
-| LEFT OUT | 131 | 31 | 39 | 30 | 31 |
-| all | 304 | 113 | 113 | 47 | 31 |
+| IN NAME ONLY | 22 | 10 | 10 | 2 | 0 |
+| LEFT OUT | 130 | 30 | 38 | 31 | 31 |
+| all | 307 | 113 | 115 | 48 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 130 | 62 | 54 | 14 | 0 |
+| done | 133 | 63 | 56 | 14 | 0 |
 | #37 | 7 | 2 | 4 | 1 | 0 |
 | #47 | 7 | 4 | 3 | 0 | 0 |
-| #50 | 58 | 32 | 25 | 1 | 0 |
+| #50 | 54 | 30 | 23 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
 | #61 | 9 | 1 | 8 | 0 | 0 |
 | later (plan) | 16 | 4 | 5 | 4 | 3 |
-| not for us | 38 | 0 | 4 | 6 | 28 |
-| open | 20 | 0 | 1 | 19 | 0 |
-| all | 304 | 113 | 113 | 47 | 31 |
+| not for us | 41 | 1 | 5 | 7 | 28 |
+| open | 21 | 0 | 2 | 19 | 0 |
+| all | 307 | 113 | 115 | 48 | 31 |
 
 ## Files
 
@@ -55,7 +55,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
 | S1 | Show real things from their source; draw only what has none | SKILL:16 | IN NAME ONLY | HIGH | D10, "later" | later: plan 12 to 14 |
-| S2 | Search the registry before hand-writing an effect, chart or card; our offered pieces can give little of what they are for | SKILL:16, data:15 | IN NAME ONLY | HIGH | "the script has all that is seen" | #50 |
+| S2 | Search the registry before hand-writing an effect, chart or card; our offered pieces can give little of what they are for | SKILL:16, data:15 | IN NAME ONLY | HIGH | what is offered now helps to explain (D18, the owner, 2026-12-30); no step of a script asks for a chart or a counter yet | #50 |
 | S3 | Read the file of the kind of film first, then story, then spec | SKILL:50,64-79 | TAKEN | HIGH | the storyline says its kind first; each kind has guides of its own (`guide/cast.md`, `guide/picture.md`); two kinds so far | done |
 | S4 | Remake a video; an episode in a proven style; a film's style on a new topic | SKILL:66-68, look:21-23 | LEFT OUT | MEDIUM | D14, not designed yet | later: plan 19 |
 | S5 | One file for each scene; colours and fonts as variables | SKILL:14,41, look:54-69 | TAKEN | LOW |  | done |
@@ -82,7 +82,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S21 | All plain cuts means the forms were not tried | story:57 | IN NAME ONLY | HIGH | plain cuts on one drawing (#37) | #50 |
 | S22 | Before and after: the new side calm, the old side churns | story:40,57 | TAKEN | MEDIUM | as one of the devices | done |
 | S23 | Frame 0 is the thumbnail, never empty | story:61, vertical:11 | TAKEN | HIGH |  | done |
-| S24 | At frame 0 the line is on screen already | vertical:11 | IN NAME ONLY | MEDIUM | none given | #50 |
+| S24 | At frame 0 the line is on screen already | vertical:11 | TAKEN | MEDIUM | by the page | done |
 | S25 | The first two seconds are the densest and open on a real moment, a question or the thing working | story:61, vertical:12 | STARTED | HIGH | a moment and its question open the story; what moves in the first two seconds comes with the steps | #47 |
 | S26 | Let the old way, or the wrong idea, fail on screen first | story:61,70 | TAKEN | MEDIUM | in `beats`: the need, or the wrong idea, which fails before his eyes | done |
 | S27 | Beats with shares: hook, tension, reveal, proof, payoff, claim | story:63-75 | TAKEN | MEDIUM | in `beats`; code works out the lengths from what happens, the biggest and the last scene stay longer | done |
@@ -244,7 +244,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | A6 | Springs by damping; size and place may bounce | motion:11 | IN NAME ONLY | MEDIUM | no bounce: holds for a diagram, not figures | #50 |
 | A7 | Exits 40-50% shorter than entrances | motion:12 | TAKEN | LOW |  | done |
 | A8 | The next thing starts when the one before is 30-50% done | motion:12 | LEFT OUT | HIGH | clarity; does not hold | #50 |
-| A9 | Stagger: letters one frame, words 60-120 ms, items 40-80 ms | motion:12 | LEFT OUT | MEDIUM | 0.3 s for arrivals (#37); not for words | #50 |
+| A9 | Stagger: letters one frame, words 60-120 ms, items 40-80 ms | motion:12 | STARTED | MEDIUM | words come 67 to 80 ms apart (`motion.words`); things that arrive 0.3 s (#37), for each of them is to be seen; no single letters | #50 |
 | A10 | Beat grid: cut on the beat | motion:13 | LEFT OUT | LOW | no music yet | later: plan 22 |
 | A11 | Hold 0.3-0.75 s before the payoff, played at normal speed | motion:30 | LEFT OUT | MEDIUM | none | #50 |
 | A12 | Contrast speeds; movement inside short shots | motion:30, vertical:23 | LEFT OUT | MEDIUM | owner: too fast; holds for length only | #50 |
@@ -269,13 +269,13 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
 | B1 | A landed title is dead still | motion:20 | TAKEN | MEDIUM |  | done |
-| B2 | Vary the entrance within a film | motion:20 | LEFT OUT | HIGH | put outside #37 | #50 |
-| B3 | Four usable entrances (blur a word, grey to ink, line blurs in, letters) | motion:21-24 | LEFT OUT | HIGH | "not possible" is false | #50 |
+| B2 | Vary the entrance within a film | motion:20 | STARTED | HIGH | four take turns in a reel with places; any other keeps the drop | #50 |
+| B3 | Four usable entrances (blur a word, grey to ink, line blurs in, letters) | motion:21-24 | TAKEN | HIGH | by the page (`motion.words`): each word wiped open in place of its letters | done |
 | B4 | One word rolls through options | motion:27 | LEFT OUT | LOW | none | open |
 | B5 | Title behind the subject, with a matte of the person | motion:26 | LEFT OUT | does not apply | no footage | not for us: no footage |
 | B6 | Hold 0.5 s + 0.3 s a word, last line 2 s | motion:28 | TAKEN | HIGH |  | done |
-| B7 | Words leave in 0.13-0.25 s, blurred or with the scene's move | motion:28 | LEFT OUT | MEDIUM | none | #50 |
-| B8 | Title 4-9% of the height, one word in the accent | motion:29 | TAKEN | MEDIUM |  | done |
+| B7 | Words leave in 0.13-0.25 s, blurred or with the scene's move | motion:28 | TAKEN | MEDIUM | in 0.15 s, or with a slide; where the picture goes on they are swapped (B20) | done |
+| B8 | Title 4-9% of the height, one word in the accent | motion:29 | STARTED | MEDIUM | the size, yes; the page writes the words now, and until the script can name the stressed word of a line none is in the accent | #50 |
 | B9 | Hero words fill 60-90% of the width | motion:29 | LEFT OUT | LOW | none | #53 |
 | B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | LEFT OUT | HIGH | `cut`, `slide`, `dive` and `pull-out`: the page can do it (#50); no script asks for it before #47 | #50 |
 | B11 | At most a third of the seams are hard cuts | motion:36 | LEFT OUT | HIGH | same | #50 |
@@ -287,7 +287,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B17 | Whip | motion:45 | LEFT OUT | MEDIUM | the owner found the reels too fast; a `slide` of 0.25 s is one, by a number of the look file | not for us: too fast |
 | B18 | Iris from a point | motion:46 | LEFT OUT | MEDIUM | none; code accepts it | #50 |
 | B19 | Dip cut: darker for 3 frames before a cut | motion:47 | LEFT OUT | LOW | none | open |
-| B20 | Blur swap: words swap, the ground never cuts | motion:48 | IN NAME ONLY | MEDIUM | none | #50 |
+| B20 | Blur swap: words swap, the ground never cuts | motion:48 | TAKEN | MEDIUM | the box stays, in a reel with places | done |
 | B21 | Cut at the fastest frame, same speed on both sides | motion:14 | LEFT OUT | MEDIUM | `dive` and `pull-out`: the page can do it (#50); no script asks for it before #47 | #50 |
 | B22 | Softer hard cut between footage shots | motion:15-19 | LEFT OUT | does not apply | no footage | not for us: no footage |
 | B23 | Speeds match across a seam | motion:100 | LEFT OUT | LOW | lost with B21 | open |
@@ -295,9 +295,9 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B25 | Punch-in, zoom, pan on a wrapper | motion:63 | IN NAME ONLY | HIGH | `push`, `pull` and `shake`: the page can do it (#50); no script asks for it before #47 | #50 |
 | B26 | The camera tours the object | explainer:11 | LEFT OUT | HIGH | `push` from thing to thing: the page can do it (#50); no script asks for it before #47 | #50 |
 | B27 | The camera dives into the one value that matters | data:14 | LEFT OUT | MEDIUM | `push`: the page can do it (#50); no script asks for it before #47 | #50 |
-| B28 | Crop or mask reveal | motion:64 | LEFT OUT | MEDIUM | none; code accepts it, prompt does not | #50 |
+| B28 | Crop or mask reveal | motion:64 | STARTED | MEDIUM | of words; of things code accepts it and no prompt says it | #50 |
 | B29 | Speed changes and freezes of footage | motion:65-67 | LEFT OUT | does not apply | no footage | not for us: no footage |
-| B30 | Ready transitions and camera moves in the registry | motion:50,69 | IN NAME ONLY | HIGH | offered to writers who may not use them | #50 |
+| B30 | Ready transitions and camera moves in the registry | motion:50,69 | LEFT OUT | HIGH | ours in their place, after the same rules (`src/ways.ts`, `src/camera.ts`); the owner, 2026-12-30 (D18) | not for us: ours in their place |
 
 ## C. Review
 
@@ -369,7 +369,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | E1 | Over 15 s, music and sounds on visible actions | sound:7 | PLANNED | HIGH | effects by rule are in (#52); music is not (D4) | later: plan 22 |
 | E2 | Whoosh on a cut or a large fast card | sound:31 | TAKEN | HIGH | on another picture: a `way` in, or more of what is seen changes than stays; no sound for a large fast move | done |
 | E3 | Pop when a thing lands | sound:33 | TAKEN | HIGH | on whatever appears or is copied, which is wider than a badge, chip or number; at most one moment in `gap` seconds | done |
-| E4 | Soft tick for text line by line | sound:32 | LEFT OUT | LOW | our words come at once; the tick is only for things that come one after another | open |
+| E4 | Soft tick for text line by line | sound:32 | LEFT OUT | LOW | our words come one by one in under half a second, and a tick for each would be too much; it is for things that come one after another | open |
 | E5 | Riser into impact once, on the payoff | sound:34 | TAKEN | HIGH | on the first step of the scene that says the answer, until a script marks its biggest moment (#47) | done |
 | E6 | Click on a real cursor click | sound:30 | LEFT OUT | does not apply | no cursor | not for us: no cursor |
 | E7 | Few and exact, each with a cause on screen | sound:26 | TAKEN | MEDIUM | draw, move, turn, travel, leave and point-out are silent | done |
@@ -404,7 +404,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
-| G1 | Take the largest unit that fits, then edit it | registry-skill:53 | IN NAME ONLY | HIGH | D18 offers every piece; offered is not usable | #50 |
+| G1 | Take the largest unit that fits, then edit it | registry-skill:53 | IN NAME ONLY | HIGH | only what helps to explain is offered (D18); no step of a script asks for a chart or a counter yet | #50 |
 | G2 | Search by what the beat should do | registry-skill:19 | IN NAME ONLY | MEDIUM | none | #50 |
 | G3 | Search the registry before hand-writing an effect | registry-skill:12 | IN NAME ONLY | MEDIUM | none | #50 |
 | G4 | Snapshot a piece at four moments before trusting it | component-quality-bar:49-50 | LEFT OUT | LOW | none | open |
@@ -418,6 +418,9 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | G12 | Never render before the person approves | conventions:17 | LEFT OUT | does not apply | no person | not for us: no step waits for a person |
 | G13 | Preview, publish, cloud, doctor, telemetry, feedback, init | hyperframes-cli references | LEFT OUT | does not apply | services or a person | not for us: HyperFrames services or a person |
 | G14 | List each still's visible elements with boxes | lint:139 | LEFT OUT | LOW | none | open |
+| G15 | Ready caption styles | registry, tags `captions`, `caption-style` | LEFT OUT | MEDIUM | ours in their place, after motion.md; the owner, 2026-12-30 (D18) | not for us: ours in their place |
+| G16 | Ready backgrounds and textures | registry, tags `background`, `ambient`, `texture` and the like | LEFT OUT | LOW | drawn for each story; the owner, 2026-12-30 (D18) | not for us: ours in their place |
+| G17 | Ready overlays (lower thirds, social media cards) and screens (browser, phone, chat, terminal) | registry, tags `overlay`, `device`, `browser`, `chat` and the like | LEFT OUT | MEDIUM | nothing in their place; the owner was told, 2026-12-30 (D18) | open |
 
 ## H. Characters in motion
 

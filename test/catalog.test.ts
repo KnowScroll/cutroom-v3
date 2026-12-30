@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
 import { choosePieces } from '../src/catalog.ts';
+import { DEFAULTS } from '../src/config.ts';
 import { createRun } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import type { Step } from '../src/script.ts';
@@ -44,7 +45,11 @@ async function choose(t: TestContext, slug: string, answers: object[]) {
     maxInFlight: 4,
     endpoint: server.url,
   });
-  return { run, requests, chosen: choosePieces({ model, run, script, library }) };
+  return {
+    run,
+    requests,
+    chosen: choosePieces({ model, run, script, settings: DEFAULTS.reel.pieces, library }),
+  };
 }
 
 void test('the words of a scene find a piece, one that cannot run is left out, and the pick is read', async (t) => {

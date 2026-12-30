@@ -482,7 +482,13 @@ export function sceneFindings(
   const sharedIds = new Set(valuesOf(shared, 'id'));
   const ids = new Set(sharedIds);
   const found: string[] = [];
+  const itsOwn = (what: string) =>
+    `${what}: the page writes the words and the names: take yours out`;
   for (const id of valuesOf(tags, 'id')) {
+    if (id === `${prefix}words`) {
+      found.push(itsOwn(`id="${id}"`));
+      continue;
+    }
     if (!own(id)) found.push(`the id "${id}" does not start with "${prefix}"`);
     else if (sharedIds.has(id)) {
       found.push(
@@ -491,16 +497,10 @@ export function sceneFindings(
     } else if (ids.has(id)) found.push(`two elements have the id "${id}"`);
     ids.add(id);
   }
-  for (const { parent, attributes } of tags) {
-    const kind = /(?<![\w-])(words|tag)(?![\w-])/.exec(
-      attributes.find(([key]) => key === 'class')?.[1] ?? '',
-    )?.[0];
-    if (kind === 'tag') {
-      found.push('class="tag" is a name, and the page writes the names: take yours out');
-    } else if (kind && parent) {
-      // The page can lay them on top of the drawing only there.
-      found.push('class="words" is inside another element: put it on its own, outside it');
-    }
+  for (const { attributes } of tags) {
+    const [, given = ''] = attributes.find(([key]) => key === 'class') ?? [];
+    const [kind] = /(?<![\w-])(words|tag)(?![\w-])/.exec(given) ?? [];
+    if (kind) found.push(itsOwn(`class="${kind}"`));
   }
   found.push(...findings, ...readStyles(code.css).findings);
 

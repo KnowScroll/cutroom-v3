@@ -48,7 +48,7 @@ const sceneOf = (id: string, mark = ''): SceneCode => {
   return {
     id,
     notes: '',
-    html: `<p id="${id}-words" class="words">Words</p>${mark && `<b id="${id}-${mark}">x</b>`}`,
+    html: mark && `<b id="${id}-${mark}">x</b>`,
     css: mark === 'broken' ? `#${id}-broken { transform: scale(2); }` : '',
     js: calls.map((call) => `tl.to(${call}, duration: 1 }, ${start});`).join('\n'),
   };
@@ -317,12 +317,7 @@ void test('two tries for each scene, all of a round together; the best stays, or
   assert.equal(requests.length, 5);
   assert.deepEqual(
     saved().map((file) => (JSON.parse(file) as SceneCode).html.trim()),
-    [
-      sceneOf('s1').html,
-      '<p id="s2-words" class="words headline">Words</p>',
-      sceneOf('s3', 'cut').html,
-      sceneOf('s4').html,
-    ],
+    ['', '', sceneOf('s3', 'cut').html, ''],
   );
   assert.ok(!read('index.html').includes('overflow"'));
   const { checks, scenes, notes } = log();

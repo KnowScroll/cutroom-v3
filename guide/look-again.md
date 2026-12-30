@@ -16,7 +16,7 @@ What to list
 - One sentence for each problem: the thing, where it is in the frame, what is wrong with it, and what it should be instead. Its writer sees only this sentence, no still, and not how the scene was before. So never write "as before" or "bring it back": say what has to be there, how it looks and where.
 - The things in the list are drawn already and stay as they are now. List one only when the scene hides it or has moved it to the wrong place, and say what the scene should do.
 - A still is one moment. In a small one a thing may be on its way, half drawn or not there yet: that is no problem when a later still has it right. Do not guess about speed or sound, and do not ask for more scenes, words or detail.
-- The colours, the outlines and the typeface are fixed, and so is the wording: they are not problems.
+- The colours, the outlines and the typeface are fixed, and so are the words and how they come in: they are not problems.
 - No marks, no praise, no code.
 
 `scene` is the id of one of the scenes you got, and never that of a thing.

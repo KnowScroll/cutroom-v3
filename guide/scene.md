@@ -4,14 +4,14 @@ You get the scene's sentence and words, what is already on the page, the scene s
 
 {{> scene-rules}}
 
-Answer in this form and nothing else; the css may be empty:
+Answer in this form and nothing else; the html and the css may be empty:
 
 There: the things this scene moves, and where each is, in px
 New: what you add, where in px, and in which colour on which; mostly nothing
 Moves: what moves, from where to where in px, and what the viewer then sees
 
 ```html
-<p id="{{id}}-words" class="words label">The words</p>
+
 ```
 
 ```css
@@ -19,5 +19,5 @@ Moves: what moves, from where to where in px, and what the viewer then sees
 ```
 
 ```js
-tl.fromTo("#{{id}}-words", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: {{arriveSeconds}}, ease: "{{arriveEase}}" }, {{start}});
+tl.to("#{{id}}-thing", { x: 200, svgOrigin: "540 960", duration: 1, ease: "power2.inOut" }, {{start}});
 ```

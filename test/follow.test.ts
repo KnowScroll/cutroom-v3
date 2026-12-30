@@ -213,13 +213,7 @@ void test('the page brings the start of a scene, its copies and its names', () =
     },
   );
   for (const { id } of made.scenes) {
-    saveScene(dir, {
-      id,
-      notes: '',
-      html: `<p id="${id}-words" class="words">Words</p>`,
-      css: '',
-      js: '',
-    });
+    saveScene(dir, { id, notes: '', html: '', css: '', js: '' });
   }
   const page = joinPage(dir, made, look, {
     backdrop: '<rect width="1080" height="1920" fill="var(--open-1)"/>',
@@ -276,7 +270,7 @@ void test('a change of picture lies over the start of the next scene, and a plai
   const made = script(['flag'], { steps: [] }, { steps: [] }, { steps: [] });
   const { dive, slide } = look.motion.ways;
   for (const { id } of made.scenes) {
-    const html = `<p id="${id}-words" class="words">Words</p><b id="${id}-dot"></b>`;
+    const html = `<b id="${id}-dot"></b>`;
     const js = id === 's2' ? `tl.set("#s2-dot", { opacity: 0 }, ${String(4 + dive.lands)});` : '';
     saveScene(dir, { id, notes: '', html, css: '', js });
   }
@@ -310,6 +304,17 @@ void test('a change of picture lies over the start of the next scene, and a plai
     [4, 4 + dive.lands],
     'hidden by its writer, it is so from the first frame',
   );
+  const words = tweens.flatMap(({ targets, at }) =>
+    targets.join().includes('-words') ? [[targets.join(), at]] : [],
+  );
+  assert.deepEqual(
+    words,
+    [
+      ['#s2-words', 4 + dive.lands],
+      ['#s3-words', 8 + slide.lands],
+    ],
+    'the first are there at once, the others come when the picture has landed',
+  );
   const moved = (id: string, at: number) =>
     tweens.find((one) => one.at === at && one.targets.join().startsWith(`#${id},`))?.vars.at(-1);
   // What the camera dives at stays where it is, at (360, 700), while all around it grows.
@@ -337,7 +342,7 @@ void test('the camera goes near without an edge, no name stays behind, and it go
     look,
   );
   for (const { id } of made.scenes) {
-    const html = `<svg><g id="${id}-own"></g></svg><p id="${id}-words" class="words">Words</p>`;
+    const html = `<svg><g id="${id}-own"></g></svg>`;
     saveScene(dir, { id, notes: '', html, css: '', js: '' });
   }
   const page = joinPage(dir, made, look, { backdrop: '', things: [] });

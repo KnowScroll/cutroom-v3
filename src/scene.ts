@@ -10,16 +10,14 @@ import { callsOf, movesFindings, recipesFor, timelineOf, written } from './moves
 import {
   colours,
   placeOf,
-  plain,
   renamed,
   saveScene,
   stagesOf,
-  wordsClass,
   type Look,
   type SceneCode,
   type Stage,
 } from './page.ts';
-import { groundsOf, paintOf, partsOf, pictureFindings, wordsFindings } from './picture.ts';
+import { groundsOf, paintOf, partsOf, pictureFindings } from './picture.ts';
 import { readTweens, sceneFindings } from './refusals.ts';
 import { roomOf } from './room.ts';
 import { limitsOf } from './script-check.ts';
@@ -41,8 +39,6 @@ export function values(look: Look): Record<string, string | number> {
     palette: list(palette),
     grounds: list(grounds),
     arrive: move(arrive),
-    arriveSeconds: arrive.seconds,
-    arriveEase: arrive.ease,
     leave: move(leave),
     fastestPath: fastest.path,
     fastestTurn: fastest.turn,
@@ -56,7 +52,7 @@ const unwrapped = (html: string) =>
 
 const answered = z.object({
   notes: z.string(),
-  html: z.string('the answer has no html block'),
+  html: z.string().default(''),
   css: z.string().default(''),
   js: z.string('the answer has no js block'),
 });
@@ -76,18 +72,14 @@ function partsOfAnswer(text: string): Record<string, string | undefined> {
   };
 }
 
-/** A scene's words as the page shows them. */
-const wordsLine = ({ id, text }: ScriptScene, look: Look) =>
-  `<p id="${id}-words" class="${wordsClass(text, look)}">${plain(text)}</p>`;
-
 /**
- * The scene that takes the place of one its writer could not make: its words, the stage, and the
+ * The scene that takes the place of one its writer could not make: nothing but the
  * script's own calls, without which the things that come later would never be seen.
  */
 export function plainCard(states: SceneStates, look: Look): SceneCode {
   const { scene } = states;
   const js = [...callsOf(states, look).values()].flat().map(written).join('\n');
-  return { id: scene.id, notes: '', html: wordsLine(scene, look), css: '', js };
+  return { id: scene.id, notes: '', html: '', css: '', js };
 }
 
 /** Told that a thing cannot be seen, a writer draws it once more, on top of what hides it. */
@@ -153,14 +145,15 @@ export function task(
   const { id, start, duration, says, names, formula, main } = scene;
   const place = script.scenes.indexOf(scene);
   const sentence = script.explanation[says - 1];
-  const pages = [names.length > 0 && 'its names', formula && 'its formula'].filter(Boolean);
+  const pages = ['its words', names.length > 0 && 'its names', formula && 'its formula'].filter(
+    Boolean,
+  );
   return [
     `Scene ${id}, ${String(place + 1)} of ${String(script.scenes.length)}. It runs from ${show(start + landsAt(scene, look))} s to ${show(start + duration)} s.`,
-    place === 0 &&
-      'It opens the reel: its first frame is what a viewer sees before playing. The words are there from the start and do not arrive.',
+    place === 0 && 'It opens the reel: its first frame is what a viewer sees before playing.',
     sentence && `It lets the viewer see this: ${sentence}`,
-    `Its words:\n${wordsLine(scene, look)}`,
-    `What it is about: ${main.join(', ')}.${pages.length > 0 ? ` The page writes ${pages.join(' and ')}.` : ''}`,
+    `Its words: ${scene.text}`,
+    `What it is about: ${main.join(', ')}. The page writes ${pages.join(' and ')}.`,
     stage && present(scene, script, look, stage),
     `The scene, second by second:\n${timelineOf(states, look)}`,
     stage && recipesFor([states]),
@@ -232,7 +225,6 @@ export async function writeScene(options: {
     check: (answer) => [
       ...sceneFindings(scene, answer, shared.stage),
       ...movesFindings(states, look, readTweens(answer.js).tweens),
-      ...wordsFindings(scene, answer.html),
     ],
     // What a fix was told and still has is not worth another call.
     wish: (answer) =>

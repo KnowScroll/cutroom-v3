@@ -21,10 +21,22 @@ import { linesOf, roomOf, roomShape } from './room.ts';
 import type { Place, Script, ScriptScene, Step } from './script.ts';
 import { figuresShape } from './stand.ts';
 import { afterAll, endOf, statesOf, thingsIn, type SceneStates, type Sides } from './states.ts';
-import { changeTo, waysShape, type Change } from './ways.ts';
+import { changeTo, landsAt, waysShape, type Change } from './ways.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
 const letters = z.object({ size: z.number(), weight: z.number() });
+const values = z.record(z.string(), z.union([z.number(), z.string()]));
+/** How the words of a scene come in. */
+const entrance = z.object({
+  /** `box`: the panel with all of them; `words`: into a panel that is there, one after another. */
+  of: z.enum(['box', 'words']),
+  from: values,
+  to: values,
+  seconds: z.number(),
+  ease: z.string(),
+  /** Seconds from one word to the next. */
+  apart: z.number(),
+});
 const move = z.object({ seconds: z.number(), ease: z.string() });
 const lookShape = z.object({
   palette: z.object({
@@ -76,6 +88,8 @@ const lookShape = z.object({
   room: roomShape,
   figures: figuresShape,
   motion: z.object({
+    /** Taken in turn by the scenes after the first: of a reel in one place, and of one in several. */
+    words: z.object({ drawing: z.array(entrance).min(1), story: z.array(entrance).min(1) }),
     arrive: move,
     change: move,
     travel: move,
@@ -224,6 +238,7 @@ export function shaped(
 /** What the page itself brings to a scene. */
 interface Brought {
   stage: string;
+  words: string;
   names: string;
   calls: string;
   follow: Follow | undefined;
@@ -281,7 +296,7 @@ function broughtTo(
   stage: Stage,
   boxes: Map<string, Box>,
   look: Look,
-): Brought {
+): Omit<Brought, 'words'> {
   const { scene } = states;
   const { motion } = look;
   const { leave } = motion;
@@ -347,13 +362,39 @@ function broughtBy(script: Script, look: Look, stage: Stage) {
       old: viewAt(cameras[i - 1] ?? camera, Infinity),
       now: camera.from,
     };
+    const { words, call } = wordsOf(script, i, states.scene, look);
+    const own = broughtTo(states, one, camera, stage, boxes, look);
     return {
       scene: states.scene,
-      own: broughtTo(states, one, camera, stage, boxes, look),
+      own: { ...own, words, calls: call + own.calls },
       change: changeTo(states, before, views, look),
       near: !isStill(camera),
     };
   });
+}
+
+/** The words of a scene in their panel, each in an element of its own where `apart`. */
+export function wordsLine({ id, text }: { id: string; text: string }, look: Look, apart = false) {
+  const each = text.trim().split(/\s+/);
+  const spans = each.map((one) => `<span>${plain(one)}</span>`).join(' ');
+  const words = apart ? `<span>${spans}</span>` : plain(text);
+  return `<p id="${id}-words" class="${wordsClass(text, look)}">${words}</p>`;
+}
+
+/** The words of a scene and the call that brings them in. Those of the first are there at once. */
+function wordsOf(script: Script, i: number, scene: ScriptScene, look: Look) {
+  const { drawing, story } = look.motion.words;
+  const all = script.places?.length ? story : drawing;
+  const how = i > 0 ? all[(i - 1) % all.length] : undefined;
+  if (!how) return { words: wordsLine(scene, look), call: '' };
+  const { of, from, to, seconds: duration, ease, apart } = how;
+  const target = `#${scene.id}-words${of === 'words' ? ' span span' : ''}`;
+  const end = { ...to, duration, ease, ...(apart > 0 ? { stagger: apart } : {}) };
+  const at = show(scene.start + landsAt(scene, look));
+  return {
+    words: wordsLine(scene, look, of === 'words'),
+    call: `tl.fromTo("${target}", ${JSON.stringify(from)}, ${JSON.stringify(end)}, ${at});\n`,
+  };
 }
 
 /** What each scene has on the page before its writer adds anything, by its id. */
@@ -435,13 +476,15 @@ ${fixed(look)}`;
  * What no scene can change: in a layer `!important` wins over every rule of a scene, its own
  * `!important` too, and over what a tween sets.
  *
+ * The words are a grid with one line of text in it: HyperFrames takes single words on two lines for
+ * texts that collide, unless a grid or a flex box lays them out.
+ *
  * What a scene writes lies in the order it wrote it, and the words and names on top of it all.
  * HyperFrames cannot find words that a drawing covers: it takes only html boxes for covers, and
  * measures contrast with what is behind the words. The words have the place, size and type of the
- * look, and of them only `transform` is left to the scene. The names have its type, a box as wide as
- * they are and the place that `placeNames` gives them, with a line to their part when it is far: a
- * scene only shows and hides them. A formula is the page's own: no rule or tween of a scene reaches
- * it, and it lies on top of all.
+ * look. The names have its type, a box as wide as they are and the place that `placeNames` gives
+ * them, with a line to their part when it is far. All of these and the formula are the page's own: no
+ * rule or tween of a scene reaches them, and they lie on top of all.
  */
 function fixed(look: Look): string {
   const { type, line } = look;
@@ -453,7 +496,7 @@ function fixed(look: Look): string {
   const rules = `.clip, .clip > * { z-index: auto; isolation: isolate; }
 .clip > .words, .clip > .tag, .clip > .formula { position: absolute; z-index: 1; ${letters(type.label, 1.15)} }
 .clip > .headline { ${letters(type.headline, 1.05)} }
-.clip > .words { display: block; ${lying(words)} width: auto; min-width: 0; max-width: none; height: auto; min-height: ${px(words.bottom - words.top)}; max-height: none; margin: 0; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; translate: none; rotate: none; scale: none; }
+.clip > .words { display: grid; ${lying(words)} width: auto; min-width: 0; max-width: none; height: auto; min-height: ${px(words.bottom - words.top)}; max-height: none; margin: 0; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; translate: none; rotate: none; scale: none; }
 .clip > .tag { display: var(--shown, none); inset: 0 auto auto 0; width: var(--wide, max-content); min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; margin: 0; padding: 6px 26px; text-align: center; white-space: normal; transform: none; translate: var(--x, 0) var(--y, 0); rotate: none; scale: none; }
 .clip > .tag::before { content: ""; position: absolute; left: 50%; top: 50%; width: var(--long, 0); height: ${px(line.background)}; margin-top: ${px(-line.background / 2)}; background: var(--ink); transform-origin: 0 50%; transform: rotate(var(--turn, 0)) translateX(var(--from, 0)); }
 .clip > .formula { ${letters(type.formula, 1.15)} ${lying(formula)} width: fit-content; min-height: ${px(formula.bottom - formula.top)}; margin: 0 auto; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; }
@@ -461,9 +504,6 @@ function fixed(look: Look): string {
 .clip > .tag * { display: inline; }`;
   return `@layer fixed {\n${rules.replace(/;/g, ' !important;')}\n}`;
 }
-
-/** The words of a scene, which always stand on their own (refusals.ts). */
-const WORDS = /<(\w+)\b[^>]*\bclass\s*=\s*["'][^"']*(?<![\w-])words(?![\w-])[^>]*>[\s\S]*?<\/\1>/;
 
 /** In a style attribute it would win even over the rules that no scene can change. */
 const IMPORTANT = /(?<=\sstyle=(?:"[^"]*|'[^']*))!\s*important/gi;
@@ -495,7 +535,10 @@ function origins(js: string): string {
 const unspoilt = (js: string) =>
   js.trim().replace(/\boverwrite\b(["']?\s*:\s*)(?:true|"auto"|'auto')/g, 'overwrite$1false');
 
-/** A scene is seen before its picture has landed: what its writer sets as it lands holds till then. */
+/**
+ * A scene is seen before its picture has landed: what its writer sets as it lands holds till then. No
+ * step of the script is among it: their calls are never a `tl.set` (moves.ts).
+ */
 function early(js: string, start: number, lands = 0): string {
   if (lands === 0) return '';
   return readTweens(js)
@@ -541,7 +584,7 @@ ${parts
   // What the page itself brings is out of reach of a scene's rules.
   .map(
     ({ scene, code }) =>
-      `@scope (#${scene.id}) to (.stage, .tag, .formula) {\n${code.css.trim()}\n}`,
+      `@scope (#${scene.id}) to (.stage, .words, .tag, .formula) {\n${code.css.trim()}\n}`,
   )
   .join('\n')}
 </style>
@@ -562,20 +605,14 @@ ${parts
     const drawn = `<div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
 ${own.stage}
 </svg></div>`;
-    const html = code.html.trim().replace(IMPORTANT, '');
-    const [words = ''] = WORDS.exec(html) ?? [];
+    const picture = [drawn, code.html.trim().replace(IMPORTANT, '')].filter(Boolean).join('\n');
     const all = near
-      ? `<div class="frame" id="camera-${scene.id}" data-layout-allow-overflow>
-${drawn}
-${html.replace(words, '').trim()}
-</div>
-${words}`
-      : `${drawn}
-${html}`;
+      ? `<div class="frame" id="camera-${scene.id}" data-layout-allow-overflow>\n${picture}\n</div>`
+      : picture;
     // Beside another scene, what sticks out of one would lie on the other.
     const cut = place === undefined ? '' : ' style="overflow: clip"';
     return `${behind}<section class="clip" id="${scene.id}" ${seen} data-track-index="0"${cut}>
-${all}${own.names}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
+${[all, own.words].filter(Boolean).join('\n')}${own.names}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
 </section>`;
   })
   .join('\n')}

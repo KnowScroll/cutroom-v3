@@ -13,7 +13,7 @@ import {
   renamed,
   shaped,
   style,
-  wordsClass,
+  wordsLine,
   type Look,
   type Stage,
 } from './page.ts';
@@ -242,7 +242,6 @@ function sketchPage(
     const { text, formula } = scene;
     const id = `s${String(i + 1)}`;
     const place = scene.in && stage.places ? placeOf(stage, scene) : undefined;
-    const words = `<p id="${id}-words" class="${wordsClass(text, look)}">${plain(text)}</p>`;
     const tags = names.map(
       (name, k) =>
         `<p id="name-${id}-${String(k)}" class="tag" data-part="${id}-${name.of}-shape">${plain(name.text)}</p>`,
@@ -251,11 +250,12 @@ function sketchPage(
       scene: { id, start: i, duration: 1, formula },
       own: {
         stage: drawing.replaceAll('"ID-', `"${id}-`),
+        words: text && wordsLine({ id, text }, look),
         names: tags.join(''),
         calls: '',
         follow: undefined,
       },
-      code: { html: text && words, css: '', js: '' },
+      code: { html: '', css: '', js: '' },
       place: place && renamed(place.svg, place.id, `place-${id}`),
     };
   });

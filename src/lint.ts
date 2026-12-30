@@ -551,9 +551,11 @@ const CSS_RULES = [cssTransforms, dashLists, hiddenAtZero, neverShown, sheetsInF
 export function lintFindings(html: string): Raw[] {
   const { own, pages } = readPages(html);
   return pages.flatMap((page) => {
-    // The rules of a scene do not reach its stage and its formula.
+    // The rules of a scene do not reach its stage, its words and its formula.
     const apart = page.tags.filter((tag) =>
-      pathOf(tag).some((one) => tokensOf(one).some((name) => /^\.(?:stage|formula)$/.test(name))),
+      pathOf(tag).some((one) =>
+        tokensOf(one).some((name) => /^\.(?:stage|words|formula)$/.test(name)),
+      ),
     );
     const reached = { ...page, tags: page.tags.filter((tag) => !apart.includes(tag)) };
     const found = [

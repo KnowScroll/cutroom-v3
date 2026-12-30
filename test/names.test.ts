@@ -13,6 +13,7 @@ const line = (degrees: number[], [x, y] = [540, 900], long = 256): Drawn => ({
   weights: Array.from({ length: 11 }, () => 25),
   shown: degrees.map(() => true),
   half: 7,
+  edges: [],
 });
 const named = (part: number, degrees: number[]): Name => ({
   sizes: [

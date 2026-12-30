@@ -30,13 +30,8 @@ const moves = (id: string) =>
     `tl.to("#${id}-thing-body", { x: 9, yoyo: true, repeat: 1, duration: 1 }, ${String(ids.indexOf(id) * 3)});`,
     ...(['s2', 's3'].includes(id) ? [given(id)] : []),
   ].join('\n');
-const scene = (id: string, words = 'Words') =>
-  [
-    'Moves: the thing',
-    block('html', `<p id="${id}-words" class="words headline">${words}</p>`),
-    block('css', ''),
-    block('js', moves(id)),
-  ].join('\n\n');
+const scene = (id: string, html = '') =>
+  ['Moves: the thing', block('html', html), block('css', ''), block('js', moves(id))].join('\n\n');
 
 /** Has a reel written by a model that answers as `reply` says; `asked` has each request it got. */
 async function write(t: TestContext, slug: string, reply: (body: string) => string | number) {
@@ -62,7 +57,7 @@ async function write(t: TestContext, slug: string, reply: (body: string) => stri
 void test('one answer makes the reel; a faulty scene and a missing one are each asked for alone', async (t) => {
   const whole = ids
     .filter((id) => id !== 's4')
-    .map((id) => `## ${id}\n\n${scene(id, id === 's2' ? 'Other words' : 'Words')}`)
+    .map((id) => `## ${id}\n\n${scene(id, id === 's2' ? '<p class="words">Words</p>' : '')}`)
     .join('\n\n');
   const { run, asked, made } = await write(t, 'reel', (body) => {
     const alone = /You write one scene[^]*?Scene (s\d),/.exec(body)?.[1];
@@ -72,13 +67,13 @@ void test('one answer makes the reel; a faulty scene and a missing one are each 
 
   assert.equal(asked.length, 3);
   assert.match(asked[0] ?? '', /"max_tokens":128000/);
-  const again = asked.find((body) => body.includes('the html has not the words')) ?? '';
+  const again = asked.find((body) => body.includes('the page writes the words')) ?? '';
   assert.match(again, /Scene s2,/);
   // Two scenes turn a thing, and how that is done is told once.
   assert.equal(asked[0]?.match(/## turn/g)?.length, 1);
   assert.deepEqual([...scenes.keys()].sort(), ids);
   for (const [id, { html, js }] of scenes) {
-    assert.equal(html, `<p id="${id}-words" class="words headline">Words</p>`);
+    assert.equal(html, '');
     assert.equal(js.trim(), moves(id));
   }
   assert.equal(cards.size, 0);

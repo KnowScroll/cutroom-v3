@@ -37,7 +37,7 @@ const GIVEN =
 const sceneOf = (i: number): SceneCode => ({
   id: ids[i] ?? '',
   notes: 'Moves: the thing',
-  html: `<p id="${ids[i] ?? ''}-words" class="words">Words</p>`,
+  html: `<b id="${ids[i] ?? ''}-own"></b>`,
   css: `.${ids[i] ?? ''}-dot { fill: var(--follow); }`,
   js: `tl.to("#${ids[i] ?? ''}-thing-body", { x: 9, yoyo: true, repeat: 1, duration: 1 }, ${String(i * 3)});${i === 2 ? GIVEN : ''}`,
 });
@@ -97,7 +97,7 @@ void test('six scenes are asked for together, four at a time, and joined into on
   joinPage(options.run.dir, script, look, stage);
   const page = readFileSync(path.join(options.run.dir, 'index.html'), 'utf8');
   assert.deepEqual(page.match(/.*\n.*\n<p class="formula">.*\n.*/g), [
-    `${sceneOf(1).html}\n<p id="name-s2-1" class="tag" data-part="s2-thing">a name</p>\n<p class="formula">a &lt; b</p>\n</section>`,
+    `<p id="s2-words" class="words headline">Words</p>\n<p id="name-s2-1" class="tag" data-part="s2-thing">a name</p>\n<p class="formula">a &lt; b</p>\n</section>`,
   ]);
   assert.equal(page.match(/gsap\.timeline\(/g)?.length, 1);
   // The page runs its timeline more than once, so no call may take another away.
@@ -147,11 +147,7 @@ void test('what a scene may not hold is refused with the exact finding', async (
   const typed = 'write a colour as var(--name), never typed';
   // What a scene has other than the good one, then its finding.
   const refused: [Partial<SceneCode>, string][] = [
-    [{ html: '<p id="s3-words">Words</p>' }, 's2: the id "s3-words" does not start with "s2-"'],
-    [
-      { html: `<div>${good.html}</div>` },
-      's2: class="words" is inside another element: put it on its own, outside it',
-    ],
+    [{ html: '<b id="s3-own"></b>' }, 's2: the id "s3-own" does not start with "s2-"'],
     [
       { js: 'tl.to("#s2-thing", { x: 9, duration: 1.5 }, 5);' },
       's2: tl.to("#s2-thing") runs from 5 s to 6.5 s, outside the scene, which is 3 s to 6 s',
@@ -164,7 +160,6 @@ void test('what a scene may not hold is refused with the exact finding', async (
       { js: `const other = gsap.timeline();\n${good.js}` },
       `${calls}const (line 1), other (line 1), gsap.timeline (line 1)`,
     ],
-    [{ html: '<b id="s2-new">New</b>' }, 's2: the html has not the words as they were given'],
     [
       { css: '.s2-dot { background: url(https://example.com/a.png); }' },
       's2: "https://example.com/a.png" is outside the page: nothing may be loaded',
@@ -267,7 +262,7 @@ void test('what a scene may not hold is refused with the exact finding', async (
 void test('a writer gets its own scene with the calls and recipes of its steps, and no other', async (t) => {
   const [, still, turns] = states;
   assert.ok(still && turns);
-  const html = '<p id="s3-words" class="words">Words</p>';
+  const html = '';
   // Too late, then a part of the thing besides the given call: that is the writer's.
   const answers = [
     GIVEN.replace('6.5', '7'),
@@ -300,7 +295,15 @@ void test('a name, a thing of the page and an empty place are out of reach of a 
   const wrong: [Partial<SceneCode>, string][] = [
     [
       { html: `${sceneOf(1).html}<p id="s2-far" class="tag">far</p>` },
-      's2: class="tag" is a name, and the page writes the names',
+      's2: class="tag": the page writes the words and the names: take yours out',
+    ],
+    [
+      { html: `${sceneOf(1).html}<p id="s2-words">Words</p>` },
+      's2: id="s2-words": the page writes the words and the names: take yours out',
+    ],
+    [
+      { js: 'tl.set("#s2-words", { opacity: 0 }, 3);' },
+      's2: tl.set("#s2-words"): the html has no "#s2-words"',
     ],
     [{ js: 'tl.set("#name-s2-1", { opacity: 0 }, 3);' }, page('name-s2-1')],
     [
@@ -334,14 +337,9 @@ void test('what a scene hides, repeats or turns around the wrong point is found 
       '<g id="s2-disc"><circle id="s2-disc-body" cx="540" cy="1000" r="200" fill="var(--hero)"/></g><g id="s2-arm"><path id="s2-arm-line" fill="none" stroke="var(--ink)" d="M540 1000L800 900"/></g>',
     backdrop: '<rect width="1080" height="1920" fill="var(--open-1)"/>',
   };
-  const svg = (inside: string) =>
-    `<svg class="frame" viewBox="0 0 1080 1920">${inside}</svg><p id="s2-words" class="words">Words</p>`;
+  const svg = (inside: string) => `<svg class="frame" viewBox="0 0 1080 1920">${inside}</svg>`;
   const wall = '<rect id="s2-a" x="0" y="600" width="1080" height="900" fill="var(--paper)"/>';
   const found: [Partial<SceneCode>, string][] = [
-    [
-      { js: 'tl.fromTo("#s2-words", { y: -40 }, { y: 30, duration: 1 }, 3);' },
-      '"#s2-words" is left at y 30: words may come from anywhere, but they end where the page puts them, at y 0',
-    ],
     [
       { js: 'tl.to("#s2-disc-body", { rotation: -130, svgOrigin: "540 1000", duration: 1 }, 3);' },
       '"#s2-disc-body" is left at rotation -130, and the next scene has it as it is drawn',
@@ -433,12 +431,11 @@ void test('a movement too fast to follow is found by its way on the frame, an en
 
 void test('a scene with a fault in its picture goes back once, and the answer with fewer faults is used; all are kept', async (t) => {
   const requests: string[] = [];
-  const words = '<p id="s2-words" class="words">Words</p>\n';
   const lost = (id: string) => `<p id="s2-${id}" style="opacity: 0">b</p>`;
-  const html = `${words}<svg class="frame"><text x="9" y="9">a</text></svg>\n${lost('name')}`;
+  const html = `<svg class="frame"><text x="9" y="9">a</text></svg>\n${lost('name')}`;
   // The model often leaves out the first fence.
   const answer = `Moves: nothing\n\n${html}\n\`\`\`\n\n\`\`\`js\n\`\`\``;
-  const twoNew = `${words}${lost('one')}${lost('two')}`;
+  const twoNew = `${lost('one')}${lost('two')}`;
   const bothOldAndOneNew = `${html}${lost('one')}`;
   const answers = [answer, answer, answerOf({ ...sceneOf(1), html: twoNew })];
   const { options } = await setUp(t, 'wish', (res, body) => {

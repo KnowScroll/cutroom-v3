@@ -237,7 +237,13 @@ export function wordsFindings(scenes: { text: string; duration: number }[], look
         need - duration <= LITTLE ? 'small' : 'most',
       );
     }
-    const taken = linesOf(text, label.size, words.right - words.left - BOARD).length;
+    const most = words.right - words.left - BOARD;
+    const long = text.split(/\s+|(?<=-)/).find((word) => wideOf(word, label.size) > most);
+    if (long) {
+      const exact = `"${long}" is about ${px(wideOf(long, label.size))} px wide, and a line holds ${px(most)}: use a shorter word`;
+      say(id, 'A word is too long for its line.', exact, 'most');
+    }
+    const taken = linesOf(text, label.size, most).length;
     if (taken > lines) {
       const exact = `its words take ${String(taken)} lines, and there is room for ${String(lines)}: use fewer`;
       say(id, 'The words do not fit into their box.', exact, 'most');

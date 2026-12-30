@@ -26,7 +26,6 @@ import {
   type Tween,
   type Values,
 } from './refusals.ts';
-import type { ScriptScene } from './script.ts';
 
 const classesOf = (tag: Tag) => (attribute(tag, 'class') ?? '').split(/\s+/);
 /** The element and all that holds it, from the inside out. */
@@ -464,13 +463,13 @@ const next = (at: Place, vars: Values): Place => {
 
 /**
  * What moves or turns faster than an eye follows, of all that does so in the same time the fastest.
- * What arrives or leaves may, and words never move but to arrive. How fast the things of the script
- * go is the script's: only their parts are looked at.
+ * What arrives or leaves may. How fast the things of the script go is the script's: only their parts
+ * are looked at.
  */
 function tooFast(own: Reader, stage: Reader): string[] {
   const found = new Map<string, { over: number; text: string }>();
   for (const { on, tag } of [stage, own].flatMap((on) => on.tags.map((tag) => ({ on, tag })))) {
-    if (inWords(tag) || (on === stage && isThing(tag))) continue;
+    if (on === stage && isThing(tag)) continue;
     const box = boxOf(on, tag);
     const away = ({ x, y, opacity, scale }: Place) =>
       opacity === 0 ||
@@ -539,40 +538,6 @@ interface Code {
   css: string;
   js: string;
 }
-const tight = (text: string) => text.replace(/\s+/g, '');
-/** Text as a viewer reads it, without its spaces. */
-const bare = (html: string) =>
-  html
-    .replace(/<[^>]*>|\s+/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&#42;/g, '*')
-    .replace(/&amp;/g, '&');
-
-/** The words are there as given. */
-export function wordsFindings(
-  { id, text }: Pick<ScriptScene, 'id' | 'text'>,
-  html: string,
-): string[] {
-  const line = new RegExp(`<p\\b[^>]*\\bid="${id}-words"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1];
-  return line === undefined || bare(line) !== tight(text)
-    ? [`${id}: the html has not the words as they were given, <p id="${id}-words" ...>`]
-    : [];
-}
-
-const inWords = (tag: Tag) => chain(tag).some((one) => classesOf(one).includes('words'));
-
-/** Where tweens leave the words: all else about their place and size is out of a scene's reach. */
-function misplaced({ tags, offRest }: Reader): string[] {
-  return tags.filter(inWords).flatMap((tag) =>
-    offRest(tag)
-      .filter(({ end }) => !Number.isNaN(end))
-      .map(
-        ({ key, end, rest }) =>
-          `${nameOf(tag)} is left at ${key} ${String(end)}: words may come from anywhere, but they end where the page puts them, at ${key} ${String(rest)}`,
-      ),
-  );
-}
-
 /** Parts of things that are seen as the scene ends, and not as they are drawn: a jump at the cut. */
 function leftMoved({ tags, offRest, endOpacity }: Reader): string[] {
   return tags.flatMap((tag) => {
@@ -609,7 +574,6 @@ export function pictureFindings(id: string, { html, css, js }: Code, shared: Sha
   const stage = drawing(shared.stage, tweens);
   const drawn = own.tags.filter((tag) => chain(tag).some(({ name }) => name === 'svg'));
   const found = [
-    ...misplaced(own),
     ...leftMoved(stage),
     ...drawnAgain(own, stage),
     ...hidden(own, stage),

@@ -251,7 +251,7 @@ async function make(args: string[]): Promise<void> {
   const [{ stage, returned }, pieces] = await run.timed('drawings and pieces', () =>
     Promise.all([
       drawAll({ model, run, script, look, given: what.drawings }),
-      choosePieces({ model, run, script }),
+      choosePieces({ model, run, script, settings: config.reel.pieces }),
     ]),
   );
   const stills = resolveLlm(config.steps.scene.model).images

@@ -81,6 +81,16 @@ export interface StorySettings {
   biggestTo: number;
 }
 
+/** What of HyperFrames' ready-made pieces a scene is not offered: the page does these itself, or nobody. */
+const PIECE_KINDS = ['changes', 'camera', 'words', 'backgrounds', 'overlays', 'screens'] as const;
+/** Each entry is a tag of the catalogue or the name of one piece. */
+export interface PieceSettings {
+  /** An empty list offers that kind again. */
+  notOffered: Record<(typeof PIECE_KINDS)[number], string[]>;
+  /** What explains, and only happens to carry one of those tags. */
+  offeredAnyway: string[];
+}
+
 export interface ReelSettings {
   seconds: number;
   /** null: worked out from the seconds. */
@@ -98,6 +108,7 @@ export interface ReelSettings {
   concurrency: number;
   /** Effects on what happens (design, D4: no music). */
   sound: SoundSettings;
+  pieces: PieceSettings;
 }
 
 /** What the checks and the look go by. A file named here is one of HyperFrames 0.10.79. */
@@ -246,6 +257,24 @@ export const DEFAULTS: {
         payoff: ['riser', 'impact'],
       },
     },
+    pieces: {
+      notOffered: {
+        changes: ['transition', 'transition-primitive', 'match-cut'],
+        camera: ['camera', 'parallax', 'camera-rig-depth-stack'],
+        words: ['captions', 'caption-style'],
+        backgrounds: ['background', 'ambient', 'texture', 'shader', 'mesh-gradient-bg'],
+        overlays: ['overlay', 'lower-third', 'social-overlay'],
+        screens: [
+          ...['device', 'browser', 'mobile', 'mock-ui', 'product-demo', 'ui-flow', 'cursor'],
+          ...['interaction', 'transitions-dev-port', 'chat', 'social', 'notification', 'terminal'],
+        ],
+      },
+      offeredAnyway: [
+        ...['data', 'data-viz', 'chart', 'number', 'diagram', 'map', 'annotation', 'spotlight'],
+        ...['compare', 'code', 'steps', 'path', 'icon', 'check', 'state-machine', 'speech-bubble'],
+        'morph-swap',
+      ],
+    },
   },
   checks: {
     longestStill: 3,
@@ -287,6 +316,7 @@ function closed<S extends z.ZodRawShape>(shape: S) {
 
 const count = z.int().min(0).max(5);
 const time = z.number().positive();
+const tags = z.array(z.string().min(1));
 const scenes = z.int().min(2).max(10).nullable();
 const some = z.int().min(1).max(10);
 const share = z.number().min(0).max(1);
@@ -354,6 +384,15 @@ const fileShape = closed({
     wholeReelMaxTokens: z.int().min(1).nullable(),
     concurrency: z.int().min(1),
     sound: soundShape,
+    pieces: closed({
+      notOffered: closed(
+        Object.fromEntries(PIECE_KINDS.map((kind) => [kind, tags])) as Record<
+          (typeof PIECE_KINDS)[number],
+          typeof tags
+        >,
+      ),
+      offeredAnyway: tags,
+    }),
   }),
   checks: closed({
     longestStill: time,
@@ -376,9 +415,10 @@ const fileShape = closed({
 interface File {
   all?: Partial<StepSettings>;
   steps?: Partial<Record<Step, Partial<StepSettings>>>;
-  reel?: Partial<Omit<ReelSettings, 'fixes' | 'story' | 'sound'>> & {
+  reel?: Partial<Omit<ReelSettings, 'fixes' | 'story' | 'sound' | 'pieces'>> & {
     fixes?: Partial<ReelSettings['fixes']>;
     story?: Partial<StorySettings>;
+    pieces?: { notOffered?: Partial<PieceSettings['notOffered']>; offeredAnyway?: string[] };
     sound?: Partial<Omit<SoundSettings, 'effects' | 'events'>> & {
       effects?: Partial<Record<Effect, Partial<SoundSettings['effects'][Effect]>>>;
       events?: Partial<SoundSettings['events']>;
@@ -567,6 +607,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file?: string):
     fixes: { ...DEFAULTS.reel.fixes, ...given.reel?.fixes },
     story: { ...DEFAULTS.reel.story, ...given.reel?.story },
     sound: soundOf(given.reel?.sound),
+    pieces: {
+      ...DEFAULTS.reel.pieces,
+      ...given.reel?.pieces,
+      notOffered: { ...DEFAULTS.reel.pieces.notOffered, ...given.reel?.pieces?.notOffered },
+    },
     ...(s.CUTROOM_WRITER === undefined ? {} : { writer: s.CUTROOM_WRITER }),
     ...(s.CUTROOM_CONCURRENCY === undefined ? {} : { concurrency: s.CUTROOM_CONCURRENCY }),
   };

@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { askJson } from './ask.ts';
+import type { PieceSettings } from './config.ts';
 import type { Run } from './job.ts';
 import type { Model } from './model.ts';
 import type { Script } from './script.ts';
@@ -15,7 +16,7 @@ const OFFER = 5;
 
 /**
  * Every piece of the catalogue, for the words the search weighs. Only one marked `offered` has its
- * page here and can be picked (design §6).
+ * page here (design §6).
  */
 const index = z.object({
   pieces: z.array(
@@ -36,6 +37,12 @@ export interface Piece {
   type: Row['type'];
   /** Its HTML as `hyperframes add` wrote it: markup, styles and script. */
   source: string;
+}
+
+/** Whether a scene may be offered a piece (design D18). */
+function isOffered({ name, tags, offered }: Row, { notOffered, offeredAnyway }: PieceSettings) {
+  const isIn = (list: string[]) => list.some((one) => one === name || tags.includes(one));
+  return offered === true && (isIn(offeredAnyway) || !Object.values(notOffered).some(isIn));
 }
 
 const CHOOSE = `You pick ready-made motion pieces for the scenes of a vertical reel. For each scene you see what a viewer reads from its movements, and a few pieces that a word search found.
@@ -59,10 +66,11 @@ export async function choosePieces(options: {
   model: Model;
   run: Run;
   script: Script;
+  settings: PieceSettings;
   /** For tests only: another folder of pieces. */
   library?: string;
 }): Promise<Map<string, Piece>> {
-  const { model, run, script, library = LIBRARY } = options;
+  const { model, run, script, settings, library = LIBRARY } = options;
   const { pieces } = index.parse(
     JSON.parse(readFileSync(path.join(library, 'index.json'), 'utf8')),
   );
@@ -73,7 +81,7 @@ export async function choosePieces(options: {
       run.addCheck({ step: 'search the catalogue', seconds: 0, ok: false, findings: [why] });
     }
     // All of them are ranked: the words of one that is not offered still say how rare a word is.
-    const found = searchByWords(reads, pieces).filter(({ offered }) => offered);
+    const found = searchByWords(reads, pieces).filter((row) => isOffered(row, settings));
     return { scene, reads, rows: found.slice(0, OFFER) };
   });
 

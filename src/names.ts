@@ -18,6 +18,8 @@ export interface Drawn {
   shown: boolean[];
   /** Half the width of its line. */
   half: number;
+  /** The edge of its surface: which of its points are joined by it. None of a mere line. */
+  edges: [number, number][];
 }
 export interface Name {
   /** Its width and height on one line and, when it has more than one word, on two. */
@@ -40,6 +42,8 @@ export interface Place {
   size: Point;
   /** The middle of the name, and the point of its part that it belongs to, at each moment. */
   at: { name: Point; part: Point }[];
+  /** How far from the middle of the name its line ends, at each moment. */
+  ends: number[];
   /** It stands so far off that a line has to lead to its part. */
   line: boolean;
 }
@@ -65,8 +69,8 @@ export function placesFor(
 ): Place[] {
   /** In px: from a part to its name, between two names, and how much further off a name may be. */
   const [GAP, APART, FURTHER] = [14, 16, [0, 40, 90, 150, 220, 300]];
-  /** From here on a line leads to the part. */
-  const FAR = 55;
+  /** From here on a line leads to the part; a name nearer than BESIDE never has one. */
+  const [FAR, BESIDE] = [55, 2 * GAP];
   /** What a place costs, in px of distance. */
   const COST = {
     /** Lying on its part, or on another name. */
@@ -259,7 +263,7 @@ export function placesFor(
     }
     const bare = cost(COST.mistaken, mistaken) + cost(COST.unclear, unclear);
     const led = COST.line + cost(COST.mistaken, nearer) + cost(COST.tangled, tangled);
-    one.line = one.leads && (most > FAR || led < bare);
+    one.line = one.leads && (most > FAR || (most > BESIDE && led < bare));
     one.cost += (one.line ? led : bare) + (COST.crosses * crosses + away) / timeOf(moments);
     // A line says more when it leads to the middle.
     one.cost += COST.aside * one.aside * (one.line ? 2 : 1);
@@ -368,6 +372,35 @@ export function placesFor(
     return best.sort((a, b) => a.cost - b.cost);
   };
 
+  /**
+   * How far the line of a name goes on its way to the point of its part: to the edge of the first
+   * surface of the part that it meets. It never runs over a face.
+   */
+  const endOf = (name: Name, one: Try, moment: number): number => {
+    const [x, y] = one.way?.[moment] ?? [0, 0];
+    const [toX, toY] = partAt(one, moment);
+    const [wayX, wayY] = [toX - x, toY - y];
+    const reach = Math.hypot(wayX, wayY);
+    const under =
+      (reach * Math.min(one.size[0] / Math.abs(wayX), one.size[1] / Math.abs(wayY))) / 2;
+    let end = reach;
+    for (const thing of name.part) {
+      const { points = [], half = 0, edges = [] } = drawn[thing] ?? {};
+      const at = points[moment] ?? [];
+      for (const edge of edges) {
+        // How far along the way its two ends are, and how far beside it.
+        const [[a, b], [c, d]] = edge.map((k): Point => {
+          const [px, py] = [(at[2 * k] ?? 0) - x, (at[2 * k + 1] ?? 0) - y];
+          return [(px * wayX + py * wayY) / reach, (px * wayY - py * wayX) / reach];
+        }) as [Point, Point];
+        if (b > 0 === d > 0) continue;
+        const crossed = (a * d - c * b) / (d - b) - half;
+        if (crossed > under) end = Math.min(end, crossed);
+      }
+    }
+    return end;
+  };
+
   /** Whether the straight way between two points runs through a name. */
   const through = (a: Point, b: Point, middle: Point, size: Point): boolean => {
     let [from, to] = [0, 1];
@@ -426,7 +459,8 @@ export function placesFor(
     const one = best?.chosen.get(i);
     if (!one?.way) return [];
     // Rounded, so that what stands still is the same to the last digit.
-    const round = ([x, y]: Point): Point => [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
+    const hundredths = (value: number) => Math.round(value * 100) / 100;
+    const round = ([x, y]: Point): Point => [hundredths(x), hundredths(y)];
     const at = one.way.map((middle, moment) => ({
       name: round(middle),
       part: round(partAt(one, moment)),
@@ -441,7 +475,9 @@ export function placesFor(
           return both && middle && through(from, part, middle, other.size);
         }),
     );
-    return [{ size: one.size, at, line: one.line && !over }];
+    const line = one.line && !over;
+    const ends = line ? at.map((_, moment) => hundredths(endOf(name, one, moment))) : [];
+    return [{ size: one.size, at, ends, line }];
   });
 }
 
@@ -520,6 +556,7 @@ export function placeNames(
     const measure = (shape: SVGGeometryElement, style: CSSStyleDeclaration, changes: boolean) => {
       const local: Point[] = [];
       const weights: number[] = [];
+      const edges: Drawn['edges'] = [];
       const length = shape.getTotalLength();
       // A browser refuses to give a point of an empty line. Such a shape is not drawn.
       if (length === 0) return undefined;
@@ -529,7 +566,13 @@ export function placeNames(
         local.push([x, y]);
         weights.push(length / pieces);
       }
-      if (style.fill === 'none') return { local, weights };
+      if (style.fill === 'none') return { local, weights, edges };
+      // Not from one piece of a path to the next one.
+      for (const [i, [x, y]] of local.entries()) {
+        const [nextX, nextY] = local[i + 1] ?? [Infinity, 0];
+        if (Math.hypot(nextX - x, nextY - y) < (1.01 * length) / pieces) edges.push([i, i + 1]);
+      }
+      if (edges.length === pieces) edges.push([pieces, 0]);
       // Close enough that a name inside the shape has some of them under it.
       const { x, y, width, height } = shape.getBBox();
       const cell = Math.max(1.6 * apart, Math.sqrt((width * height) / 200));
@@ -543,7 +586,7 @@ export function placeNames(
           if (inside || changes) weights.push(cell / 6);
         }
       }
-      return { local, weights };
+      return { local, weights, edges };
     };
     const things = shapes.map((shape) => {
       const [style, changes] = [getComputedStyle(shape), changing.has(shape)];
@@ -608,7 +651,14 @@ export function placeNames(
       const steps = Math.max(2, Math.min(12, Math.ceil(size / 90)));
       const at = Array.from({ length: steps + 1 }, (_, i) => i / steps);
       const local = at.flatMap((x) => at.map((y): Point => [x, y]));
-      one.form = { local, weights: local.map(() => 20) };
+      const [end, last] = [steps, local.length - 1];
+      const edges: Drawn['edges'] = [
+        [0, end],
+        [end, last],
+        [last, last - end],
+        [last - end, 0],
+      ];
+      one.form = { local, weights: local.map(() => 20), edges };
     }
     // Before it has a form, a shape has the first that it gets.
     const locals = things.map(
@@ -619,6 +669,7 @@ export function placeNames(
       weights: form?.weights ?? [],
       shown: [],
       half,
+      edges: form?.edges ?? [],
     }));
 
     // Scenes stand still for most of their time, and there one moment is enough.
@@ -701,7 +752,7 @@ export function placeNames(
         x + (toX - x) * (moment % 1),
         y + (toY - y) * (moment % 1),
       ];
-      for (const [k, { size, at, line }] of places.entries()) {
+      for (const [k, { size, at, ends, line }] of places.entries()) {
         const [a, b] = [at[i ?? 0], at[next ?? 0]];
         const style = tags[k]?.style;
         if (!a || !b || !style) continue;
@@ -716,7 +767,9 @@ export function placeNames(
         const under = Math.min(size[0] / Math.abs(toX - x), size[1] / Math.abs(toY - y)) / 2;
         style.setProperty('--turn', `${Math.atan2(toY - y, toX - x).toFixed(4)}rad`);
         style.setProperty('--from', `${(way * under).toFixed(2)}px`);
-        style.setProperty('--long', `${Math.max(0, way * (1 - under)).toFixed(2)}px`);
+        const [end = way, then = end] = [ends[i ?? 0], ends[next ?? 0]];
+        const long = end + (then - end) * (moment % 1) - way * under;
+        style.setProperty('--long', `${Math.max(0, long).toFixed(2)}px`);
       }
     };
     put(0);

@@ -147,6 +147,49 @@
         "picture": ["whoosh"],
         "payoff": ["riser", "impact"]
       }
+    },
+    "pieces": {
+      "notOffered": {
+        "changes": ["transition", "transition-primitive", "match-cut"],
+        "camera": ["camera", "parallax", "camera-rig-depth-stack"],
+        "words": ["captions", "caption-style"],
+        "backgrounds": ["background", "ambient", "texture", "shader", "mesh-gradient-bg"],
+        "overlays": ["overlay", "lower-third", "social-overlay"],
+        "screens": [
+          "device",
+          "browser",
+          "mobile",
+          "mock-ui",
+          "product-demo",
+          "ui-flow",
+          "cursor",
+          "interaction",
+          "transitions-dev-port",
+          "chat",
+          "social",
+          "notification",
+          "terminal"
+        ]
+      },
+      "offeredAnyway": [
+        "data",
+        "data-viz",
+        "chart",
+        "number",
+        "diagram",
+        "map",
+        "annotation",
+        "spotlight",
+        "compare",
+        "code",
+        "steps",
+        "path",
+        "icon",
+        "check",
+        "state-machine",
+        "speech-bubble",
+        "morph-swap"
+      ]
     }
   },
   "checks": {
