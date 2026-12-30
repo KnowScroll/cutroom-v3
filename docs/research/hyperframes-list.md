@@ -12,21 +12,21 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 142 | 69 | 59 | 14 | 0 |
-| STARTED | 17 | 9 | 8 | 0 | 0 |
+| TAKEN | 153 | 75 | 64 | 14 | 0 |
+| STARTED | 9 | 5 | 4 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
-| IN NAME ONLY | 21 | 9 | 10 | 2 | 0 |
-| LEFT OUT | 121 | 25 | 34 | 31 | 31 |
+| IN NAME ONLY | 20 | 9 | 9 | 2 | 0 |
+| LEFT OUT | 119 | 23 | 34 | 31 | 31 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 142 | 69 | 59 | 14 | 0 |
-| #37 | 7 | 2 | 4 | 1 | 0 |
+| done | 153 | 75 | 64 | 14 | 0 |
+| #37 | 6 | 1 | 4 | 1 | 0 |
 | #47 | 1 | 1 | 0 | 0 | 0 |
-| #50 | 51 | 27 | 23 | 1 | 0 |
+| #50 | 41 | 22 | 18 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
@@ -157,10 +157,10 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S80 | End on the one idea in one line; no brand card | explainer:30 | TAKEN | HIGH |  | done |
 | S81 | Tells: whole diagram at once, icons in circles | explainer:34 | TAKEN | MEDIUM |  | done |
 | S82 | A character carries the film, gives each cut its cause and the jokes | character:3, story:36 | STARTED | HIGH | figures carry the story and the ways from picture to picture; jokes are not asked for | #47 |
-| S83 | Acting: anticipation, squash, new face, settle; hold the reaction | character:7,8,14 | STARTED | HIGH | a deed and a new mood are steps with a time of their own, and the reaction is held by code; how they are moved is open | #50 |
-| S84 | Idle breath and blink are life in a character | character:8 | LEFT OUT | HIGH | sound for diagrams, wrong for a cast | #37 |
-| S85 | Parts are offset, head leads; feet on the ground, eyes on what they look at | character:9-10 | STARTED | MEDIUM | feet are on the ground; a deed says which part does what and where the eyes look; no recipe that moves them | #50 |
-| S86 | A rig is parameters over time; moods as keyed states | character:18 | STARTED | MEDIUM | each mood has its own eyes, brows, cheeks, mouth and arm angles in one drawing (`guide/draw-moods.md`); going from one to the other is open | #50 |
+| S83 | Acting: anticipation, squash, new face, settle; hold the reaction | character:7,8,14 | TAKEN | HIGH | a figure in a story: wind-up, squash, new face, settle (`motion.acting`), and by code nothing else begins until it has landed | done |
+| S84 | Idle breath and blink are life in a character | character:8 | TAKEN | HIGH | by the page for a cast that acts or has eyes, no two in step; not in a diagram | done |
+| S85 | Parts are offset, head leads; feet on the ground, eyes on what they look at | character:9-10 | TAKEN | MEDIUM | see H3 and H4 | done |
+| S86 | A rig is parameters over time; moods as keyed states | character:18 | TAKEN | MEDIUM | each mood has its own eyes, brows, cheeks, mouth and arm angles in one drawing (`guide/draw-moods.md`); `become` goes from one to the other | done |
 | S87 | Outlines redrawn 12 times a second | character:19 | LEFT OUT | MEDIUM | none given | #53 |
 | S88 | A number is earned by a scene, made physical, biggest on screen; counts up, then holds | data:5-6, film:45, story:42 | LEFT OUT | HIGH | "for later" | #50 |
 | S89 | Charts in reading order: axis, reference line, data, one note | data:11 | LEFT OUT | HIGH | "for later" | #55 |
@@ -241,7 +241,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | A3 | Real motion blur at render | motion:8 | LEFT OUT | MEDIUM | none; would need sub-frames | #50 |
 | A4 | Arrive slowly, leave quickly and cleanly | motion:9 | TAKEN | MEDIUM |  | done |
 | A5 | Ease by role; one ease on everything is the flat default | motion:10 | PLANNED | MEDIUM |  | #37 |
-| A6 | Springs by damping; size and place may bounce | motion:11 | IN NAME ONLY | MEDIUM | no bounce: holds for a diagram, not figures | #50 |
+| A6 | Springs by damping; size and place may bounce | motion:11 | TAKEN | MEDIUM | figures overshoot and settle (`motion.acting`); a diagram does not | done |
 | A7 | Exits 40-50% shorter than entrances | motion:12 | TAKEN | LOW |  | done |
 | A8 | The next thing starts when the one before is 30-50% done | motion:12 | TAKEN | HIGH | in a story, 0.4 (`motion.acts.begins`), but what answers a step waits until it is over; in a drawing one step after the other | done |
 | A9 | Stagger: letters one frame, words 60-120 ms, items 40-80 ms | motion:12 | STARTED | MEDIUM | words come 67 to 80 ms apart (`motion.words`); things that arrive 0.3 s (#37), for each of them is to be seen; no single letters | #50 |
@@ -275,7 +275,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B5 | Title behind the subject, with a matte of the person | motion:26 | LEFT OUT | does not apply | no footage | not for us: no footage |
 | B6 | Hold 0.5 s + 0.3 s a word, last line 2 s | motion:28 | TAKEN | HIGH |  | done |
 | B7 | Words leave in 0.13-0.25 s, blurred or with the scene's move | motion:28 | TAKEN | MEDIUM | in 0.15 s, or with a slide; where the picture goes on they are swapped (B20) | done |
-| B8 | Title 4-9% of the height, one word in the accent | motion:29 | STARTED | MEDIUM | the size, yes; the page writes the words now, and until the script can name the stressed word of a line none is in the accent | #50 |
+| B8 | Title 4-9% of the height, one word in the accent | motion:29 | TAKEN | MEDIUM | the writer of the words may set one word of a line between stars, a drawing has it as `strong`; the page gives it its colour | done |
 | B9 | Hero words fill 60-90% of the width | motion:29 | LEFT OUT | LOW | none | #53 |
 | B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | LEFT OUT | HIGH | `cut`, `slide`, `dive` and `pull-out`: the page can do it (#50); no script asks for it before #47 | #50 |
 | B11 | At most a third of the seams are hard cuts | motion:36 | LEFT OUT | HIGH | same | #50 |
@@ -426,12 +426,12 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
-| H1 | A mood changes through a take | character:7 | STARTED | HIGH | a mood is a state that a step of 0.5 s changes; the take itself is open | #50 |
-| H2 | Squash, stretch, overshoot, follow-through | character:8 | LEFT OUT | HIGH | same | #50 |
-| H3 | Never all parts at once by one amount; head leads | character:9 | STARTED | HIGH | a deed says which part does what, and several who do the same begin 0.12 s apart; one line in `guide/moves.md`, no recipe | #50 |
-| H4 | Feet on the ground, hands on props, eyes on the thing | character:10 | STARTED | MEDIUM | code puts feet on the ground, tells the drawing of the place where that begins, and puts held things into hands; a deed says where the eyes look, and nothing yet moves them there | #50 |
+| H1 | A mood changes through a take | character:7 | TAKEN | HIGH | `become` is the page's: a squash, the lids shut, the other face under them, a settle (`src/acting.ts`) | done |
+| H2 | Squash, stretch, overshoot, follow-through | character:8 | TAKEN | HIGH | in every deed of the look file, with the numbers of `mascot-rig`; how a mouth chews and how a hand reaches a thing are ours, for HyperFrames has neither | done |
+| H3 | Never all parts at once by one amount; head leads | character:9 | TAKEN | HIGH | by code: eyes and head first, then one arm after the other; no two of a cast breathe or blink in step | done |
+| H4 | Feet on the ground, hands on props, eyes on the thing | character:10 | TAKEN | MEDIUM | code puts feet on the ground, tells the drawing of the place where that begins, and puts held things into hands; what is held goes with the hand; `reach` and `look` turn the eyes to the side where the thing is, not up or down | done |
 | H5 | Play the action fast, then hold the reaction | character:14 | TAKEN | MEDIUM | by code: a deed 0.7 s, then 0.6 s in which nothing else begins (`motion.acts`) | done |
-| H6 | A rig: arm, eye and mouth states as keyed values | character:18 | STARTED | HIGH | a drawing has the eye and mouth states of all moods and an angle for each arm; brows and cheeks are drawn with the eyes, not turned by numbers; keys over time are open | #50 |
+| H6 | A rig: arm, eye and mouth states as keyed values | character:18 | TAKEN | HIGH | a drawing has the eye and mouth states of all moods and an angle for each arm; brows and cheeks are drawn with the eyes, not turned by numbers; `become`, `act.pose` and `act.reach` are the keys over time | done |
 | H7 | Line boil | character:19 | LEFT OUT | LOW | steady ink is our look | #53 |
 
 ## I. The older HyperFrames: movement

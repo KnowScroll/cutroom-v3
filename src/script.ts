@@ -175,6 +175,8 @@ const storyScene = z.object({
   says: z.number().int().min(0).default(0),
   /** The words on screen. */
   text,
+  /** The one of them that the page stresses. */
+  strong: z.string().nullish(),
   /** What its sentence states, in symbols. */
   formula: z.string().nullish(),
   duration: z.number().positive(),
@@ -261,6 +263,7 @@ const figuresThing = z.discriminatedUnion('kind', [
     moods: z.record(name, text).nullish(),
   }),
 ]);
+const span = z.object({ at: z.number(), seconds: z.number() });
 const figuresScene = pictureScene.extend({
   steps: z.array(figuresStep),
   /** Things back to front, where that is not their order in `things`. */
@@ -269,6 +272,8 @@ const figuresScene = pictureScene.extend({
   happens: z.string().optional(),
   /** The second at which the biggest moment of the reel comes, where it is in this scene. */
   biggest: z.number().optional(),
+  /** Who has what in the hands: when it comes there and when it goes, and how long each takes. */
+  holds: z.array(z.object({ what: name, by: name, comes: span, goes: span.optional() })).optional(),
 });
 const figuresPicture = pictureShape.extend({
   places: z.array(z.object({ id: name, look: text, ground: z.number().nullish() })).nullish(),

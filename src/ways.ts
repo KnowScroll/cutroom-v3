@@ -52,8 +52,8 @@ export interface Change {
   until: number;
   /** From then on its picture stands. */
   lands: number;
-  /** The thing that is taken along out of the one before. */
-  carried?: string;
+  /** What is taken along out of the one before: a thing, and what it holds in both. */
+  carried?: string[];
   calls: string[];
 }
 
@@ -120,9 +120,12 @@ export function withWays(script: Script): { script: Script; notes: string[] } {
 
 /** The `data-way` of the group by which a thing is carried: with an id it would be the thing itself. */
 export const wayOf = (scene: string, thing: string) => `${scene}-${thing}`;
-/** The id of a layer of a scene; what is carried into it has the second for itself. */
-export const layerOf = (kind: 'camera' | 'layer', scene: string, nth: number) =>
-  `${kind}-${scene}${nth > 0 ? `-${String(nth + 1)}` : ''}`;
+
+/** What somebody has in his hands at a second of a scene. */
+const heldBy = (id: string, { holds = [] }: ScriptScene, at: number): string[] =>
+  holds.flatMap(({ what, by, comes, goes }) =>
+    by === id && comes.at <= at && (goes?.at ?? Infinity) > at ? [what] : [],
+  );
 
 /** How a scene comes in after the one before it; nothing when that is a plain cut. */
 export function changeTo(
@@ -201,12 +204,15 @@ export function changeTo(
         `gsap.set("${target(id)}", { svgOrigin: "${svgOrigin}" });`,
         goes(target(id), 0, [from, stands], one),
         // From then on it is like all else in its scene: the next one comes in beside that, too.
-        `tl.set("#${layerOf('layer', id, 1)}", { overflow: "clip" }, ${show(start + one.seconds)});`,
+        `tl.set("[data-free='${id}']", { overflow: "clip" }, ${show(start + one.seconds)});`,
         ...fades(one.lands),
       );
     }
-    const carried = way.kind === 'carry' ? { carried: way.to } : {};
-    return { from: 0, until: one.seconds, lands: one.lands, ...carried, calls };
+    const change = { from: 0, until: one.seconds, lands: one.lands, calls };
+    if (way.kind === 'slide') return change;
+    const had = heldBy(way.to, before.scene, before.scene.duration);
+    const has = heldBy(way.to, states.scene, 0);
+    return { ...change, carried: [way.to, ...has.filter((what) => had.includes(what))] };
   }
   // Around a point outside of the frame, what lies past the edge of the place would come into view.
   const thing = (state: State, view: Pose): Place => {

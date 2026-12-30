@@ -40,7 +40,7 @@ function request(options: {
   const text = [
     explained(script),
     presentIn(ANY_SCENE.id, script, stage),
-    recipesFor(states),
+    recipesFor(states, look),
     ...states.map((one) => task(one, script, look, undefined, pieces.get(one.scene.id))),
   ].join('\n\n');
   return stills

@@ -83,7 +83,7 @@ export const startsOf = (scenes: PlanScene[]): Standings[] =>
 const areaOf = ({ left, right, top, bottom }: Sides) =>
   Math.max(0, right - left) * Math.max(0, bottom - top);
 /** Of a face, how much lies under those in front of it. */
-export function hiddenPart({ face }: Stand, inFront: Stand[]): number {
+export function hiddenPart({ face }: Pick<Stand, 'face'>, inFront: Pick<Stand, 'body'>[]): number {
   const covered = inFront.map(({ body }) =>
     areaOf({
       left: Math.max(face.left, body.left),

@@ -330,7 +330,7 @@ void test('a change of picture lies over the start of the next scene, and a plai
   // By a group with an id the checks of the picture would take that for the thing.
   assert.match(
     carries,
-    /id="layer-s2-2" style="overflow: visible">[^]*?<g data-way="s2-flag"><g id="s2-flag"/,
+    /data-free="s2" style="overflow: visible">[^]*?<g data-way="s2-flag"><g id="s2-flag"/,
   );
   assert.deepEqual(lintFindings(page), []);
 });

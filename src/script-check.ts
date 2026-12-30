@@ -2,8 +2,8 @@ import { aimOf, camerasOf, isCamera, isPast, viewAt, WHOLE } from './camera.ts';
 import type { CheckSettings, DiagramSettings, ReelSettings } from './config.ts';
 import type { Look } from './page.ts';
 import { FRAME, SIDES } from './frame.ts';
-import { linesOf, roomOf, wideOf } from './room.ts';
-import type { Picture, Place, Script, Step, Story, Thing } from './script.ts';
+import { bare, linesOf, roomOf, wideOf } from './room.ts';
+import type { Picture, Place, Script, ScriptScene, Step, Story, Thing } from './script.ts';
 import {
   after,
   boxOf,
@@ -229,7 +229,7 @@ export function orderFindings(explanation: string[], scenes: { says: number }[])
 
 /** Whether the words of each scene can be read, in its time and in their box. */
 export function wordsFindings(
-  scenes: { text: string; duration: number }[],
+  scenes: Pick<ScriptScene, 'text' | 'strong' | 'duration'>[],
   look: Look,
   { toRead, aWord, little }: CheckSettings,
 ): Finding[] {
@@ -237,8 +237,12 @@ export function wordsFindings(
   const { words } = roomOf(look);
   const { label } = look.type;
   const lines = Math.floor((words.bottom - words.top - 30) / (1.15 * label.size));
-  for (const [i, { text, duration }] of scenes.entries()) {
+  for (const [i, { text, strong, duration }] of scenes.entries()) {
     const id = `s${String(i + 1)}`;
+    if (strong && !text.split(/\s+/).some((word) => bare(word) === bare(strong))) {
+      const exact = `"strong" is "${strong}", and that is no single word of its "text"`;
+      say(id, 'The stressed word is not in its line.', exact, 'small');
+    }
     const count = text.trim().split(/\s+/).length;
     const need = toRead + aWord * count;
     if (duration < need - 0.001) {

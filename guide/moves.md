@@ -32,6 +32,21 @@ The thing turns as one piece around the point in `svgOrigin`, in px of the frame
 
 The point goes its way, and each line, shape, angle and name that hangs on it is redrawn at every frame. All of that is the page's: a call on one of them would tear it off its points.
 
+## become
+
+The new mood is the page's, with its face and its arms. What the mood says is said by that: draw no sign for it.
+
+## act
+
+Somebody does what the step says, within its time, and you write how. One action is one read: play it fast, then hold still so that it lands. Besides the `tl` calls the js may have these lines, each with the second at which it starts; the page makes them into movement with a wind-up and a settle, the head first and the arms after it. The parts are those of the list, by their names without `#s1-boy-`.
+
+- `act.reach("#s1-boy", "dough", 2.4);` a hand goes to that thing and touches it {{touch}} s later. `act.reach("#s1-boy", "mouth", 2.4);` takes what he holds, or a hand, to a part of his own.
+- `act.pose("#s1-boy", { "arm-right": -70, head: 8 }, 2.4);` turns parts, in degrees with the clock from how they are drawn, and leaves them so.
+- `act.chew("#s1-boy", 3);` and in the same way `talk`, `hop`, `nod`, `lean`, `droop`, `squash`, each over by itself after so many seconds: {{lasts}}. Begin it early enough that it ends within the scene. `act.lean("#s1-boy", "dough", 3);` leans towards that thing, `act.look` turns his eyes to it.
+- `act.rest("#s1-boy", 4);` takes his arms, head and body back.
+
+What is touched answers after the touch: its `squash` starts {{touch}} s after the `reach`. For whatever these lines do not have, write calls on the parts, as under "parts".
+
 ## parts
 
 A part inside an object may move while a step moves or shows that object, when the object works that way in life: what is round turns while it rolls. It says nothing new and is over when the step is. It ends as it is drawn, for the next scene shows it so: whole turns, or a swing and back. Its target is the part's own id in the list, and its numbers are px as drawn, as the list has them, wherever the object stands by then. Where the list says what a part turns around, that is its `svgOrigin`. Parts of one figure never move all at once and by the same amount: the head leads, the arms follow.

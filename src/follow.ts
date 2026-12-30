@@ -122,15 +122,22 @@ function noFlash(signs: string[]): void {
   }
 }
 
-/** GSAP's own sums for its power eases, so that what the page moves keeps step with what GSAP does. */
+/** GSAP's own sums for its eases, so that what the page works out keeps step with what GSAP does. */
 export function easeOf(name: string): (part: number) => number {
-  const [, power, way] = /^power([1-4])\.(in|out|inOut)$/.exec(name) ?? [];
-  if (!power)
-    throw new Error(`the points cannot travel with the ease "${name}": give a power ease`);
-  const [to, inwards] = [Number(power) + 1, (part: number) => part ** (Number(power) + 1)];
+  const [, kind, power, way, over] =
+    /^(power([1-4])|sine|back)\.(in|out|inOut)(?:\(([\d.]+)\))?$/.exec(name) ?? [];
+  if (!kind)
+    throw new Error(`nothing here goes with the ease "${name}": give a power, sine or back`);
+  const beyond = Number(over ?? 1.70158);
+  const inwards = (part: number) => {
+    if (power) return part ** (Number(power) + 1);
+    if (kind === 'sine') return 1 - Math.cos((part * Math.PI) / 2);
+    return part * part * ((beyond + 1) * part - beyond);
+  };
   if (way === 'in') return inwards;
   if (way === 'out') return (part) => 1 - inwards(1 - part);
-  return (part) => (part < 0.5 ? (2 * part) ** to / 2 : 1 - (2 - 2 * part) ** to / 2);
+  if (kind === 'sine') return (part) => (1 - Math.cos(part * Math.PI)) / 2;
+  return (part) => (part < 0.5 ? inwards(2 * part) / 2 : 1 - inwards(2 - 2 * part) / 2);
 }
 
 function sceneOf(

@@ -160,6 +160,89 @@
     "fastest": { "path": 900, "turn": 1000 },
     "stagger": 0.3,
     "faded": 0.35,
+    "acting": {
+      "deeds": {
+        "hop": [
+          { "at": 0, "seconds": 0.08, "ease": "power2.out", "wide": 1.06, "high": 0.9 },
+          { "at": 0.08, "seconds": 0.12, "ease": "power2.out", "wide": 0.97, "high": 1.04 },
+          { "at": 0.08, "seconds": 0.2, "ease": "power2.out", "up": 0.09 },
+          { "at": 0.28, "seconds": 0.18, "ease": "power2.in", "up": 0 },
+          { "at": 0.46, "seconds": 0.07, "ease": "power2.out", "wide": 1.05, "high": 0.93 },
+          { "at": 0.53, "seconds": 0.2, "ease": "back.out(2)", "wide": 1, "high": 1 }
+        ],
+        "nod": [
+          { "of": "head", "at": 0, "seconds": 0.14, "ease": "power2.out", "up": -0.02 },
+          { "of": "head", "at": 0.14, "seconds": 0.18, "ease": "power2.inOut", "up": 0 },
+          { "of": "head", "at": 0.36, "seconds": 0.12, "ease": "power2.out", "up": -0.012 },
+          { "of": "head", "at": 0.48, "seconds": 0.22, "ease": "power2.inOut", "up": 0 }
+        ],
+        "squash": [
+          { "at": 0, "seconds": 0.12, "ease": "power2.out", "wide": 1.08, "high": 0.88 },
+          { "at": 0.12, "seconds": 0.14, "ease": "power2.out", "wide": 0.96, "high": 1.05 },
+          { "at": 0.26, "seconds": 0.3, "ease": "back.out(2)", "wide": 1, "high": 1 }
+        ],
+        "lean": [
+          { "at": 0, "seconds": 0.1, "ease": "power2.out", "turn": -1 },
+          { "at": 0.1, "seconds": 0.4, "ease": "power2.out", "turn": 4 },
+          { "at": 1.1, "seconds": 0.32, "ease": "power2.inOut", "turn": 0 }
+        ],
+        "look": [
+          { "of": "eyes", "at": 0, "seconds": 0.3, "ease": "power2.inOut", "aside": 0.014 },
+          { "of": "eyes", "at": 1.3, "seconds": 0.3, "ease": "power2.inOut", "aside": 0 }
+        ],
+        "droop": [
+          { "at": 0, "seconds": 0.55, "ease": "power2.inOut", "wide": 1.03, "high": 0.94 },
+          { "at": 1.4, "seconds": 0.32, "ease": "power2.inOut", "wide": 1, "high": 1 }
+        ],
+        "chew": [
+          { "of": "mouth", "at": 0, "seconds": 0.12, "ease": "sine.inOut", "high": 0.45 },
+          { "of": "mouth", "at": 0.12, "seconds": 0.14, "ease": "sine.inOut", "high": 1 },
+          { "of": "mouth", "at": 0.26, "seconds": 0.14, "ease": "sine.inOut", "high": 0.45 },
+          { "of": "mouth", "at": 0.4, "seconds": 0.14, "ease": "sine.inOut", "high": 1 },
+          { "of": "mouth", "at": 0.54, "seconds": 0.14, "ease": "sine.inOut", "high": 0.45 },
+          { "of": "mouth", "at": 0.68, "seconds": 0.16, "ease": "sine.inOut", "high": 1 }
+        ],
+        "talk": [
+          { "of": "mouth", "at": 0, "seconds": 0.08, "ease": "sine.inOut", "high": 0.5 },
+          { "of": "mouth", "at": 0.08, "seconds": 0.1, "ease": "sine.inOut", "high": 1.1 },
+          { "of": "mouth", "at": 0.18, "seconds": 0.08, "ease": "sine.inOut", "high": 0.6 },
+          { "of": "mouth", "at": 0.26, "seconds": 0.12, "ease": "sine.inOut", "high": 1.15 },
+          { "of": "mouth", "at": 0.38, "seconds": 0.1, "ease": "sine.inOut", "high": 0.45 },
+          { "of": "mouth", "at": 0.48, "seconds": 0.14, "ease": "sine.inOut", "high": 1 }
+        ],
+        "take": [
+          { "at": 0, "seconds": 0.12, "ease": "power2.out", "wide": 1.06, "high": 0.9 },
+          { "of": "eyes", "at": 0.05, "seconds": 0.07, "ease": "power2.in", "high": 0.08 },
+          { "of": "eyes", "at": 0.12, "seconds": 0.1, "ease": "power2.out", "high": 1 },
+          { "at": 0.12, "seconds": 0.12, "ease": "power2.out", "wide": 0.97, "high": 1.04 },
+          { "at": 0.24, "seconds": 0.25, "ease": "back.out(2)", "wide": 1, "high": 1 }
+        ],
+        "blink": [
+          { "of": "eyes", "at": 0, "seconds": 0.07, "ease": "power2.in", "high": 0.08 },
+          { "of": "eyes", "at": 0.07, "seconds": 0.1, "ease": "power2.out", "high": 1 }
+        ]
+      },
+      "floor": ["nod", "squash"],
+      "pose": {
+        "seconds": 0.38,
+        "ease": "back.out(2.4)",
+        "apart": 0.1,
+        "head": [-14, 14],
+        "arm": [-16, 124]
+      },
+      "reach": {
+        "deed": "look",
+        "arm": [0.75, 1.15],
+        "fold": 0.6,
+        "lean": 6,
+        "up": 0.02,
+        "head": 6,
+        "air": 0.2
+      },
+      "take": { "deed": "take", "swaps": 0.12 },
+      "breath": { "high": 1.01, "seconds": 1.6, "perSecond": 10 },
+      "blink": { "deed": "blink", "first": 0.9, "every": 3.1 }
+    },
     "camera": {
       "nearest": [1.5, 1.4, 1.3, 1.2],
       "aside": [0, 80, 160],

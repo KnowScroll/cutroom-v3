@@ -234,6 +234,18 @@ export interface Tween {
   at: number;
 }
 
+/** A line that code spells out into calls (acting.ts): `act.reach("#s1-boy", "dough", 2.4);`. */
+export interface Deed {
+  call: string;
+  deed: string;
+  /** Who does it, by the id on the page. */
+  target: string;
+  /** What it is about, or how his parts are turned. */
+  about: Value | undefined;
+  at: number;
+}
+const DEED = /^act\.[a-z]+$/;
+
 /** How many { } each call takes between its target and its time. */
 const CALLS = new Map([
   ['tl.set', 1],
@@ -250,12 +262,17 @@ const NUMBER = /^(?:(?:0|[1-9]\d*)(?:\.\d+)?|\.\d+)$/;
 
 class Unexpected extends Error {}
 
-/** The calls of a scene's js, and what is wrong with it. */
-export function readTweens(js: string): { tweens: Tween[]; findings: string[] } {
+/** The calls of a scene's js, its deeds, what is left of it without these, and what is wrong with it. */
+export function readTweens(js: string): {
+  tweens: Tween[];
+  deeds: Deed[];
+  rest: string;
+  findings: string[];
+} {
   let line = 1;
-  const tokens: { text: string; line: number }[] = [];
-  for (const [text] of js.matchAll(TOKEN)) {
-    if (text.trim() !== '') tokens.push({ text, line });
+  const tokens: { text: string; line: number; index: number }[] = [];
+  for (const { 0: text, index } of js.matchAll(TOKEN)) {
+    if (text.trim() !== '') tokens.push({ text, line, index });
     line += text.split('\n').length - 1;
   }
   let at = 0;
@@ -302,12 +319,16 @@ export function readTweens(js: string): { tweens: Tween[]; findings: string[] } 
   };
 
   const tweens: Tween[] = [];
+  const deeds: Deed[] = [];
+  let rest = '';
+  let from = 0;
   const findings = codeFindings(js, CODE, SCRIPT);
   // Every name that is not a call, a key or true and false, wherever it stands.
   const odd = new Map(
     tokens.flatMap(({ text, line }, i) =>
       /^\.?[a-z_$]/i.test(text) &&
       !CALLS.has(text) &&
+      !DEED.test(text) &&
       tokens[i + 1]?.text !== ':' &&
       !/^(true|false)$/.test(text)
         ? [[text, line]]
@@ -316,12 +337,26 @@ export function readTweens(js: string): { tweens: Tween[]; findings: string[] } 
   );
   while (at < tokens.length) {
     try {
+      const begins = tokens[at]?.index;
       const objects = CALLS.get(peek());
-      if (objects === undefined) throw new Unexpected();
+      if (objects === undefined && !DEED.test(peek())) throw new Unexpected();
       const method = take();
       take('(');
       const args = list(')', value);
       const last = tokens[at - 1]?.line;
+      if (objects === undefined) {
+        const [target, about, start] = args.length > 2 ? args : [args[0], undefined, args[1]];
+        const call = `${method}("${typeof target === 'string' ? target : ''}")`;
+        while (peek() === ';') take();
+        if (typeof target !== 'string' || typeof start !== 'number' || args.length > 3) {
+          findings.push(`${call} needs who does it and, last, the second it starts at`);
+        } else {
+          deeds.push({ call, deed: method.slice(4), target: target.slice(1), about, at: start });
+        }
+        rest += js.slice(from, begins);
+        from = tokens[at]?.index ?? js.length;
+        continue;
+      }
 
       const target = args[0];
       const listed = Array.isArray(target) ? target : [target];
@@ -349,7 +384,7 @@ export function readTweens(js: string): { tweens: Tween[]; findings: string[] } 
       if (!(e instanceof Unexpected)) throw e;
       if (!odd.has(peek())) odd.set(peek(), lineAt());
       do at += 1;
-      while (at < tokens.length && !CALLS.has(peek()));
+      while (at < tokens.length && !CALLS.has(peek()) && !DEED.test(peek()));
     }
   }
   if (odd.size > 0) {
@@ -358,7 +393,7 @@ export function readTweens(js: string): { tweens: Tween[]; findings: string[] } 
       `the js holds only tl.set, tl.to, tl.from and tl.fromTo calls with plain values: no second timeline, variables, loops, functions, sums or comments. Not allowed: ${what.join(', ')}`,
     );
   }
-  return { tweens, findings };
+  return { tweens, deeds, rest: rest + js.slice(from), findings };
 }
 
 const PROPERTIES = set(`x y xPercent yPercent scale scaleX scaleY rotation skewX skewY opacity

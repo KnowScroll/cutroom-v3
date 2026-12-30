@@ -81,6 +81,10 @@ export const wideOf = (text: string, size: number) =>
     0,
   );
 
+/** A word of a line as it is said, without what stands around it. */
+export const bare = (word: string) =>
+  word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase();
+
 /** The widths of the lines that a text takes in a box. */
 export function linesOf(text: string, size: number, width: number): number[] {
   const lines: number[] = [];

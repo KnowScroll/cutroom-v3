@@ -8,7 +8,9 @@ import type { Run } from './job.ts';
 import type { ContentBlock, Message, Model } from './model.ts';
 import { callsOf, movesFindings, recipesFor, timelineOf, written } from './moves.ts';
 import {
+  actsFindings,
   colours,
+  inMood,
   placeOf,
   renamed,
   saveScene,
@@ -22,7 +24,7 @@ import { readTweens, sceneFindings } from './refusals.ts';
 import { roomOf } from './room.ts';
 import { limitsOf } from './script-check.ts';
 import type { Script, ScriptScene } from './script.ts';
-import { statesOf, type SceneStates } from './states.ts';
+import { stateAt, statesOf, type SceneStates } from './states.ts';
 import { landsAt } from './ways.ts';
 
 export function values(look: Look): Record<string, string | number> {
@@ -96,11 +98,18 @@ function groundTold(script: Script, stage: Stage, scene: Pick<ScriptScene, 'in'>
   return `The place behind it: ${is}\nIts large areas and their colours, back to front:\n${groundsOf(placeOf(stage, scene).svg).join('\n')}`;
 }
 
-/** A thing as it is drawn, told in lines: `own` is its id on the page. */
-function thingTold(own: string, id: string, script: Script, stage: Stage, isCopy = false): string {
+/** A thing as it is drawn, or as a mood has it, told in lines: `own` is its id on the page. */
+function thingTold(
+  own: string,
+  id: string,
+  script: Script,
+  stage: Stage,
+  { mood, isCopy = false }: { mood?: string | undefined; isCopy?: boolean } = {},
+): string {
   const thing = script.things.find((one) => one.id === id);
-  const made = stage.things.find((one) => one.id === id);
-  if (!thing || !made) return `#${own}`;
+  const drawing = stage.things.find((one) => one.id === id);
+  if (!thing || !drawing) return `#${own}`;
+  const made = inMood(drawing, mood);
   const is = `#${own}: ${isCopy ? `a copy of ${id}, ` : ''}${thing.look}`;
   if (thing.kind !== 'object') return `${is}; ${paintOf(made.svg)}`;
   const parts = partsOf(made).map((one) => renamed(one, id, own));
@@ -114,11 +123,12 @@ function thingTold(own: string, id: string, script: Script, stage: Stage, isCopy
 /** What is on the page before a scene's writer adds anything. */
 function present(scene: ScriptScene, script: Script, look: Look, stage: Stage): string {
   const { id } = scene;
-  const shown = followed(script, look).find(({ states }) => states.scene.id === id)?.things ?? [];
-  const things = shown.map(({ id: name, drawing }) =>
-    thingTold(`${id}-${name}`, drawing, script, stage, name !== drawing),
-  );
-  return `${groundTold(script, stage, scene)}\n\nThe things on top of it, back to front:\n${things.join('\n')}`;
+  const now = followed(script, look).find(({ states }) => states.scene.id === id);
+  const things = now?.things.map(({ id: name, drawing }) => {
+    const mood = stateAt(now.states, 0).things.get(name)?.mood;
+    return thingTold(`${id}-${name}`, drawing, script, stage, { mood, isCopy: name !== drawing });
+  });
+  return `${groundTold(script, stage, scene)}\n\nThe things on top of it, back to front:\n${things?.join('\n') ?? ''}`;
 }
 
 /** The same for a call that writes all scenes: each thing once, its id as in a scene of that name. */
@@ -156,7 +166,7 @@ export function task(
     `What it is about: ${main.join(', ')}. The page writes ${pages.join(' and ')}.`,
     stage && present(scene, script, look, stage),
     `The scene, second by second:\n${timelineOf(states, look)}`,
-    stage && recipesFor([states]),
+    stage && recipesFor([states], look),
     piece && `A ready-made piece to start from, "${piece.name}":\n${piece.source}`,
   ]
     .filter(Boolean)
@@ -225,6 +235,7 @@ export async function writeScene(options: {
     check: (answer) => [
       ...sceneFindings(scene, answer, shared.stage),
       ...movesFindings(states, look, readTweens(answer.js).tweens),
+      ...actsFindings(script, look, stage, id, answer.js),
     ],
     // What a fix was told and still has is not worth another call.
     wish: (answer) =>

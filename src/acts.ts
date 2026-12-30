@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { withBack } from './camera.ts';
 import type { CheckSettings } from './config.ts';
 import type { Look } from './page.ts';
-import type { Script, Step } from './script.ts';
+import type { Place, Script, Step } from './script.ts';
 import { groundOf, namesOf, startsOf, stillsOf, type Stand } from './stand.ts';
 import { distance, endOf, half } from './states.ts';
 import type { PlanScene, Standings, Tale } from './tale.ts';
@@ -305,6 +305,23 @@ export function scriptOf(tale: Tale, look: Look): Script {
       { now: Stand; old: Pick<Stand, 'box' | 'mood'> | undefined; over: number }
     >();
     const ways = new Map<string, { step: Extract<Step, { do: 'move' }>; from: Stand['box'] }>();
+    const holds: NonNullable<Script['scenes'][number]['holds']> = [];
+    /** Where what somebody holds then is, of his height: held elsewhere, it is in the other hand. */
+    const places = new Map<string, Place>();
+    /** From `at` on it goes into these hands, or out of any. */
+    function given({ id, box }: Stand, by: Stand | undefined, at: number, seconds: number): void {
+      const old = holds.findLast((one) => one.what === id && !one.goes);
+      const [[x, y], [toX, toY]] = [half(by?.box ?? box), half(box)];
+      const place: Place = [(toX - x) / high(by ?? { box }), (toY - y) / high(by ?? { box })];
+      if (old && old.by === by?.id && distance(places.get(id) ?? [0, 0], place) < 0.01) return;
+      if (old) old.goes = { at, seconds };
+      if (!by) return;
+      holds.push({ what: id, by: by.id, comes: { at, seconds } });
+      places.set(id, place);
+    }
+    const holderOf = (id: string, there: Standings, all: Stand[]) =>
+      all.find((one) => one.id === there[id]?.at);
+    for (const one of start) given(one, holderOf(one.id, starts[i] ?? {}, start), 0, 0);
     /** Somebody has to be somewhere else. If he is on his way, that goes there: one way, one end. */
     function moved(now: Stand, at: number, seconds: number, reads: string): void {
       const { id, box } = now;
@@ -378,6 +395,8 @@ export function scriptOf(tale: Tale, look: Look): Script {
         const slow =
           next < 0 || leaves || room >= seconds ? Math.min(travel.seconds, room) : travel.seconds;
         moved(one, from(n), n < 0 ? round(slow) : seconds, reads);
+        const isNew = does === 'come' && what.includes(one.id);
+        given(one, holderOf(one.id, all, now), from(n), isNew ? 0 : seconds);
         const { mood } = one;
         const was = left.get(one.id);
         if (!mood || !was || was.mood === mood) continue;
@@ -397,9 +416,10 @@ export function scriptOf(tale: Tale, look: Look): Script {
     }
     return {
       ...{ id: scene.id, start: scene.start, duration: scene.duration },
-      ...{ in: scene.in, way: scene.way, says: scene.says, text: scene.text, happens },
+      ...{ in: scene.in, way: scene.way, says: scene.says, happens },
+      ...{ text: scene.text, strong: scene.strong },
       ...{ first: scene.first ? start.map(({ id }) => id) : undefined, main: [scene.main] },
-      ...{ steps, order, names: [], biggest: scene.biggest ? own?.begins : undefined },
+      ...{ steps, order, names: [], biggest: scene.biggest ? own?.begins : undefined, holds },
     };
   });
   const [{ look: place } = { look: '' }] = tale.places;

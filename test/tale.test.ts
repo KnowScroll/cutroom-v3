@@ -7,7 +7,9 @@ import { plainActs, scriptOf, timed } from '../src/acts.ts';
 import { DEFAULTS } from '../src/config.ts';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
-import { readLook } from '../src/page.ts';
+import { actsFindings, joinPage, readLook, saveScene, type Drawing } from '../src/page.ts';
+import { readTweens } from '../src/refusals.ts';
+import { plainCard } from '../src/scene.ts';
 import { readScript } from '../src/script.ts';
 import { sketchScript } from '../src/sketch.ts';
 import { bulkOf, hiddenPart, SPOTS, startsOf, stillsOf } from '../src/stand.ts';
@@ -225,6 +227,72 @@ function standsRight(made: Tale): void {
   }
 }
 
+/** What somebody holds is where his hand is, and of his two faces one is seen. */
+function actsRight(tale: Tale): void {
+  const script = scriptOf(tale, look);
+  const eyes = (mood: string) =>
+    `<g data-mood="${mood}" id="cook-1-eyes-${mood}"><path d="M150 160H230V180Z"/></g>`;
+  const cook: Drawing = {
+    ...{ id: 'cook-1', view: [0, 0, 380, 464] },
+    svg: `<g id="cook-1-arm-right"><path d="M268 262L322 300V310Z"/></g>${eyes('hungry')}${eyes('full')}<g id="cook-1-mouth"><path d="M170 214H210V222Z"/></g>`,
+    joints: { 'cook-1-arm-right': [268, 262], 'cook-1-mouth': [190, 218] },
+    moods: {
+      hungry: { lacks: [], turns: {} },
+      full: { lacks: [], turns: { 'cook-1-arm-right': 20 } },
+    },
+  };
+  const stage = { backdrop: '', things: [cook] };
+  const all = statesOf(script);
+  const [s3, step] = [all[2], script.scenes[2]?.steps.find((one) => one.do === 'act')];
+  assert.ok(s3 && step);
+  const at = String(s3.scene.start + step.at);
+  for (const states of all) {
+    const card = plainCard(states, look);
+    const deeds = [
+      `act.pose("#s3-cook-1", { "arm-right": 60 }, ${at});`,
+      `act.rest("#s3-cook-1", ${String(Number(at) + 0.1)});`,
+      `act.reach("#s3-cook-1", "mouth", ${String(Number(at) + 0.2)});`,
+    ];
+    saveScene(dir, { ...card, js: [card.js, ...(states === s3 ? deeds : [])].join('\n') });
+  }
+  const page = joinPage(dir, script, look, stage);
+  const { tweens } = readTweens(page.slice(page.lastIndexOf('<script>')));
+  const turnsOf = (target: string) =>
+    tweens.flatMap(({ targets, vars: [vars], at }) =>
+      targets.includes(target) && vars?.['duration'] ? [[at, vars['rotation'], vars['scale']]] : [],
+    );
+  const arm = turnsOf('#s3-cook-1-arm-right');
+  assert.ok(arm.length > 1, 'to his mouth, and where his new mood has it');
+  assert.deepEqual(turnsOf('#hand-s3-sugar-1'), arm);
+  const turns = tweens.filter(
+    ({ targets, vars: [vars] }) => targets.includes('#s3-cook-1-arm-right') && vars?.['rotation'],
+  );
+  for (const [i, { at, call }] of turns.entries()) {
+    const before = turns[i - 1];
+    const until = before ? before.at + Number(before.vars[0]?.['duration'] ?? 0) : 0;
+    assert.ok(at > until - 0.001, `${call} at ${String(at)} s begins before the last is over`);
+  }
+  const [, starts] = /gsap\.set\("#hand-s4-sugar-1", \{.*?"rotation":([-\d.]+)/.exec(page) ?? [];
+  assert.equal(Number(starts ?? 0), arm.at(-1)?.[1], 'the next scene goes on from there');
+  const faces = tweens.filter(({ targets }) => targets.join().startsWith('#s3-cook-1 [data-'));
+  assert.deepEqual(
+    faces.map(({ targets, vars }) => [targets.join(), vars[0]?.['opacity']]),
+    [
+      ['#s3-cook-1 [data-mood]', 0],
+      ["#s3-cook-1 [data-mood~='full'],#s3-cook-1 [data-lent~='full']", 1],
+    ],
+  );
+  assert.equal(new Set(faces.map(({ at }) => at)).size, 1, 'at one moment');
+  const [wrong] = actsFindings(
+    script,
+    look,
+    stage,
+    's3',
+    `act.reach("#s3-cook-1", "oven", ${at});`,
+  );
+  assert.match(wrong ?? '', /"oven" is not seen in the scene at/);
+}
+
 void test('a story is found, checked, mended, cast and worded in calls of their own, and code settles the rest', async (t) => {
   const mended = [...facts.slice(0, 2), 'The gas makes bubbles.', ...facts.slice(3)];
   const lines = [
@@ -234,6 +302,7 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
     'Gas blows up',
     'It rises',
   ];
+  const stressed = lines.with(1, 'Yeast is *hungry*');
   const wordy = [
     ...lines.slice(0, 4),
     'words that nobody could ever read all of in time '.repeat(3),
@@ -249,7 +318,7 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
       'You turn a storyline',
       [plan({ 'scenes.1.in': 'cellar' }), plan({ 'scenes.1.way.to': 'oven' })],
     ],
-    ['You write the words', [{ versions: [wordy, lines] }]],
+    ['You write the words', [{ versions: [wordy, stressed] }]],
     ...scenes.map((scene, i): [string, unknown[]] => {
       const steps = plainActs(scene, startsOf(scenes)[i] ?? {});
       const nobody = { steps: [{ do: 'come', what: 'baker', at: 'nowhere', reads: 'x' }] };
@@ -283,6 +352,9 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   const { script, told } = await makeStory({ model, run, brief, seconds, look, ...DEFAULTS });
   assert.deepEqual(readPlan(path.join(run.dir, 'plan.json')), script);
   assert.deepEqual([script.explanation, script.scenes.map(({ text }) => text)], [mended, lines]);
+  assert.ok(isTale(script));
+  assert.equal(script.scenes[1]?.strong, 'hungry');
+  actsRight(script);
   const long = script.scenes.reduce((sum, { duration }) => sum + duration, 0);
   assert.equal(Math.round(1000 * long), 20_000);
   const mend = requests.find((one) => one.includes('Someone else has checked')) ?? '';
@@ -312,7 +384,6 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   const chrome = path.join(import.meta.dirname, 'fixtures/fake-chrome.ts');
   const { page } = await sketchScript({ dir: run.dir, script, look, findings: [], told, chrome });
   assert.ok(readdirSync(path.join(run.dir, 'sketch')).length > 8);
-  assert.ok(isTale(script));
   for (const changes of [{}, ...OTHERS]) standsRight(changed(script, changes) as Tale);
   assert.match(readFileSync(page, 'utf8'), /Not taken: "The bet of two breads"/);
 });

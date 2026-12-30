@@ -13,7 +13,7 @@ import {
   type Line,
   type Point,
 } from './outline.ts';
-import { readLook, type Drawing, type Stage } from './page.ts';
+import { readLook, type Drawing, type Look, type Stage } from './page.ts';
 import { FRAME, show, VIEW_BOX } from './frame.ts';
 import {
   onceOf,
@@ -98,7 +98,9 @@ interface Shape {
   sure: boolean;
 }
 
-const { line: LINE, motion: MOTION, drawing: DRAWING } = readLook();
+let known: Look | undefined;
+/** Not at once: the page reads drawings by this file, and has the look. */
+const ours = () => (known ??= readLook());
 const SHAPES = new Set(['path', 'line', 'polyline', 'polygon', 'circle', 'ellipse', 'rect']);
 const UNDRAWN = new Set(['defs', 'clipPath', 'mask', 'marker', 'pattern', 'symbol']);
 
@@ -196,10 +198,10 @@ function reader(html: string, rules: Rule[] = [], tweens: Tween[] = [], step?: n
     };
     const has = (name: string) => all.some((one) => classesOf(one).includes(name));
     let [stroke, width] = ['none', 1];
-    if (has('thick')) [stroke, width] = ['var(--follow)', LINE.thick];
-    else if (has('arrow')) [stroke, width] = ['var(--ink)', LINE.arrow];
-    else if (has('ink')) [stroke, width] = ['var(--ink)', LINE.outline];
-    else if (has('fine')) [stroke, width] = ['var(--ink)', LINE.fine];
+    if (has('thick')) [stroke, width] = ['var(--follow)', ours().line.thick];
+    else if (has('arrow')) [stroke, width] = ['var(--ink)', ours().line.arrow];
+    else if (has('ink')) [stroke, width] = ['var(--ink)', ours().line.outline];
+    else if (has('fine')) [stroke, width] = ['var(--ink)', ours().line.fine];
     const lines = placed(tag);
     const points = (lines ?? []).flat().map((point) => point.map(Math.round).join());
     return {
@@ -511,7 +513,7 @@ function tooFast(own: Reader, stage: Reader): string[] {
       );
       const angle = sum((a, b) => Math.abs(b.rotation - a.rotation));
       const swept = angle > 0 ? ((angle * Math.PI) / 180) * reachOf(on, tag, tween) : 0;
-      const { path, turn } = MOTION.fastest;
+      const { path, turn } = ours().motion.fastest;
       const moves = { px: way, over: way / seconds / path, how: 'moves it' };
       const turns = {
         px: swept,
@@ -637,6 +639,26 @@ export function seenLines(svg: string): (id: string) => Line[] {
       .flatMap(({ lines = [] }) => lines);
 }
 
+/** Points all along what is drawn. */
+export const pointsIn = (svg: string): Point[] =>
+  seenIn(svg).shapes.flatMap(({ lines = [] }) => lines.flat());
+
+/** The parts with a joint of which something is seen, by their ids, and the end of each: what is farthest from its joint. */
+export function tipsOf({ svg, joints = {} }: Drawing): Record<string, Point> {
+  const { tags, shapes } = seenIn(svg);
+  return Object.fromEntries(
+    Object.entries(joints).flatMap(([id, joint]) => {
+      const part = tags.find((tag) => attribute(tag, 'id') === id);
+      const points = shapes
+        .filter(({ tag }) => part && chain(tag).includes(part))
+        .flatMap(({ lines = [] }) => lines.flat());
+      const off = ([x, y]: Point) => Math.hypot(x - joint[0], y - joint[1]);
+      const [tip] = points.toSorted((a, b) => off(b) - off(a));
+      return tip ? [[id, tip]] : [];
+    }),
+  );
+}
+
 /** Joints that are further than `most` from their own part, or from all else it could be fixed to. */
 export function looseJoints({ id: name, svg, joints = {} }: Drawing, most: number): string[] {
   const { tags, shapes } = seenIn(svg);
@@ -710,7 +732,7 @@ export function partsOf({ svg, joints = {} }: Drawing): string[] {
 export const groundsOf = (svg: string): string[] => [
   ...new Set(
     drawing(svg)
-      .shapes.filter((one) => painted(one) > DRAWING.ground * FRAME.width * FRAME.height)
+      .shapes.filter((one) => painted(one) > ours().drawing.ground * FRAME.width * FRAME.height)
       .map((shape) => `${paint(shape)}: ${edgesOf(shape.lines ?? [])}`),
   ),
 ];

@@ -12,25 +12,28 @@ import {
   WHOLE,
   type Camera,
 } from './camera.ts';
+import { actedOut, holdsOf, livingIn } from './cast.ts';
+import { actingShape, layered } from './acting.ts';
 import { boxesOf, followed, followPoints, type Box, type Follow, type Shown } from './follow.ts';
 import { placeNames, placesFor } from './names.ts';
 import { FPS, FRAME, show, VIEW_BOX } from './frame.ts';
 import { fadeOf, faintIn } from './moves.ts';
 import { readTweens } from './refusals.ts';
-import { linesOf, roomOf, roomShape } from './room.ts';
+import { bare, linesOf, roomOf, roomShape } from './room.ts';
 import type { Place, Script, ScriptScene, Step } from './script.ts';
 import { actsShape } from './acts.ts';
 import { figuresShape } from './stand.ts';
 import {
   afterAll,
   endOf,
+  standing,
   stateAt,
   statesOf,
   thingsIn,
   type SceneStates,
   type Sides,
 } from './states.ts';
-import { changeTo, landsAt, layerOf, wayOf, waysShape, type Change } from './ways.ts';
+import { changeTo, landsAt, wayOf, waysShape, type Change } from './ways.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
 const letters = z.object({ size: z.number(), weight: z.number() });
@@ -113,6 +116,7 @@ const lookShape = z.object({
     /** What is left of all else while something is pointed out. */
     faded: z.number(),
     camera: cameraShape,
+    acting: actingShape,
   }),
 });
 export type Look = z.infer<typeof lookShape>;
@@ -288,8 +292,8 @@ export function shaped(
 
 /** What the page itself brings to a scene. */
 interface Brought {
-  /** One layer; or what is below a thing that is carried into the scene, that, and what is above. */
-  stage: string[];
+  /** From the back to the front; what is carried into the scene is free of the edge of its picture. */
+  stage: { svg: string; isFree: boolean }[];
   words: string;
   names: string;
   calls: string;
@@ -345,8 +349,8 @@ function broughtTo(
   states: SceneStates,
   { things, follow }: { things: Shown[]; follow: Follow | undefined },
   camera: Camera,
-  /** The things that are carried into it, and out of it into the next. */
-  [into, out]: (string | undefined)[],
+  /** What is carried into it, and out of it into the next, first whom the change names. */
+  [into = [], out = []]: (string[] | undefined)[],
   stage: Stage,
   boxes: Map<string, Box>,
   look: Look,
@@ -364,14 +368,23 @@ function broughtTo(
     const isHidden = comes && (comes.do !== 'draw' || kind === 'object');
     const mood = stateAt(states, 0).things.get(id)?.mood;
     const own = renamed(fitted(inMood(made, mood), boxes.get(drawing)), drawing, idOf(id));
-    const inside = kind === 'object' ? own : shaped(own, idOf(id), one);
+    const { thing } = standing(stateAt(states, 0), drawing);
+    const isCast = 'figure' in thing && thing.figure !== undefined;
+    const drawnIn = isCast ? layered(idOf(id), own, holdsOf(states, id)) : own;
+    const inside = kind === 'object' ? drawnIn : shaped(own, idOf(id), one);
     const whole = `<g id="${idOf(id)}"${isHidden ? ' opacity="0"' : ''}><g transform="${transform}">${inside}</g></g>`;
     const outer = carried ? `<g>${whole}</g>` : whole;
-    return id === into || id === out ? `<g data-way="${wayOf(scene.id, id)}">${outer}</g>` : outer;
+    const [by] = into.includes(id) ? into : out.includes(id) ? out : [];
+    return by === undefined ? outer : `<g data-way="${wayOf(scene.id, by)}">${outer}</g>`;
   });
-  const at = things.findIndex(({ id }) => id === into);
-  const layers =
-    at < 0 ? [drawn] : [drawn.slice(0, at), drawn.slice(at, at + 1), drawn.slice(at + 1)];
+  const layers: Brought['stage'] = [{ svg: '', isFree: false }];
+  for (const [i, svg] of drawn.entries()) {
+    const [last, isFree] = [layers.at(-1), into.includes(things[i]?.id ?? '')];
+    if (last?.isFree === isFree) last.svg += (last.svg && '\n') + svg;
+    else layers.push({ svg, isFree });
+  }
+  // What the scene's writer adds lies over all that, and ends at the edge.
+  if (layers.at(-1)?.isFree) layers.push({ svg: '', isFree: false });
   const calls = things.flatMap(({ id, kind, comes }) => {
     if (comes?.do === 'copy') return [call('set', idOf(id), comes.at, { opacity: 1 })];
     if (comes?.do !== 'draw' || (kind !== 'shape' && kind !== 'circle')) return [];
@@ -401,18 +414,22 @@ function broughtTo(
     return `\n<p id="${id}" class="tag" data-part="${idOf(of)}"${first ? '' : ' style="opacity: 0"'}>${plain(text)}</p>`;
   });
   if (!isStill(camera)) {
-    const all = layers.map((_, i) => `#${layerOf('camera', scene.id, i)}`);
+    const all = layers.map((_, i) => `#${cameraOf(scene.id, i)}`);
     const near = [...all, `#place-${scene.id} > svg`].join(', ');
     calls.push(...cameraCalls(camera, near, scene.start, look));
   }
   return {
-    stage: layers.map((some) => some.join('\n')),
-    ...{ names: names.join(''), calls: calls.join('\n'), follow },
+    ...{ stage: layers, names: names.join(''), calls: calls.join('\n'), follow },
   };
 }
 
+/** The layer of a scene that its camera moves; there are several where something is carried in. */
+const cameraOf = (scene: string, nth: number) =>
+  `camera-${scene}${nth > 0 ? `-${String(nth + 1)}` : ''}`;
+
 function broughtBy(script: Script, look: Look, stage: Stage) {
   const all = followed(script, look);
+  const living = livingIn(script, stage);
   const boxes = boxesOf(script, statesOf(script));
   const cameras = camerasOf(
     all.map(({ states }) => states),
@@ -433,15 +450,26 @@ function broughtBy(script: Script, look: Look, stage: Stage) {
       own: { ...own, words, calls: call + own.calls },
       change: changes[i],
       near: !isStill(camera),
+      /** What becomes of the js of its writer. */
+      acted: (js: string) =>
+        actedOut({ states, next: all[i + 1]?.states, stage, boxes, camera, living }, js, look),
     };
   });
 }
 
 /** The words of a scene in their panel, each in an element of its own where `apart`. */
-export function wordsLine({ id, text }: { id: string; text: string }, look: Look, apart = false) {
+export function wordsLine(
+  { id, text, strong }: Pick<ScriptScene, 'id' | 'text' | 'strong'>,
+  look: Look,
+  apart = false,
+) {
   const each = text.trim().split(/\s+/);
-  const spans = each.map((one) => `<span>${plain(one)}</span>`).join(' ');
-  const words = apart ? `<span>${spans}</span>` : plain(text);
+  const stressed = strong ? each.findIndex((one) => bare(one) === bare(strong)) : -1;
+  const spans = each.map((one, i) => {
+    if (i === stressed) return `<span class="strong">${plain(one)}</span>`;
+    return apart ? `<span>${plain(one)}</span>` : plain(one);
+  });
+  const words = apart || stressed >= 0 ? `<span>${spans.join(' ')}</span>` : plain(text);
   return `<p id="${id}-words" class="${wordsClass(text, look)}">${words}</p>`;
 }
 
@@ -463,7 +491,17 @@ function wordsOf(script: Script, i: number, scene: ScriptScene, look: Look) {
 
 /** What each scene has on the page before its writer adds anything, by its id. */
 export const stagesOf = (script: Script, look: Look, stage: Stage): Map<string, string> =>
-  new Map(broughtBy(script, look, stage).map(({ scene, own }) => [scene.id, own.stage.join('\n')]));
+  new Map(
+    broughtBy(script, look, stage).map(({ scene, own }) => [
+      scene.id,
+      own.stage.map(({ svg }) => svg).join('\n'),
+    ]),
+  );
+/** What is wrong with the lines on deeds in a scene's js. */
+export const actsFindings = (script: Script, look: Look, stage: Stage, id: string, js: string) =>
+  broughtBy(script, look, stage)
+    .find(({ scene }) => scene.id === id)
+    ?.acted(js).findings ?? [];
 
 /** A text as html shows it. */
 export const plain = (text: string) =>
@@ -565,6 +603,7 @@ function fixed(look: Look): string {
 .clip > .tag::before { content: ""; position: absolute; left: 50%; top: 50%; width: var(--long, 0); height: ${px(line.background)}; margin-top: ${px(-line.background / 2)}; background: var(--ink); transform-origin: 0 50%; transform: rotate(var(--turn, 0)) translateX(var(--from, 0)); }
 .clip > .formula { ${letters(type.formula, 1.15)} ${lying(formula)} width: fit-content; min-height: ${px(formula.bottom - formula.top)}; margin: 0 auto; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; }
 .clip > .words *, .clip > .tag * { position: static; width: auto; height: auto; margin: 0; padding: 0; font: inherit; }
+.clip > .words .strong { color: var(--strong); }
 .clip > .tag * { display: inline; }`;
   return `@layer fixed {\n${rules.replace(/;/g, ' !important;')}\n}`;
 }
@@ -666,19 +705,19 @@ ${parts
         ? ''
         : // No id of a scene's own starts like this one, so its writer cannot reach it.
           `<div class="frame" id="place-${scene.id}" ${seen} data-layout-ignore style="overflow: hidden"><svg class="frame" viewBox="${VIEW_BOX}">${place}</svg></div>\n`;
-    const layers = own.stage.map((stage, k, { length }) => {
+    const layers = own.stage.map(({ svg, isFree }, k, { length }) => {
       const drawn = `<div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
-${stage}
+${svg}
 </svg></div>`;
       const html = k === length - 1 ? code.html.trim().replace(IMPORTANT, '') : '';
       const picture = [drawn, html].filter(Boolean).join('\n');
       const all = near
-        ? `<div class="frame" id="${layerOf('camera', scene.id, k)}" data-layout-allow-overflow>\n${picture}\n</div>`
+        ? `<div class="frame" id="${cameraOf(scene.id, k)}" data-layout-allow-overflow>\n${picture}\n</div>`
         : picture;
-      const overflow = k === 1 ? 'visible' : 'clip';
-      return length > 1
-        ? `<div class="frame" id="${layerOf('layer', scene.id, k)}" style="overflow: ${overflow}">\n${all}\n</div>`
-        : all;
+      const free = isFree
+        ? ` data-free="${scene.id}" style="overflow: visible"`
+        : ' style="overflow: clip"';
+      return length > 1 ? `<div class="frame"${free}>\n${all}\n</div>` : all;
     });
     // Beside another scene, what sticks out of one would lie on the other; what is carried has to.
     const isCut = place !== undefined && layers.length === 1;
@@ -724,10 +763,16 @@ ${
 
 /** Joins the stage and the run's saved scenes into index.html and returns it. */
 export function joinPage(dir: string, script: Script, look: Look, stage: Stage): string {
-  const parts = broughtBy(script, look, stage).map((one, i, all): Part => {
-    const { id } = one.scene;
+  const parts = broughtBy(script, look, stage).map(({ acted, ...own }, i, all): Part => {
+    const { id } = own.scene;
     const file = path.join(dir, 'scenes', `${id}.json`);
-    const code = sceneCode.parse(JSON.parse(readFileSync(file, 'utf8')));
+    const saved = sceneCode.parse(JSON.parse(readFileSync(file, 'utf8')));
+    const { js, sets, calls } = acted(saved.js);
+    const brought = [own.own.calls, origins(calls).trim(), sets, calls].filter(Boolean).join('\n');
+    const [code, one] = [
+      { ...saved, js },
+      { ...own, own: { ...own.own, calls: brought } },
+    ];
     if (!one.scene.in && !one.near && !one.change && !all[i + 1]?.change) return { ...one, code };
     const place = placeOf(stage, one.scene);
     return { ...one, code, place: renamed(place.svg, place.id, `place-${id}`) };

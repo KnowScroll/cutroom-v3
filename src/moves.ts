@@ -1,6 +1,7 @@
 // The calls that the steps of a scene ask for, with the numbers of the script in them. As HyperFrames
 // hands the builder of a frame the recipes that its frame names, and no other, a scene's writer gets
 // those of its scene and types them (guide/moves.md has what is said about each).
+import { lastsIn } from './acting.ts';
 import { isCamera } from './camera.ts';
 import { FRAME, show } from './frame.ts';
 import { guide } from './guide.ts';
@@ -24,8 +25,8 @@ import {
   type State,
 } from './states.ts';
 
-interface Call {
-  method: 'to' | 'fromTo';
+export interface Call {
+  method: 'to' | 'fromTo' | 'set';
   targets: string[];
   vars: Values[];
   /** The second of the reel. */
@@ -82,7 +83,7 @@ export const faintIn = (one: SceneStates, step: Step): string[] =>
   );
 
 /**
- * The calls of every step of a scene but `travel` and the camera's, which the page does. At its
+ * The calls of every step of a scene but those that the page does and what somebody `act`s. At its
  * start each thing stands as the page has put it, with no movement of its own yet: so x, y, scale
  * and rotation count from there, and each call goes on from the one before.
  */
@@ -95,7 +96,9 @@ export function callsOf(one: SceneStates, { motion }: Look): Map<Step, Call[]> {
   const carried = new Map<string, Place>();
 
   for (const step of scene.steps.toSorted((a, b) => a.at - b.at)) {
-    if (step.seconds === 0 || step.do === 'travel' || isCamera(step)) continue;
+    if (step.seconds === 0 || ['travel', 'become', 'act'].includes(step.do) || isCamera(step)) {
+      continue;
+    }
     const before = stateAt(one, step.at);
     const duration = step.seconds;
     const calls: Call[] = [];
@@ -321,7 +324,7 @@ const placesIn = (state: State) =>
 /** A scene from its first second to its last: each step with its time, its meaning and its calls. */
 export function timelineOf(one: SceneStates, look: Look): string {
   const { scene, moments } = one;
-  const { start, duration, steps } = scene;
+  const { start, duration, steps, holds = [] } = scene;
   const calls = callsOf(one, look);
   const [first, last] = [moments[0], moments.at(-1)];
   if (!first || !last) return '';
@@ -330,18 +333,27 @@ export function timelineOf(one: SceneStates, look: Look): string {
     [
       `${String(i + 1)}. ${show(start + step.at)} to ${show(start + endOf(step))} s, ${step.do}: ${told(step, one)}.`,
       `The viewer reads: ${step.reads}`,
-      ...(calls.get(step)?.map(written) ?? ['The page does it: write no call for it.']),
+      ...(calls.get(step)?.map(written) ?? [
+        step.do === 'act'
+          ? 'How it does that is yours.'
+          : 'The page does it: write no call for it.',
+      ]),
     ].join('\n   '),
   );
+  const held = holds.map(({ what, by, comes, goes }) => {
+    const until = goes ? ` to ${show(start + goes.at)} s` : ' on';
+    return `${by} holds ${what} from ${show(start + comes.at + comes.seconds)} s${until}: it goes where that hand goes, without a call, if that arm moves by act.pose or act.reach.`;
+  });
   return [
     `At its start, ${show(start)} s: ${placesIn(first.state)}.`,
+    ...held,
     ...lines,
     `At its end, still from ${show(start + last.at)} to ${show(start + duration)} s: ${placesIn(last.state)}.`,
   ].join('\n');
 }
 
 /** What is told about the movements of some scenes, each once. */
-export function recipesFor(scenes: SceneStates[]): string {
+export function recipesFor(scenes: SceneStates[], { motion }: Look): string {
   const wanted = new Set<string>();
   for (const one of scenes) {
     for (const step of one.scene.steps.filter(({ seconds }) => seconds > 0)) {
@@ -351,7 +363,12 @@ export function recipesFor(scenes: SceneStates[]): string {
   }
   const shown = scenes.flatMap(({ moments }) => [...(moments.at(-1)?.state.things.values() ?? [])]);
   if (wanted.size > 0 && shown.some(({ thing }) => thing.kind === 'object')) wanted.add('parts');
-  const sections = guide('moves', {}).split(/^(?=## )/m);
+  const { deeds, take, blink, pose } = motion.acting;
+  const lasts = Object.entries(deeds)
+    .filter(([deed]) => deed !== take.deed && deed !== blink.deed)
+    .map(([deed, moves]) => `${deed} ${show(lastsIn(moves), 1)}`);
+  const told = { touch: show(pose.apart + pose.seconds, 1), lasts: lasts.join(', ') };
+  const sections = guide('moves', told).split(/^(?=## )/m);
   return sections
     .filter((one) => wanted.has(/^## ([\w-]+)/.exec(one)?.[1] ?? ''))
     .map((one) => one.trim())

@@ -56,7 +56,7 @@ const SAYS = 'font-size: 36px; line-height: 1.05; text-align: center; color: var
 
 /** One picture of the script: a moment of a scene. */
 interface Moment {
-  scene: Pick<ScriptScene, 'id' | 'text' | 'formula' | 'in'>;
+  scene: Pick<ScriptScene, 'id' | 'text' | 'strong' | 'formula' | 'in'>;
   drawing: string;
   names: ScriptScene['names'];
   /** Under it, in html. */
@@ -239,7 +239,7 @@ function sketchPage(
   stage: Pick<Stage, 'backdrop' | 'places'>,
 ): string {
   const parts = moments.map(({ scene, drawing, names }, i) => {
-    const { text, formula } = scene;
+    const { text, strong, formula } = scene;
     const id = `s${String(i + 1)}`;
     const place = scene.in && stage.places ? placeOf(stage, scene) : undefined;
     const tags = names.map(
@@ -249,8 +249,8 @@ function sketchPage(
     return {
       scene: { id, start: i, duration: 1, formula },
       own: {
-        stage: [drawing.replaceAll('"ID-', `"${id}-`)],
-        words: text && wordsLine({ id, text }, look),
+        stage: [{ svg: drawing.replaceAll('"ID-', `"${id}-`), isFree: false }],
+        words: text && wordsLine({ id, text, strong }, look),
         names: tags.join(''),
         calls: '',
         follow: undefined,

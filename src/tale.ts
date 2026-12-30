@@ -66,7 +66,13 @@ const claimsShape = z.object({
 });
 const steps = z.array(act).min(1);
 const actsAnswer = z.object({ steps });
-const wordsShape = z.object({ versions: z.array(z.array(text)).min(1) });
+/** A line of the words, with its one stressed word between stars. */
+const line = text.transform((said) => {
+  const strong = /\*([^\s*]+)\*/.exec(said)?.[1];
+  return { text: said.replaceAll('*', ''), ...(strong && { strong }) };
+});
+type Line = z.infer<typeof line>;
+const wordsShape = z.object({ versions: z.array(z.array(line)).min(1) });
 
 /** Who is seen at a moment: at a spot of the place, or held by another one. */
 const standings = z.record(name, z.object({ at: name, mood: name.nullish() }));
@@ -119,7 +125,7 @@ const taleShape = z
     scenes: z
       .array(
         planScene.extend({
-          ...{ text, duration: z.number().positive() },
+          ...{ text, strong: text.nullish(), duration: z.number().positive() },
           /** With their seconds, from the start of the scene. */
           steps: z.array(act.and(z.object({ begins: z.number(), seconds: z.number() }))).min(1),
         }),
@@ -410,8 +416,9 @@ export async function makeStory(
   let { scenes } = plan;
   const starts = startsOf(scenes);
   const { words } = roomOf(look);
-  const withWords = (version: string[]) => {
-    const long = secondsFor({ ...plan, scenes }, { seconds, look, limits, words: version });
+  const withWords = (version: Line[]) => {
+    const words = version.map((one) => one.text);
+    const long = secondsFor({ ...plan, scenes }, { seconds, look, limits, words });
     return scenes.map((scene, i) => {
       const [duration, start] = [long[i] ?? 0, starts[i] ?? {}];
       const steps = timed(
@@ -420,16 +427,16 @@ export async function makeStory(
         look,
         limits,
       );
-      return { ...scene, text: version[i] ?? '', duration, steps };
+      return { ...scene, text: '', ...version[i], duration, steps };
     });
   };
   /** What is wrong with a version, and how many of its lines are too long for the largest type. */
-  const weighed = (version: string[]) => {
+  const weighed = (version: Line[]) => {
     const found = wordsFindings(withWords(version), look, limits);
-    const small = version.filter((line) => !wordsClass(line, look).includes('headline')).length;
+    const small = version.filter((one) => !wordsClass(one.text, look).includes('headline')).length;
     return { version, found, weight: 10 * weightOf(found) + small };
   };
-  const lightest = (versions: string[][]) =>
+  const lightest = (versions: Line[][]) =>
     versions
       .filter((version) => version.length === scenes.length)
       .map(weighed)
