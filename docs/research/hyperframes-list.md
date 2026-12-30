@@ -79,7 +79,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S18 | Devices: a moment in a day, a character does the work, one object across, before and after, and so on | story:33-43 | TAKEN | HIGH | `guide/idea.md`; without those about a product or a brand | done |
 | S19 | Device: the object is the explanation | story:44, explainer:11 | TAKEN | HIGH | the one device we took, for every subject | done |
 | S20 | Forms: one take, object to object, endless zoom, flight, match cuts, split screen, rebuild, cut on the beat | story:46-55 | STARTED | HIGH | in a story: object to object (`dive`, `open`, `carry`) and match cuts (`dive`, `pull-out`); one take, endless zoom, flight, split screen, rebuild and a cut on the beat are not built | #50 |
-| S21 | All plain cuts means the forms were not tried | story:57 | TAKEN | HIGH | in a story at most `reel.story.cuts` of the changes are plain cuts, and code holds to it; a drawing has one picture | done |
+| S21 | All plain cuts means the forms were not tried | story:57 | TAKEN | HIGH | in a story at most a third of the changes are plain cuts, and code holds to it; a drawing has one picture | done |
 | S22 | Before and after: the new side calm, the old side churns | story:40,57 | TAKEN | MEDIUM | as one of the devices | done |
 | S23 | Frame 0 is the thumbnail, never empty | story:61, vertical:11 | TAKEN | HIGH |  | done |
 | S24 | At frame 0 the line is on screen already | vertical:11 | TAKEN | MEDIUM | by the page | done |
@@ -277,8 +277,8 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B7 | Words leave in 0.13-0.25 s, blurred or with the scene's move | motion:28 | TAKEN | MEDIUM | in 0.15 s, or with a slide; where the picture goes on they are swapped (B20) | done |
 | B8 | Title 4-9% of the height, one word in the accent | motion:29 | TAKEN | MEDIUM | the writer of the words may set one word of a line between stars, a drawing has it as `strong`; the page gives it its colour | done |
 | B9 | Hero words fill 60-90% of the width | motion:29 | LEFT OUT | LOW | none | #53 |
-| B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | TAKEN | HIGH | in a story: 3 to 5 (`reel.story.fewestWays`, `mostWays`) of six kinds (`ways`) are asked for, as in S40; each is out of or into something that is seen | done |
-| B11 | At most a third of the seams are hard cuts | motion:36 | TAKEN | HIGH | in a story: `reel.story.cuts`, a third; code turns what is over it into another way | done |
+| B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | TAKEN | HIGH | in a story: 3 to 5 of six kinds (`reel.story.ways`) are asked for, as in S40; each is out of or into something that is seen | done |
+| B11 | At most a third of the seams are hard cuts | motion:36 | TAKEN | HIGH | in a story: a third; code turns what is over it into another way | done |
 | B12 | Zoom through an object into the next picture | motion:40 | TAKEN | HIGH | in a story: `dive` | done |
 | B13 | Object grows and becomes the world | motion:41 | TAKEN | HIGH | in a story: `open`, a circle out of the thing | done |
 | B14 | Morph: one container widens into the next | motion:42 | LEFT OUT | MEDIUM | needs two drawings with one outline, and each is drawn alone; carrying a thing across (B15) does its work | not for us: drawn alone |
@@ -307,7 +307,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | C2 | Sheet: each scene just after its start, and its middle | review:11 | TAKEN | HIGH | start + 0.3 s small; the middle is our still at 60%, large | done |
 | C3 | Sheet: a strip across every cut | review:11 | TAKEN | HIGH | the two sides of each change to another picture, not five stills of every cut, for tokens: how a change moves is code (#58), the same each time | done |
 | C4 | Sheet: phone width, 360 px | review:11,30 | TAKEN | MEDIUM | stills of start, cut and main step are 360 px; the two of the hold stay 540 | done |
-| C5 | 8 frames through the main movement and payoff | review:12, motion:77 | TAKEN | HIGH | three through the main step, not 8: the issue's number, for tokens; `duringStep` sets it | done |
+| C5 | 8 frames through the main movement and payoff | review:12, motion:77 | TAKEN | HIGH | three through the main step, not 8: the issue's number, for tokens | done |
 | C6 | A stranger names every object first | review:18 | TAKEN | HIGH | asked before the look (`guide/stranger.md`), its answer set beside the sentence | done |
 | C7 | Read the beats in order as a story | review:18 | TAKEN | HIGH |  | done |
 | C8 | Reads as what it is, separates from ground, framing and contact | review:24-26 | TAKEN | HIGH |  | done |

@@ -9,6 +9,7 @@ import { wordsClass, type Look } from './page.ts';
 import { roomOf } from './room.ts';
 import {
   makeScript,
+  MOST_AT_ONCE,
   readScript,
   thingName,
   way,
@@ -20,6 +21,11 @@ import {
 import { nearFindings, sizeFor, wordsFindings, type Finding } from './script-check.ts';
 import { namesOf, SIZES, SPOTS, startsOf, stillsOf } from './stand.ts';
 import {
+  BIGGEST_FROM,
+  BIGGEST_TO,
+  CUTS,
+  FEWEST_WAYS,
+  MOST_WAYS,
   paceFindings,
   planFaults,
   planFindings,
@@ -152,21 +158,19 @@ export function taleFindings(tale: Tale, look: Look, limits: Limits): Finding[] 
     ...tale.scenes.flatMap((scene, i, { length }) => {
       const isLast = i === length - 1;
       return paceFindings(scene, startsOf(tale.scenes)[i] ?? {}, {
-        ...{ i, isLast, look, limits },
+        i,
+        isLast,
+        look,
         cast: tale.cast,
       });
     }),
     ...nearFindings(scriptOf(tale, look), look),
-    ...wordsFindings(tale.scenes, look, limits),
+    ...wordsFindings(tale.scenes, look),
   ];
 }
-export function limitsFor({
-  seconds,
-  reel,
-  checks,
-}: Pick<Asked, 'seconds' | 'reel' | 'checks'>): Limits {
+export function limitsFor({ seconds, reel }: Pick<Asked, 'seconds' | 'reel'>): Limits {
   const { fewest, most } = sizeFor(seconds, reel);
-  return { ...checks, ...reel.story, fewest, most };
+  return { ...reel.story, fewest, most };
 }
 
 const json = (value: unknown) => JSON.stringify(value, null, 1);
@@ -268,7 +272,7 @@ async function findStory(options: Asked) {
         ? [`there are ${String(all.length)} storylines, and ${String(storylines)} are asked for`]
         : []),
     ],
-    most: options.checks.mostAtOnce,
+    most: MOST_AT_ONCE,
   });
   const taken = idea.storylines[idea.take - 1] ?? idea.storylines[0];
   if (!taken) throw new Error('an idea has a storyline: its form says so');
@@ -324,8 +328,8 @@ async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
   const isLast = i === plan.scenes.length - 1;
   const planOf = (one: PlanScene): Plan => ({ ...plan, scenes: plan.scenes.with(i, one) });
   const faultsOf = (steps: Act[]) => planFaults(planOf({ ...scene, steps }), facts);
-  const longOf = (one: PlanScene) => secondsFor(planOf(one), { seconds, look, limits })[i] ?? 0;
-  const { lands, stays } = spentIn(scene, isLast, look, limits);
+  const longOf = (one: PlanScene) => secondsFor(planOf(one), { seconds, look })[i] ?? 0;
+  const { lands, stays } = spentIn(scene, isLast, look);
   const free = Math.max(1, longOf(scene) - lands - stays);
   // Never fewer than it takes from the one end to the other.
   const most = Math.max(
@@ -355,7 +359,7 @@ async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
         const one = { ...scene, steps };
         const duration = longOf(one);
         const spent = { lands, stays };
-        const paced = timed({ scene: one, start, duration, cast: plan.cast }, spent, look, limits);
+        const paced = timed({ scene: one, start, duration, cast: plan.cast }, spent, look);
         const alone = { ...plan, scenes: [{ ...one, first: start }] };
         const [stands = []] = stillsOf(alone, look);
         const [has, may] = [String(steps.length), String(most)];
@@ -366,14 +370,13 @@ async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
               i,
               isLast,
               look,
-              limits,
               cast: plan.cast,
             }),
             ...sceneFindings(planOf(one), i, stands, look, limits, true),
           ].map(({ exact }) => exact),
         ];
       },
-      most: limits.mostAtOnce,
+      most: MOST_AT_ONCE,
     }),
   );
   return found?.steps;
@@ -398,13 +401,13 @@ export async function makeStory(
     request: {
       step: 'cast',
       system: guide('cast', {
-        ...{ seconds, fewest: limits.fewest, most: limits.most, cuts: percent(story.cuts) },
+        ...{ seconds, fewest: limits.fewest, most: limits.most, cuts: percent(CUTS) },
         ...{ mostCast: story.mostCast, mostPlaces: story.mostPlaces },
         ...{ mostMoods: look.drawing.moods },
         ...{ mostOnGround: story.mostOnGround, ways: story.ways.join(', ') },
-        fewestWays: Math.min(story.fewestWays, story.ways.length),
-        mostWays: Math.min(story.mostWays, story.ways.length),
-        ...{ biggestFrom: percent(story.biggestFrom), biggestTo: percent(story.biggestTo) },
+        fewestWays: Math.min(FEWEST_WAYS, story.ways.length),
+        mostWays: Math.min(MOST_WAYS, story.ways.length),
+        ...{ biggestFrom: percent(BIGGEST_FROM), biggestTo: percent(BIGGEST_TO) },
       }),
       messages: [{ role: 'user', content: `Brief: ${brief}\n\n${json({ facts, storyline })}` }],
     },
@@ -413,10 +416,10 @@ export async function makeStory(
       planFaults(answer, facts).length > 0
         ? []
         : worthACall(planFindings(answer, { facts, seconds, look, limits })),
-    most: limits.mostAtOnce,
+    most: MOST_AT_ONCE,
     weigh: (answer) => weightOf(planFindings(answer, { facts, seconds, look, limits })),
   });
-  const { plan, notes } = withWays(asked, story);
+  const { plan, notes } = withWays(asked, story.ways);
   for (const note of notes) run.addNote(note);
 
   let { scenes } = plan;
@@ -424,21 +427,20 @@ export async function makeStory(
   const { words } = roomOf(look);
   const withWords = (version: Line[]) => {
     const words = version.map((one) => one.text);
-    const long = secondsFor({ ...plan, scenes }, { seconds, look, limits, words });
+    const long = secondsFor({ ...plan, scenes }, { seconds, look, words });
     return scenes.map((scene, i) => {
       const [duration, start] = [long[i] ?? 0, starts[i] ?? {}];
       const steps = timed(
         { scene, start, duration, cast: plan.cast },
-        spentIn(scene, i === scenes.length - 1, look, limits),
+        spentIn(scene, i === scenes.length - 1, look),
         look,
-        limits,
       );
       return { ...scene, text: '', ...version[i], duration, steps };
     });
   };
   /** What is wrong with a version, and how many of its lines are too long for the largest type. */
   const weighed = (version: Line[]) => {
-    const found = wordsFindings(withWords(version), look, limits);
+    const found = wordsFindings(withWords(version), look);
     const small = version.filter((one) => !wordsClass(one.text, look).includes('headline')).length;
     return { version, found, weight: 10 * weightOf(found) + small };
   };
@@ -471,7 +473,7 @@ export async function makeStory(
         ? []
         : [`no version has a line for each of the ${String(scenes.length)} scenes`],
     wish: ({ versions: all }) => worthACall(lightest(all).found),
-    most: limits.mostAtOnce,
+    most: MOST_AT_ONCE,
     weigh: ({ versions: all }) => lightest(all).weight,
   });
   const [{ versions }, ...acts] = await Promise.all([

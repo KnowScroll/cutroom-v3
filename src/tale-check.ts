@@ -1,9 +1,21 @@
 import { pacedBy, stillsIn, throughOf, whoIn } from './acts.ts';
-import type { CheckSettings, StorySettings } from './config.ts';
+import type { StorySettings } from './config.ts';
 import { SIDES } from './frame.ts';
 import type { Look } from './page.ts';
 import type { Way } from './script.ts';
-import { countFindings, listOf, named, orderFindings, type Finding } from './script-check.ts';
+import {
+  A_WORD,
+  countFindings,
+  LAST_STILL,
+  listOf,
+  LITTLE,
+  LONGEST_STILL,
+  named,
+  orderFindings,
+  SCENE_STILL,
+  TO_READ,
+  type Finding,
+} from './script-check.ts';
 import {
   actorOf,
   bulkOf,
@@ -19,8 +31,19 @@ import type { Plan, PlanScene, Standings } from './tale.ts';
 import { landsAt, rarest, slideBetween, whyNot } from './ways.ts';
 import { hasNumber, isSaid } from './count.ts';
 
-/** What a story is held to: src/config.ts has the reason of each number. */
-export interface Limits extends StorySettings, CheckSettings {
+/** Words of a line as long as none is written: by them the plan gets its seconds. A guess. */
+const WORDS = 6;
+/** In seconds: how long the biggest scene stands still at its end. A guess. */
+const BIGGEST_STILL = 2;
+/** The share of the changes of picture that may be plain cuts: HyperFrames' third (motion.md). */
+export const CUTS = 0.34;
+/** Kinds of change in a reel that has so many changes: HyperFrames' 3 to 5 (motion.md). */
+export const [FEWEST_WAYS, MOST_WAYS] = [3, 5];
+/** Where in the reel the middle of its biggest scene lies, 1 being the end (story.md, "Beats"). */
+export const [BIGGEST_FROM, BIGGEST_TO] = [0.6, 0.8];
+
+/** What a story is held to by its settings. */
+export interface Limits extends StorySettings {
   /** Scenes. */
   fewest: number;
   most: number;
@@ -267,27 +290,20 @@ export function sceneFindings(
 export function paceFindings(
   scene: PlanScene & { duration: number; steps: { begins: number; seconds: number }[] },
   start: Standings,
-  {
-    i,
-    isLast,
-    look,
-    limits,
-    cast,
-  }: { i: number; isLast: boolean; look: Look; limits: Limits } & Pick<Plan, 'cast'>,
+  { i, isLast, look, cast }: { i: number; isLast: boolean; look: Look } & Pick<Plan, 'cast'>,
 ): Finding[] {
   const { found, say } = listOf();
   const id = `s${String(i + 1)}`;
   const { duration, steps } = scene;
-  const { longestStill, little } = limits;
-  const { lands, stays } = spentIn(scene, isLast, look, limits);
+  const { lands, stays } = spentIn(scene, isLast, look);
   const needs = lands + pacedBy(scene, start, look, { cast }).over + stays;
   const tenth = (n: number) => String(Math.round(10 * n) / 10);
-  if (needs > duration + little) {
+  if (needs > duration + LITTLE) {
     const exact = `its steps need ${tenth(needs)} s, and it has ${tenth(duration)}: leave out what one understands without it`;
     say(id, 'More happens than there is time to see.', exact);
   }
-  for (const { from, to } of stillsIn(steps, { lands, duration, ...limits })) {
-    const exact = `nothing happens from ${tenth(from)} to ${tenth(to)} s, and ${tenth(longestStill)} s is the most: one more step there, that shows more of what "happens" says`;
+  for (const { from, to } of stillsIn(steps, { lands, duration })) {
+    const exact = `nothing happens from ${tenth(from)} to ${tenth(to)} s, and ${tenth(LONGEST_STILL)} s is the most: one more step there, that shows more of what "happens" says`;
     say(id, 'Nothing happens for too long.', exact);
   }
   return found;
@@ -343,15 +359,15 @@ export function planFindings(
     say(undefined, 'Nobody of the beginning is there at the end.', exact, 'most');
   }
 
-  const { plan: settled, notes } = withWays(plan, limits);
+  const { plan: settled, notes } = withWays(plan, limits.ways);
   const changes = settled.scenes.flatMap(({ way }) => way?.kind ?? []);
   const kinds = new Set(changes);
-  const mayCut = Math.floor(limits.cuts * changes.length) > 0;
+  const mayCut = Math.floor(CUTS * changes.length) > 0;
   const allowed = limits.ways.filter((kind) => kind !== 'cut' || mayCut);
-  const fewest = Math.min(limits.fewestWays, allowed.length, changes.length);
-  if (kinds.size < fewest || kinds.size > limits.mostWays) {
+  const fewest = Math.min(FEWEST_WAYS, allowed.length, changes.length);
+  if (kinds.size < fewest || kinds.size > MOST_WAYS) {
     const wanted =
-      kinds.size < fewest ? `take ${String(fewest)}` : `take at most ${String(limits.mostWays)}`;
+      kinds.size < fewest ? `take ${String(fewest)}` : `take at most ${String(MOST_WAYS)}`;
     const exact = `new pictures come in by ${changes.join(', ')}: ${wanted} different kinds of "way", each caused by something that is seen there${notes.map((note) => `; ${note}`).join('')}`;
     say(
       undefined,
@@ -362,14 +378,14 @@ export function planFindings(
   }
 
   // Where the biggest scene lies, by the seconds that code gives, which are not known to the writer.
-  const long = secondsFor(settled, { seconds, look, limits });
+  const long = secondsFor(settled, { seconds, look });
   const middles = long.map(
     (one, i) => (long.slice(0, i).reduce((a, b) => a + b, 0) + one / 2) / seconds,
   );
   const large = scenes.flatMap(({ biggest }, i) => (biggest ? [i] : []));
   const [aim, inside] = [
-    (limits.biggestFrom + limits.biggestTo) / 2,
-    (i: number) => (middles[i] ?? 0) >= limits.biggestFrom && (middles[i] ?? 0) <= limits.biggestTo,
+    (BIGGEST_FROM + BIGGEST_TO) / 2,
+    (i: number) => (middles[i] ?? 0) >= BIGGEST_FROM && (middles[i] ?? 0) <= BIGGEST_TO,
   ];
   const off = (i: number) => Math.abs((middles[i] ?? 0) - aim);
   const best = scenes
@@ -404,14 +420,9 @@ export function planFindings(
 }
 
 /** Seconds of a scene in which nothing happens: until its picture stands, and at its end. */
-export const spentIn = (
-  { way, biggest }: PlanScene,
-  isLast: boolean,
-  look: Look,
-  { sceneStill, biggestStill, lastStill }: Limits,
-) => ({
+export const spentIn = ({ way, biggest }: PlanScene, isLast: boolean, look: Look) => ({
   lands: landsAt({ way }, look),
-  stays: isLast ? lastStill : biggest ? biggestStill : sceneStill,
+  stays: isLast ? LAST_STILL : biggest ? BIGGEST_STILL : SCENE_STILL,
 });
 
 /**
@@ -421,20 +432,14 @@ export const spentIn = (
  */
 export function secondsFor(
   plan: Plan,
-  {
-    seconds,
-    look,
-    limits,
-    words,
-  }: { seconds: number; look: Look; limits: Limits; words?: string[] },
+  { seconds, look, words }: { seconds: number; look: Look; words?: string[] },
 ): number[] {
-  const { toRead, aWord, wordsALine } = limits;
   const starts = startsOf(plan.scenes);
   const needs = plan.scenes.map((scene, i) => {
-    const count = words?.[i]?.trim().split(/\s+/).length ?? wordsALine;
-    const { lands, stays } = spentIn(scene, i === plan.scenes.length - 1, look, limits);
+    const count = words?.[i]?.trim().split(/\s+/).length ?? WORDS;
+    const { lands, stays } = spentIn(scene, i === plan.scenes.length - 1, look);
     const { over } = pacedBy(scene, starts[i] ?? {}, look, plan);
-    return lands + Math.max(toRead + aWord * count, over + stays);
+    return lands + Math.max(TO_READ + A_WORD * count, over + stays);
   });
   const all = needs.reduce((sum, one) => sum + one, 0);
   const long = needs.map((one) => Math.round((10 * one * seconds) / all) / 10);
@@ -447,14 +452,11 @@ export function secondsFor(
  * not worth a call: where one is missing, or is one plain cut too many, somebody who is in both
  * pictures is carried over, or the new one slides in, whichever there was less of before.
  */
-export function withWays(
-  plan: Plan,
-  { cuts, ways }: Pick<StorySettings, 'cuts' | 'ways'>,
-): { plan: Plan; notes: string[] } {
+export function withWays(plan: Plan, ways: StorySettings['ways']): { plan: Plan; notes: string[] } {
   const notes: string[] = [];
   const starts = startsOf(plan.scenes);
   const changes = plan.scenes.filter(({ first }, i) => i > 0 && first).length;
-  let left = Math.floor(cuts * changes);
+  let left = Math.floor(CUTS * changes);
   const taken: Way[] = [];
   const scenes = plan.scenes.map((scene, i, all) => {
     const say = (what: string) => notes.push(`s${String(i + 1)}: ${what}`);

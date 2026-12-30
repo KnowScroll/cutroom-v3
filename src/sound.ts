@@ -41,16 +41,17 @@ export interface SoundSettings {
   on: boolean;
   /** Of the whole track, in LUFS; less where the peak allows no more. */
   loudness: number;
-  /** The highest true peak before the sound is packed, in dBTP. */
-  peak: number;
-  /** The least time from one moment with a sound to the next, in seconds. */
-  gap: number;
-  /** How many frames after its picture a sound hits. */
-  after: number;
   effects: Record<Effect, { volume: number; takes: { file: string; hit: number }[] }>;
   /** What is heard at each; the sounds of one event hit together. */
   events: Record<SoundEvent, Effect[]>;
 }
+
+/** The highest true peak before the sound is packed, in dBTP. */
+const PEAK = -1.5;
+/** The least time from one moment with a sound to the next, in seconds: a guess. */
+const GAP = 1.2;
+/** How many frames after its picture a sound hits. */
+const AFTER = 1;
 
 export interface Sound {
   effect: Effect;
@@ -65,7 +66,6 @@ export interface Sound {
 export interface Track {
   sounds: Sound[];
   loudness: number;
-  peak: number;
 }
 
 const FOLDER = path.join(import.meta.dirname, '..', 'sounds');
@@ -143,11 +143,11 @@ function momentsOf(script: Script, look: Look): Moment[] {
 }
 
 /**
- * The sounds of a reel. Of two moments closer than `gap` the one with the louder effect is heard;
+ * The sounds of a reel. Of two moments closer than GAP the one with the louder effect is heard;
  * of two as loud, the first.
  */
 export function soundsFor(script: Script, settings: SoundSettings, look: Look): Sound[] {
-  const { events, effects, gap, after } = settings;
+  const { events, effects } = settings;
   const loudest = ({ event }: Moment) =>
     Math.max(0, ...events[event].map((effect) => effects[effect].volume));
   const kept: Moment[] = [];
@@ -156,7 +156,7 @@ export function soundsFor(script: Script, settings: SoundSettings, look: Look): 
     .toSorted((a, b) => loudest(b) - loudest(a) || a.at - b.at)) {
     // Every thing of a row counts, not only the first.
     const near = kept.some(({ each }) =>
-      each.some((one) => moment.each.some((other) => Math.abs(one - other) < gap)),
+      each.some((one) => moment.each.some((other) => Math.abs(one - other) < GAP)),
     );
     if (!near) kept.push(moment);
   }
@@ -172,7 +172,7 @@ export function soundsFor(script: Script, settings: SoundSettings, look: Look): 
           const take = takes[nth % takes.length];
           if (!take || volume === 0) return [];
           used.set(effect, nth + 1);
-          const hit = seen + after / FPS;
+          const hit = seen + AFTER / FPS;
           const file = fileOf(take.file);
           return [{ effect, file, at: hit - take.hit, hit, volume }];
         });
@@ -183,9 +183,8 @@ export function soundsFor(script: Script, settings: SoundSettings, look: Look): 
 /** The track of a reel; none when sound is off or nothing in it makes one. */
 export function trackFor(script: Script, settings: SoundSettings, look: Look): Track | undefined {
   if (!settings.on) return undefined;
-  const { loudness, peak } = settings;
   const sounds = soundsFor(script, settings, look);
-  return sounds.length > 0 ? { sounds, loudness, peak } : undefined;
+  return sounds.length > 0 ? { sounds, loudness: settings.loudness } : undefined;
 }
 
 const RATE = 48_000;
@@ -236,7 +235,7 @@ export async function addSounds(file: string, seconds: number, track: Track): Pr
   const inputs = track.sounds.flatMap((sound) => ['-i', sound.file]);
   const measure = `${mixOf(track.sounds, 0, seconds, 0)};[mix]ebur128=peak=true:framelog=quiet`;
   const found = levelsIn(await ffmpeg([...inputs, '-filter_complex', measure, '-f', 'null', '-']));
-  const gain = Math.min(track.loudness - found.loudness, track.peak - found.peak);
+  const gain = Math.min(track.loudness - found.loudness, PEAK - found.peak);
   const out = `${file}.sound.mp4`;
   const mux = [
     ...['-v', 'error', '-i', file, ...inputs],

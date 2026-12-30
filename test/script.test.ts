@@ -7,7 +7,7 @@ import { DEFAULTS } from '../src/config.ts';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { readLook } from '../src/page.ts';
-import { findingsOf, type Rules } from '../src/script-check.ts';
+import { findingsOf } from '../src/script-check.ts';
 import { joined, makeScript, readScript, type Picture, type Story } from '../src/script.ts';
 import { sketchScript } from '../src/sketch.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
@@ -28,9 +28,9 @@ function scriptWith(changes: Changes) {
   return readScript(file);
 }
 
-function wrongIn(changes: Changes, rules: Rules = DEFAULTS): string {
+function wrongIn(changes: Changes, reel = DEFAULTS.reel): string {
   try {
-    return findingsOf(scriptWith(changes), look, rules)
+    return findingsOf(scriptWith(changes), look, reel)
       .map(({ exact }) => exact)
       .join('\n');
   } catch (e) {
@@ -261,15 +261,7 @@ const WRONG: [Changes, RegExp][] = [
 void test('the script the writers are shown passes the checks, and each kind of fault in it is named', () => {
   for (const [what, changes] of Object.entries(RIGHT)) assert.equal(wrongIn(changes), '', what);
   for (const [changes, named] of WRONG) assert.match(wrongIn(changes), named);
-  const { reel, checks } = DEFAULTS;
-  const strict: Rules = {
-    reel: { ...reel, mostScenes: 2, diagram: { ...reel.diagram, mostSteps: 1 } },
-    checks: { ...checks, longestStill: 1 },
-  };
-  assert.match(
-    wrongIn({}, strict),
-    /there are 3 scenes: 2 to 2 are[^]*2 steps, and 1 is the most[^]*, and 1 s is the most/,
-  );
+  assert.match(wrongIn({}, { ...DEFAULTS.reel, mostScenes: 2 }), /there are 3 scenes: 2 to 2 are/);
 });
 
 void test('story and picture are two calls, each may go back for its form and for what is found, and the better answer stays', async (t) => {

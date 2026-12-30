@@ -97,11 +97,6 @@ void test('an unknown option or a bad value is refused with its name', () => {
     [{ reel: { seconds: 200 } }, /at reel\.seconds/],
     // A byte order mark before it is no part of the JSON.
     ['\uFEFF{"reel":{"seconds":200}}', /at reel\.seconds/],
-    [{ reel: { diagram: { steps: 5 } } }, /diagram\.steps is more than reel\.diagram\.mostSteps/],
-    [
-      { checks: { longestStill: 1.5 } },
-      /by checks\.lastStill a .* Make checks\.longestStill 2\.5 or/,
-    ],
     [{ all: { model: 'gpt-9' } }, /all\.model: unknown model "gpt-9"/],
     [{ steps: { scene: { tries: 2 } } }, /tries is 2 for the scene step/],
     [{ all: { model: COMMANDCODE, maxTokens: 70_000 } }, /writes at most 65536/],

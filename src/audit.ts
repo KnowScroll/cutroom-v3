@@ -1,14 +1,14 @@
 // Written after packages/cli/src/utils/ of HyperFrames v0.8.34 (Apache-2.0, THIRD_PARTY.md):
 // checkPipeline.ts, checkBrowser.ts and layoutAudit.ts. The limits, severities and words are theirs.
-// How long nothing changes is after its later version, as said there.
+// How long nothing changes is after its later version, 0.10.79.
 import { readFileSync } from 'node:fs';
 import type { Page } from 'puppeteer-core';
 import { z } from 'zod';
 import { frameOf, inChrome, type OpenPage, type Part } from './chrome.ts';
-import type { CheckSettings } from './config.ts';
 import { FPS, FRAME } from './frame.ts';
 import { movementIn, type Ask } from './movement.ts';
 import type { ScriptScene } from './script.ts';
+import { LONGEST_STILL } from './script-check.ts';
 
 const severity = z.enum(['error', 'warning', 'info']);
 
@@ -278,6 +278,16 @@ function stretchesOf(moments: Moment[], pictures: Map<number, string>): Stretch[
   });
 }
 
+/** In seconds at the end of the reel, where the picture may stand still (craftAudit.ts). */
+export const STILL_ENDING = 3;
+/**
+ * In seconds from one picture to the next that it is compared with. Theirs is 0.5 (verifyHolds.ts);
+ * at 1 the same was found on 4 saved pages, in less time.
+ */
+const STILL_EVERY = 1;
+/** In px: how wide the stills are that show what is seen on a phone. */
+export const PHONE_WIDTH = 360;
+
 /**
  * Where nothing changes for a viewer. A whole scene is judged as HyperFrames judges a whole reel
  * (`sweep_static`). They compare boxes first; we compare pictures only, because in run 10 a point
@@ -287,13 +297,11 @@ async function stillStretches(options: {
   scenes: Timed[];
   moments: Moment[];
   pictures: Map<number, string>;
-  checks: CheckSettings;
   take: (time: number) => Promise<string>;
 }): Promise<(Stretch & { scene: string })[]> {
-  const { scenes, moments, pictures, checks, take } = options;
-  const { longestStill, stillEnding } = checks;
-  const ending = Math.max(...scenes.map(endOf)) - stillEnding;
-  const isLong = (from: number, to: number) => Math.min(to, ending) - from > longestStill;
+  const { scenes, moments, pictures, take } = options;
+  const ending = Math.max(...scenes.map(endOf)) - STILL_ENDING;
+  const isLong = (from: number, to: number) => Math.min(to, ending) - from > LONGEST_STILL;
   const own = scenes.map((scene) =>
     moments.filter(({ time }) => {
       const frame = frameOf(time) + 0.001;
@@ -304,7 +312,7 @@ async function stillStretches(options: {
     const each = own.map((all) => stretchesOf(all, pictures));
     const moves = each.some((all) => all.length > 1);
     const isWhole = (all: Stretch[], i: number) =>
-      all.length === 1 && (!moves || (scenes[i]?.duration ?? 0) >= longestStill);
+      all.length === 1 && (!moves || (scenes[i]?.duration ?? 0) >= LONGEST_STILL);
     const [unsure] = each.flatMap((all, i) =>
       all
         .filter(({ after, before }) => isWhole(all, i) || isLong(after, before))
@@ -365,12 +373,11 @@ export async function auditPage(options: {
   groups: number[][];
   /** What the script has happen, to be found on the page. */
   asks: Ask[];
-  checks: CheckSettings;
   /** Whether a picture of this finding is wanted. */
   isPictured: (one: Raw) => boolean;
   chrome?: string | undefined;
 }): Promise<Audit> {
-  const { dir, scenes, groups, asks, checks, isPictured, chrome } = options;
+  const { dir, scenes, groups, asks, isPictured, chrome } = options;
   const seconds = Math.max(...scenes.map(endOf));
   let now = 0;
   const runtime: Raw[] = [];
@@ -399,7 +406,7 @@ export async function auditPage(options: {
       return goTo(time);
     };
     // As small as on a phone: what cannot be seen there does not move.
-    const seenNow = () => picture('jpeg', checks.phoneWidth / FRAME.width);
+    const seenNow = () => picture('jpeg', PHONE_WIDTH / FRAME.width);
     const take = async (time: number) => {
       await go(time);
       return seenNow();
@@ -441,10 +448,10 @@ export async function auditPage(options: {
       swept.push({ time, state });
       between.push(...(await ask(issues, '__hyperframesOverlapAudit', { time })));
       if (time < due) continue;
-      due = time + checks.stillEvery - 0.001;
+      due = time + STILL_EVERY - 0.001;
       if (!pictures.has(state)) pictures.set(state, await seenNow());
     }
-    const still = await stillStretches({ scenes, moments: swept, pictures, checks, take });
+    const still = await stillStretches({ scenes, moments: swept, pictures, take });
     await page.evaluate(inPage('movement'));
     const movement = await movementIn({ asks, go, ask, picture: seenNow });
     const audit: Audit = {

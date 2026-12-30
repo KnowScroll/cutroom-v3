@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { askJson } from './ask.ts';
 import { withBack } from './camera.ts';
+import type { ReelSettings } from './config.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
 import type { Model } from './model.ts';
@@ -18,7 +19,6 @@ import {
   storyFaults,
   storyFindings,
   type Finding,
-  type Rules,
 } from './script-check.ts';
 import { SIZES } from './stand.ts';
 import { inOrder, thingsIn } from './states.ts';
@@ -334,13 +334,17 @@ export const worthACall = (found: Finding[]) => {
 export const weightOf = (found: Finding[]) =>
   found.reduce((sum, { small }) => sum + (small ? 0.01 : 1), 0);
 
+/** Findings in one return: a guess. Scripts that got 21 and 28 back kept nearly all of them. */
+export const MOST_AT_ONCE = 10;
+
 /** What a script is asked for. */
-export interface Asked extends Rules {
+export interface Asked {
   model: Model;
   run: Run;
   brief: string;
   seconds: number;
   look: Look;
+  reel: ReelSettings;
 }
 
 /** Writes the script in two calls, the story and then its picture, and saves it as plan.json. */
@@ -350,13 +354,10 @@ export async function makeScript(
     told?: string;
   },
 ): Promise<Script> {
-  const { model, run, seconds, look, reel, checks } = options;
+  const { model, run, seconds, look, reel } = options;
   const size = sizeFor(seconds, reel);
-  const numbers = { ...FRAME, ...numbersOf(look, options), seconds, ...size };
-  const found = (answer: Story) => [
-    ...countFindings(answer, size),
-    ...storyFindings(answer, look, checks),
-  ];
+  const numbers = { ...FRAME, ...numbersOf(look), seconds, ...size };
+  const found = (answer: Story) => [...countFindings(answer, size), ...storyFindings(answer, look)];
   const brief = `Brief: ${options.brief}${options.told ? `\n\nThe story to tell, its facts checked:\n${options.told}` : ''}`;
   const story = await askJson({
     model,
@@ -368,7 +369,7 @@ export async function makeScript(
     schema: storyShape,
     check: (answer) => storyFaults(answer, seconds),
     wish: (answer) => worthACall(found(answer)),
-    most: checks.mostAtOnce,
+    most: MOST_AT_ONCE,
     weigh: (answer) => weightOf(found(answer)),
     onCheck: run.addCheck,
   });
@@ -391,14 +392,14 @@ export async function makeScript(
       `the story has ${String(scenes.length)} scenes, and the picture script has ${String(answer.scenes.length)}: give one for each, in the same order`,
     ];
   };
-  const findings = (answer: Picture) => pictureFindings(settled(answer).script, look, options);
+  const findings = (answer: Picture) => pictureFindings(settled(answer).script, look);
   const picture = await askJson({
     model,
     request: {
       step: 'picture',
       system: guide('picture', {
         ...numbers,
-        newPictures: picturesIn(reel.diagram, scenes.length),
+        newPictures: picturesIn(scenes.length),
       }),
       messages: [
         {
@@ -410,7 +411,7 @@ export async function makeScript(
     schema: pictureShape,
     check: faults,
     wish: (answer) => (faults(answer).length > 0 ? [] : worthACall(findings(answer))),
-    most: checks.mostAtOnce,
+    most: MOST_AT_ONCE,
     weigh: (answer) => weightOf(findings(answer)),
     onCheck: run.addCheck,
   });

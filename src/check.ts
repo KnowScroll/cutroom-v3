@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { auditPage, type Audit, type Raw } from './audit.ts';
-import { DEFAULTS, type CheckSettings } from './config.ts';
 import { lintFindings } from './lint.ts';
 import { asksOf } from './movement.ts';
 import { show } from './frame.ts';
@@ -79,7 +78,6 @@ async function auditOf(
   dir: string,
   script: Script,
   look: Look,
-  checks: CheckSettings,
   isPictured: (one: Raw) => boolean,
   chrome?: string,
 ): Promise<{ lint: Raw[] } & Audit> {
@@ -93,7 +91,7 @@ async function auditOf(
     return { id: scene.id, start: scene.start + over, duration: scene.duration - over };
   });
   const [groups, asks] = [momentsIn(script), asksOf(script)];
-  return { lint, ...(await auditPage({ dir, scenes, groups, asks, checks, isPictured, chrome })) };
+  return { lint, ...(await auditPage({ dir, scenes, groups, asks, isPictured, chrome })) };
 }
 
 /**
@@ -142,15 +140,14 @@ export async function checkPage(options: {
   /** What each scene shows of it, by its id. */
   stages: Map<string, string>;
   scenes: Map<string, SceneCode>;
-  checks?: CheckSettings | undefined;
   /** The model that mends a scene reads pictures, so each finding that goes back gets one. */
   readsPictures?: boolean | undefined;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string | undefined;
 }): Promise<Finding[]> {
-  const { dir, script, look, stage, stages, scenes, checks = DEFAULTS.checks, chrome } = options;
+  const { dir, script, look, stage, stages, scenes, chrome } = options;
   const isPictured = (one: Raw) => options.readsPictures === true && isSent(one);
-  const found = await auditOf(dir, script, look, checks, isPictured, chrome);
+  const found = await auditOf(dir, script, look, isPictured, chrome);
   const shared = new Set(
     [...stages.values()].flatMap((svg) =>
       [...svg.matchAll(/\bid\s*=\s*["']?([\w-]+)/g)].map(([, one]) => one),

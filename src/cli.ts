@@ -139,9 +139,7 @@ function noted(run: Run, { notes }: Config): void {
   }
 }
 
-const settingsOf = ({ steps, reel, checks }: Config, { drawing }: Look) => ({
-  ...{ steps, reel, checks, drawing },
-});
+const settingsOf = ({ steps, reel }: Config, { drawing }: Look) => ({ steps, reel, drawing });
 
 /** What the checks still find in the script of a run: that stops nothing. */
 function checked(
@@ -152,7 +150,7 @@ function checked(
 ) {
   const findings = isTale(script)
     ? taleFindings(script, look, limitsFor({ ...config, seconds }))
-    : findingsOf(script, look, config);
+    : findingsOf(script, look, config.reel);
   if (given && plan !== undefined) {
     savePlan(run.dir, given);
     run.addNote(`the script was not made in this run: it is ${path.resolve(plan)}`);
@@ -183,8 +181,8 @@ async function planOf(
 ): Promise<{ script: Script | Tale; told?: string[] }> {
   if (given) return { script: given };
   if (!model) throw new Error('a given script needs no model');
-  const { reel, checks } = config;
-  return run.timed('plan', () => makeStory({ model, run, brief, seconds, look, reel, checks }));
+  const { reel } = config;
+  return run.timed('plan', () => makeStory({ model, run, brief, seconds, look, reel }));
 }
 
 async function script(args: string[]): Promise<void> {
@@ -240,7 +238,7 @@ async function make(args: string[]): Promise<void> {
   say(run.dir);
   noted(run, config);
 
-  const { reel, checks } = config;
+  const { reel } = config;
   const { script: plan } = await planOf(what, run, look, model);
   checked(run, look, what, plan);
   const script = builtFrom(plan, look);
@@ -254,7 +252,7 @@ async function make(args: string[]): Promise<void> {
   const stills = resolveLlm(config.steps.scene.model).images
     ? await run.timed('picture the stage', () => pictureScenes({ script, look, stage }))
     : undefined;
-  const { writer, wholeReelMaxTokens: maxTokens, fixes, secondLook } = reel;
+  const { writer, wholeReelMaxTokens: maxTokens, fixes } = reel;
   const from = { model, run, script, look, stage, pieces, stills };
   /** Version B of design §3, else version A. */
   const { scenes, cards } = await run.timed(writer, () =>
@@ -265,9 +263,9 @@ async function make(args: string[]): Promise<void> {
 
   const written = { stage, returned, scenes, cards };
   const readsPictures = resolveLlm(config.steps.fix.model).images;
-  const page = pageFixer({ model, run, script, look, fixes, checks, readsPictures, ...written });
+  const page = pageFixer({ model, run, script, look, fixes, readsPictures, ...written });
   await run.timed('check and fix', () => page.fix());
-  await lookAndFix({ model, page, run, script, look, say, secondLook, checks });
+  await lookAndFix({ model, page, run, script, look, say, reel });
   const found = await run.timed('last check', () => page.check());
   const left = found.filter(({ severity }) => severity === 'error');
   if (left.length > 0) {
@@ -283,7 +281,7 @@ async function make(args: string[]): Promise<void> {
   const track = trackFor(script, reel.sound, look);
   say(soundSaid(track));
   const { video, notes } = await run.timed('render', () =>
-    renderVideo({ dir: run.dir, seconds, checks, track }),
+    renderVideo({ dir: run.dir, seconds, track }),
   );
   run.setVideo(video);
   for (const note of notes) {
@@ -317,12 +315,11 @@ function savedTrack(dir: string): Track | undefined {
 async function renderAgain(args: string[]): Promise<void> {
   const [dir, ...more] = args;
   if (dir === undefined || more.length > 0) throw new UsageError('render needs one run folder');
-  const { checks } = loadConfig();
   const run = openRun(dir);
   const started = performance.now();
   const track = savedTrack(dir);
   say(soundSaid(track));
-  const { video, notes } = await renderVideo({ dir, seconds: run.secondsAsked, checks, track });
+  const { video, notes } = await renderVideo({ dir, seconds: run.secondsAsked, track });
   run.addRender(video, secondsSince(started), notes);
   for (const note of notes) say(note);
   process.stdout.write(`${path.resolve(dir, video)}\n`);

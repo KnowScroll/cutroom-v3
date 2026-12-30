@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { askJson, gaveUp } from './ask.ts';
 import { camerasOf, isCamera, nearAt } from './camera.ts';
+import { PHONE_WIDTH } from './audit.ts';
 import { momentsOf } from './check.ts';
 import { BACKDROP } from './draw.ts';
 import { inChrome } from './chrome.ts';
-import { DEFAULTS, type CheckSettings } from './config.ts';
+import { DEFAULTS, type ReelSettings } from './config.ts';
 import { guide } from './guide.ts';
 import type { LookFinding, Run, Sight } from './job.ts';
 import type { ContentBlock, Model } from './model.ts';
@@ -19,6 +20,15 @@ import { landsAt } from './ways.ts';
  * tall. Two of each scene, at about 700 input tokens each by the usual count of width x height / 750.
  */
 const SCALE = 0.5;
+
+/** In seconds after a scene's picture stands (snapshotReview.ts of 0.10.79, as all that follow). */
+const AFTER_START = 0.3;
+/** In seconds after a change to another picture; the last still before it is as near to it. */
+const AFTER_CUT = 0.1;
+/** Stills of a scene's main step, evenly spread over it. Theirs are 8; issue #51 asks for 3. */
+const DURING_STEP = 3;
+/** In seconds: a still nearer than this to another one is not taken. Theirs is 0.05. */
+const APART = 0.1;
 
 /** In seconds; the stills of a 30 s reel take 4. */
 const LIMIT = 120;
@@ -52,15 +62,9 @@ export interface Glance {
  * farthest, or the longest where nothing goes anywhere; the camera's are none, and a still that
  * would fall into the middle of one, where things are cut only in passing, is taken beside it.
  */
-export function glancesAt(
-  one: SceneStates,
-  before: SceneStates | undefined,
-  look: Look,
-  checks: CheckSettings,
-): Glance[] {
+export function glancesAt(one: SceneStates, before: SceneStates | undefined, look: Look): Glance[] {
   const { scene } = one;
   const lands = scene.start + landsAt(scene, look);
-  const { afterStart, afterCut, duringStep, stillsApart } = checks;
   const [main] = scene.steps
     .filter((step) => step.seconds > 0 && !isCamera(step))
     .map((step) => ({ step, way: wayOf(stateAt(one, step.at), step), long: endOf(step) - step.at }))
@@ -75,11 +79,11 @@ export function glancesAt(
       .toSorted((a, b) => Math.abs(a - at) - Math.abs(b - at));
     return nearest;
   };
-  const shares = Array.from({ length: duringStep }, (_, i) => (i + 0.5) / duringStep);
+  const shares = Array.from({ length: DURING_STEP }, (_, i) => (i + 0.5) / DURING_STEP);
   const small = [
-    { at: beside(lands + afterStart), why: 'just after it starts' },
+    { at: beside(lands + AFTER_START), why: 'just after it starts' },
     ...(startsAnew(one, before) || lands > scene.start
-      ? [{ at: beside(lands + afterCut), why: 'right after the change to another picture' }]
+      ? [{ at: beside(lands + AFTER_CUT), why: 'right after the change to another picture' }]
       : []),
     ...(main
       ? shares.map((share) => {
@@ -96,26 +100,21 @@ export function glancesAt(
     why: '',
   }));
   for (const { at, why } of small) {
-    if (all.every((other) => Math.abs(Number(other.at) - at) > stillsApart - 0.001)) {
+    if (all.every((other) => Math.abs(Number(other.at) - at) > APART - 0.001)) {
       all.push({ at: show(at), why });
     }
   }
   return all.toSorted((a, b) => Number(a.at) - Number(b.at));
 }
 
-const takeStills = (
-  dir: string,
-  glances: Glance[],
-  checks: CheckSettings,
-  chrome?: string,
-): Promise<Stills> =>
+const takeStills = (dir: string, glances: Glance[], chrome?: string): Promise<Stills> =>
   inChrome({ dir, limit: LIMIT, chrome }, async (open) => {
     const page = await open(SCALE);
     const stills: Stills = new Map();
     for (const { at, why } of glances) {
       // Up to the next frame, since a scene may start between two; `at` is off by 0.5 ms at most.
       await page.goTo(Math.ceil(Number(at) * FPS - 0.02) / FPS);
-      const size = why === '' ? SCALE : checks.phoneWidth / FRAME.width;
+      const size = why === '' ? SCALE : PHONE_WIDTH / FRAME.width;
       stills.set(at, await page.picture('png', size));
     }
     return stills;
@@ -170,11 +169,11 @@ export async function lookAtPage(options: {
   script: Script;
   look: Look;
   again?: { changed: Changed[]; before: Stills };
-  checks?: CheckSettings | undefined;
+  reel?: Pick<ReelSettings, 'stranger' | 'strangerLimit'>;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string | undefined;
 }): Promise<{ problems: LookFinding[]; stills: Stills }> {
-  const { model, run, script, look, again, checks = DEFAULTS.checks, chrome } = options;
+  const { model, run, script, look, again, reel = DEFAULTS.reel, chrome } = options;
   const sentOf = (id: string) => again?.changed.find(({ scene }) => scene === id)?.sent;
   const all = statesOf(script);
   const cameras = camerasOf(all, look);
@@ -182,17 +181,17 @@ export async function lookAtPage(options: {
     .map((one, i) => ({
       scene: one.scene,
       camera: cameras[i],
-      glances: glancesAt(one, all[i - 1], look, checks),
+      glances: glancesAt(one, all[i - 1], look),
     }))
     .filter(({ scene: { id } }) => !again || sentOf(id));
   const glances = shown.flatMap((one) => one.glances);
-  const stills = await takeStills(run.dir, glances, checks, chrome);
+  const stills = await takeStills(run.dir, glances, chrome);
 
   const untold = shown.flatMap(({ scene: { id }, glances }) =>
     glances.flatMap(({ at }) => still(`${id} at ${at} s`, stills.get(at))),
   );
   const seen =
-    checks.stranger && !again ? await askStranger(model, run, untold, checks.strangerLimit) : [];
+    reel.stranger && !again ? await askStranger(model, run, untold, reel.strangerLimit) : [];
 
   const pictures = shown.flatMap(({ scene, camera, glances }): ContentBlock[] => {
     const { id, start, says, text, main, names, steps } = scene;

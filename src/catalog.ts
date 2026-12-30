@@ -36,6 +36,9 @@ export interface Piece {
   source: string;
 }
 
+/** For each scene, the best matches: a guess. Each is a line that the model reads. */
+const OFFER = 5;
+
 /** Whether a scene may be offered a piece (design D18). */
 function isOffered({ name, tags, offered }: Row, { notOffered, offeredAnyway }: PieceSettings) {
   const isIn = (list: string[]) => list.some((one) => one === name || tags.includes(one));
@@ -79,7 +82,7 @@ export async function choosePieces(options: {
     }
     // All of them are ranked: the words of one that is not offered still say how rare a word is.
     const found = searchByWords(reads, pieces).filter((row) => isOffered(row, settings));
-    return { scene, reads, rows: found.slice(0, settings.mostOffered) };
+    return { scene, reads, rows: found.slice(0, OFFER) };
   });
 
   const asked = offers.filter(({ rows }) => rows.length > 0);

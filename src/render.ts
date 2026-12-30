@@ -4,11 +4,12 @@ import { availableParallelism, freemem, totalmem } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import { STILL_ENDING } from './audit.ts';
 import { inChrome, type OpenPage } from './chrome.ts';
-import { DEFAULTS, type CheckSettings } from './config.ts';
 import { childEnv } from './env.ts';
 import { FPS, FRAME, show } from './frame.ts';
 import { lastLines } from './process.ts';
+import { LONGEST_STILL } from './script-check.ts';
 import { addSounds, type Track } from './sound.ts';
 
 const VIDEO = 'out.mp4';
@@ -129,7 +130,6 @@ export async function renderVideo(options: {
   dir: string;
   /** How long the reel must be. */
   seconds: number;
-  checks?: CheckSettings;
   /** The sounds to put under it; without them it has no sound track. */
   track?: Track | undefined;
   /** For tests only: scripts that stand in for Chrome, FFmpeg and ffprobe. */
@@ -139,7 +139,6 @@ export async function renderVideo(options: {
   readyLimit?: number;
 }): Promise<Film> {
   const { dir, seconds, track, chrome, ffmpeg, probe, readyLimit } = options;
-  const { checks = DEFAULTS.checks } = options;
   const file = path.join(dir, UNCHECKED);
   const frames = framesIn(seconds);
   let waitingFor = 'Chrome';
@@ -189,7 +188,7 @@ export async function renderVideo(options: {
   const [wrong, notes] = await Promise.all([
     faults(file, seconds, probe),
     // A search that fails says nothing against the video.
-    nothingSeen(file, seconds, checks, ffmpeg).catch((e: unknown) => {
+    nothingSeen(file, seconds, ffmpeg).catch((e: unknown) => {
       const late = e instanceof Error && 'killed' in e && e.killed === true;
       const why = late ? `it took over ${String(PROBE_LIMIT / 1000)} s` : lastLines(String(e));
       return [`the video was not searched for empty and frozen stretches: ${why}`];
@@ -200,6 +199,18 @@ export async function renderVideo(options: {
   return { video: VIDEO, notes: [...silent, ...notes] };
 }
 
+/** In seconds: how long the video may be empty, black included (blankSpan.ts of 0.10.79). */
+const LONGEST_EMPTY = 0.5;
+/**
+ * In dB: frames of the video that differ by less are the same. Measured on 7 saved videos: -70
+ * misses a small thing that moves (run 15), -90 takes the noise of the encoder for movement.
+ */
+const FREEZE_NOISE = -80;
+/** Of 255: an edge in the video fainter than this is none (framePixels.ts, as the next). */
+const FAINTEST_EDGE = 24;
+/** A frame with fewer pixels on an edge is empty. */
+const FEWEST_EDGE_PIXELS = 16;
+
 /**
  * Where a video is empty or frozen. Empty is a frame without edges (HyperFrames' framePixels.ts):
  * black, another colour, or a soft change from one to another.
@@ -207,17 +218,15 @@ export async function renderVideo(options: {
 export async function nothingSeen(
   file: string,
   seconds: number,
-  checks: CheckSettings,
   ffmpeg?: string,
 ): Promise<string[]> {
-  const { longestStill, stillEnding, longestEmpty, freezeNoise } = checks;
   // Sobel counts a step between two pixels four times.
-  const faintest = (4 * checks.faintestEdge) / 255;
-  const plain = 1 - checks.fewestEdgePixels / (FRAME.width * FRAME.height);
+  const faintest = (4 * FAINTEST_EDGE) / 255;
+  const plain = 1 - FEWEST_EDGE_PIXELS / (FRAME.width * FRAME.height);
   const measures = [
-    `freezedetect=n=${String(freezeNoise)}dB:d=${String(longestStill)}`,
+    `freezedetect=n=${String(FREEZE_NOISE)}dB:d=${String(LONGEST_STILL)}`,
     'format=gray,sobel',
-    `blackdetect=d=${String(longestEmpty)}:pix_th=${show(faintest)}:pic_th=${String(plain)}`,
+    `blackdetect=d=${String(LONGEST_EMPTY)}:pix_th=${show(faintest)}:pic_th=${String(plain)}`,
   ];
   const args = ['-hide_banner', '-nostats', '-i', file, '-vf', measures.join(), '-f', 'null', '-'];
   const [command, script] = ffmpeg ? [process.execPath, [ffmpeg]] : ['ffmpeg', []];
@@ -233,7 +242,7 @@ export async function nothingSeen(
     return times(`${name}_start`).map((from, i) => ({ from, to: ends[i] ?? seconds }));
   };
   const frozen = stretches('freeze').filter(
-    ({ from, to }) => Math.min(to, seconds - stillEnding) - from > longestStill,
+    ({ from, to }) => Math.min(to, seconds - STILL_ENDING) - from > LONGEST_STILL,
   );
   return Object.entries({ 'is empty': stretches('black'), 'stands still': frozen }).flatMap(
     ([what, all]) =>

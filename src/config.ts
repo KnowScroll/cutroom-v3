@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
-import { FRAME } from './frame.ts';
 import { DEFAULT_MODEL, MODELS, resolveLlm, runsAs } from './llm.ts';
 import {
   EFFECTS,
@@ -75,51 +74,8 @@ export interface StorySettings {
   mostOnGround: number;
   /** Steps in a scene: each has to be seen and taken in. A guess, as the others. */
   mostSteps: number;
-  /** Words of a line as long as none is written: by them the plan gets its seconds. */
-  wordsALine: number;
-  /** In seconds: how long the biggest scene stands still at its end. Another has `sceneStill`. */
-  biggestStill: number;
   /** `slide` stands in for any other, so it is always there. */
   ways: (typeof WAYS)[number][];
-  /** The share of the changes of picture that may be plain cuts: HyperFrames' third (motion.md). */
-  cuts: number;
-  /** Kinds of change in a reel that has so many changes: HyperFrames' 3 to 5 (motion.md). */
-  fewestWays: number;
-  mostWays: number;
-  /** Where in the reel the middle of its biggest scene lies, 1 being the end (story.md, "Beats"). */
-  biggestFrom: number;
-  biggestTo: number;
-}
-
-/** What the picture of a diagram is held to (#46); its writer is told the same. */
-export interface DiagramSettings {
-  /** Steps of a scene, as its writer is told. */
-  steps: number;
-  /** A guess: run 17, which the owner liked, has 3 at most; the first real scripts had up to 6. */
-  mostSteps: number;
-  /** In the picture, besides its words: a guess. */
-  mostNames: number;
-  /** How often a thing may turn back in a scene: there and back is 1, there again 2. A guess. */
-  mostTurns: number;
-  /**
-   * Of the reel's length: a guess. Something moves in 34% of run 17 and in over half of the first
-   * real scripts. HyperFrames takes a third of the motion out of a film that feels busy
-   * (hf-review.md).
-   */
-  moving: number;
-  /** Of the scenes, those that may start another picture: a guess. The first script had 5 of 8. */
-  newPictures: number;
-  /** Of the shorter side of the room for the picture: a guess. It was 620 of 820 px before. */
-  main: number;
-  /** Of the frame's width, HyperFrames' least for it (hfg-spec.md): it holds too, up to the room. */
-  mainOfFrame: number;
-  /**
-   * Of the width of the room, the smallest of the things that are compared: a guess. 50 px could not
-   * be read in run 18; 160 px in run 15 and 192 px in run 17 could.
-   */
-  compared: number;
-  /** In px: a guess. Nobody saw the 37 px that run 18 began with; the least in run 17 was 206. */
-  seenMove: number;
 }
 
 /** What of HyperFrames' ready-made pieces a scene is not offered: the page does these itself, or nobody. */
@@ -130,8 +86,6 @@ export interface PieceSettings {
   notOffered: Record<(typeof PIECE_KINDS)[number], string[]>;
   /** What explains, and only happens to carry one of those tags. */
   offeredAnyway: string[];
-  /** For each scene, the best matches: a guess. Each is a line that the model reads. */
-  mostOffered: number;
 }
 
 export interface ReelSettings {
@@ -140,10 +94,16 @@ export interface ReelSettings {
   fewestScenes: number | null;
   mostScenes: number | null;
   story: StorySettings;
-  diagram: DiagramSettings;
   writer: Writer;
   /** Whether the model looks again at what the fixes after the first look changed. */
   secondLook: boolean;
+  /** Whether someone who is told nothing says first what the stills show. */
+  stranger: boolean;
+  /**
+   * In seconds: then the look goes on without the stranger. Measured: a look took 2 to 8 s in 11
+   * runs, and 172 to 285 s in 4 where the model thought: thinking in `look` needs a longer limit.
+   */
+  strangerLimit: number;
   /** How often a scene goes back, by what found something wrong with it. */
   fixes: { check: number; look: number; secondLook: number };
   /** For writer "reel". null: WHOLE_REEL_TOKENS, or the model's most when that is less. */
@@ -156,69 +116,6 @@ export interface ReelSettings {
 }
 
 /**
- * What the checks and the look go by. A file named here is one of HyperFrames: a `.ts` of 0.10.79, a
- * text as docs/research/hyperframes-guide has it.
- */
-export interface CheckSettings {
-  /** In seconds: the time to read a scene's words, and more for each of them (hfg-story.md). */
-  toRead: number;
-  aWord: number;
-  /** In seconds: how soon a scene has something to see, when it begins with nothing. A guess. */
-  firstSight: number;
-  /** In seconds: how long a scene stands still at its end (svg-icon-enrichment.md, v0.8.34). */
-  sceneStill: number;
-  /** The same for the last one of the reel (hfg-story.md). */
-  lastStill: number;
-  /**
-   * In seconds: how long nothing may change, in a script (hf-review.md) and in its page
-   * (craftAudit.ts, `dead_stretch`).
-   */
-  longestStill: number;
-  /**
-   * In seconds: what is short by no more does not send a script back. That costs minutes, and nobody
-   * sees so little.
-   */
-  little: number;
-  /** Findings in one return of a script: a guess. Scripts that got 21 and 28 back kept nearly all of them. */
-  mostAtOnce: number;
-  /** In seconds at the end of the reel, where the picture may stand still (the same place). */
-  stillEnding: number;
-  /**
-   * In seconds from one picture to the next that it is compared with. Theirs is 0.5
-   * (verifyHolds.ts); at 1 the same was found on 4 saved pages, in less time.
-   */
-  stillEvery: number;
-  /** In seconds: how long the video may be empty, black included (blankSpan.ts). */
-  longestEmpty: number;
-  /**
-   * In dB: frames of the video that differ by less are the same. Measured on 7 saved videos: -70
-   * misses a small thing that moves (run 15), -90 takes the noise of the encoder for movement.
-   */
-  freezeNoise: number;
-  /** Of 255: an edge in the video fainter than this is none (framePixels.ts, as the next). */
-  faintestEdge: number;
-  /** A frame with fewer pixels on an edge is empty. */
-  fewestEdgePixels: number;
-  /** Whether someone who is told nothing says first what the stills show. */
-  stranger: boolean;
-  /**
-   * In seconds: then the look goes on without the stranger. Measured: a look took 2 to 8 s in 11
-   * runs, and 172 to 285 s in 4 where the model thought: thinking in `look` needs a longer limit.
-   */
-  strangerLimit: number;
-  /** In seconds after a scene's picture stands (snapshotReview.ts, as all that follow). */
-  afterStart: number;
-  /** In seconds after a change to another picture; the last still before it is as near to it. */
-  afterCut: number;
-  /** Stills of a scene's main step, evenly spread over it. Theirs are 8; issue #51 asks for 3. */
-  duringStep: number;
-  /** In seconds: a still nearer than this to another one is not taken. Theirs is 0.05. */
-  stillsApart: number;
-  /** In px: how wide these stills are. The two of a scene's hold are 540. */
-  phoneWidth: number;
-}
-
-/**
  * Every setting, in the file's form (settings/default.json); a step takes `all` but for what it names.
  * Thinking off is the owner's choice of 2026-12-29, not settled: run 1, with it everywhere, took
  * 1292 s and 253k output tokens; run 2, without, 67 s and 13k, and its pictures explained nothing.
@@ -227,7 +124,6 @@ export const DEFAULTS: {
   all: StepSettings;
   steps: Record<Step, Partial<StepSettings>>;
   reel: ReelSettings;
-  checks: CheckSettings;
 } = {
   all: {
     model: DEFAULT_MODEL,
@@ -260,7 +156,7 @@ export const DEFAULTS: {
     seconds: 20,
     fewestScenes: null,
     mostScenes: null,
-    // But for the ways, the cuts and where the biggest scene lies these are guesses.
+    // But for the ways these are guesses.
     story: {
       kind: null,
       ideas: 5,
@@ -270,39 +166,19 @@ export const DEFAULTS: {
       mostPlaces: 3,
       mostOnGround: 3,
       mostSteps: 4,
-      wordsALine: 6,
-      biggestStill: 2,
       ways: ['cut', 'slide', 'dive', 'pull-out', 'open', 'carry'],
-      cuts: 0.34,
-      fewestWays: 3,
-      mostWays: 5,
-      biggestFrom: 0.6,
-      biggestTo: 0.8,
-    },
-    diagram: {
-      steps: 3,
-      mostSteps: 4,
-      mostNames: 3,
-      mostTurns: 2,
-      moving: 0.45,
-      newPictures: 0.5,
-      main: 0.75,
-      mainOfFrame: 0.4,
-      compared: 0.22,
-      seenMove: 100,
     },
     writer: 'scenes',
     secondLook: true,
+    stranger: true,
+    strangerLimit: 20,
     fixes: { check: 2, look: 2, secondLook: 1 },
     wholeReelMaxTokens: null,
     concurrency: 4,
-    // The volumes, the loudness and the gap are guesses nobody has heard yet; the hits are measured.
+    // The volumes and the loudness are guesses nobody has heard yet; the hits are measured.
     sound: {
       on: true,
       loudness: -15,
-      peak: -1.5,
-      gap: 1.2,
-      after: 1,
       effects: {
         pop: {
           volume: 0.5,
@@ -359,31 +235,7 @@ export const DEFAULTS: {
         ...['compare', 'code', 'steps', 'path', 'icon', 'check', 'state-machine', 'speech-bubble'],
         'morph-swap',
       ],
-      mostOffered: 5,
     },
-  },
-  checks: {
-    toRead: 0.5,
-    aWord: 0.3,
-    firstSight: 0.5,
-    sceneStill: 1,
-    lastStill: 2,
-    longestStill: 3,
-    little: 0.25,
-    mostAtOnce: 10,
-    stillEnding: 3,
-    stillEvery: 1,
-    longestEmpty: 0.5,
-    freezeNoise: -80,
-    faintestEdge: 24,
-    fewestEdgePixels: 16,
-    stranger: true,
-    strangerLimit: 20,
-    afterStart: 0.3,
-    afterCut: 0.1,
-    duringStep: 3,
-    stillsApart: 0.1,
-    phoneWidth: 360,
   },
 };
 
@@ -408,12 +260,9 @@ function closed<S extends z.ZodRawShape>(shape: S) {
 }
 
 const count = z.int().min(0).max(5);
-const time = z.number().positive();
-const span = z.number().min(0);
 const tags = z.array(z.string().min(1));
 const scenes = z.int().min(2).max(10).nullable();
 const some = z.int().min(1).max(10);
-const share = z.number().min(0).max(1);
 const volume = z.number().min(0).max(1);
 const effect = closed({
   volume,
@@ -430,9 +279,6 @@ const heard = z.array(z.enum(EFFECTS));
 const soundShape = closed({
   on: z.boolean(),
   loudness: z.number().min(-40).max(-5),
-  peak: z.number().min(-20).max(0),
-  gap: z.number().min(0),
-  after: z.int().min(0),
   effects: closed(
     Object.fromEntries(EFFECTS.map((name) => [name, effect])) as Record<Effect, typeof effect>,
   ),
@@ -468,34 +314,15 @@ const fileShape = closed({
       mostPlaces: some,
       mostOnGround: some,
       mostSteps: some,
-      wordsALine: some,
-      biggestStill: span,
       ways: z
         .array(z.enum(WAYS))
         .refine((ways) => ways.includes('slide'), 'it needs "slide"')
         .refine((ways) => new Set(ways).size === ways.length, 'it names a kind twice'),
-      cuts: share,
-      fewestWays: some,
-      mostWays: some,
-      biggestFrom: share,
-      biggestTo: share,
-    }),
-    diagram: closed({
-      steps: some,
-      mostSteps: some,
-      mostNames: z.int().min(0),
-      // With 0 nothing could go somewhere and come back.
-      mostTurns: z.int().min(1),
-      // With less there is hardly time for a step.
-      moving: z.number().min(0.05).max(1),
-      newPictures: share,
-      main: share,
-      mainOfFrame: share,
-      compared: share,
-      seenMove: span,
     }),
     writer: z.enum(WRITERS),
     secondLook: z.boolean(),
+    stranger: z.boolean(),
+    strangerLimit: z.number().positive(),
     fixes: closed({ check: count, look: count, secondLook: count }),
     wholeReelMaxTokens: z.int().min(1).nullable(),
     concurrency: z.int().min(1),
@@ -508,41 +335,16 @@ const fileShape = closed({
         >,
       ),
       offeredAnyway: tags,
-      mostOffered: some,
     }),
-  }),
-  checks: closed({
-    toRead: span,
-    aWord: time,
-    firstSight: span,
-    sceneStill: span,
-    lastStill: span,
-    longestStill: time,
-    little: span,
-    mostAtOnce: z.int().min(1),
-    stillEnding: span,
-    stillEvery: time,
-    longestEmpty: time,
-    freezeNoise: z.number().negative(),
-    faintestEdge: z.int().min(1).max(63),
-    fewestEdgePixels: z.int().min(1),
-    stranger: z.boolean(),
-    strangerLimit: time,
-    afterStart: time,
-    afterCut: time,
-    duringStep: z.int().min(0).max(8),
-    stillsApart: span,
-    phoneWidth: z.int().min(90).max(FRAME.width),
   }),
 });
 /** A file's settings: any of them, in the form of DEFAULTS. */
 interface File {
   all?: Partial<StepSettings>;
   steps?: Partial<Record<Step, Partial<StepSettings>>>;
-  reel?: Partial<Omit<ReelSettings, 'fixes' | 'story' | 'diagram' | 'sound' | 'pieces'>> & {
+  reel?: Partial<Omit<ReelSettings, 'fixes' | 'story' | 'sound' | 'pieces'>> & {
     fixes?: Partial<ReelSettings['fixes']>;
     story?: Partial<StorySettings>;
-    diagram?: Partial<DiagramSettings>;
     pieces?: Partial<Omit<PieceSettings, 'notOffered'>> & {
       notOffered?: Partial<PieceSettings['notOffered']>;
     };
@@ -551,7 +353,6 @@ interface File {
       events?: Partial<SoundSettings['events']>;
     };
   };
-  checks?: Partial<CheckSettings>;
 }
 
 function readSettings(file: string | undefined): File {
@@ -627,7 +428,6 @@ export interface Config {
   model: string;
   steps: Record<Step, StepSettings>;
   reel: ReelSettings;
-  checks: CheckSettings;
   /** What a person should know about these settings. */
   notes: string[];
 }
@@ -733,7 +533,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file?: string):
     ...given.reel,
     fixes: { ...DEFAULTS.reel.fixes, ...given.reel?.fixes },
     story: { ...DEFAULTS.reel.story, ...given.reel?.story },
-    diagram: { ...DEFAULTS.reel.diagram, ...given.reel?.diagram },
     sound: soundOf(given.reel?.sound),
     pieces: {
       ...DEFAULTS.reel.pieces,
@@ -755,37 +554,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file?: string):
   if (fewestScenes !== null && mostScenes !== null && fewestScenes > mostScenes) {
     throw new Error('Bad settings: reel.fewestScenes is more than reel.mostScenes');
   }
-  if (reel.story.biggestFrom > reel.story.biggestTo) {
-    throw new Error('Bad settings: reel.story.biggestFrom is more than reel.story.biggestTo');
-  }
-  if (reel.story.fewestWays > reel.story.mostWays) {
-    throw new Error('Bad settings: reel.story.fewestWays is more than reel.story.mostWays');
-  }
-  if (reel.diagram.steps > reel.diagram.mostSteps) {
-    throw new Error('Bad settings: reel.diagram.steps is more than reel.diagram.mostSteps');
-  }
-  const checks = { ...DEFAULTS.checks, ...given.checks };
-  const { sceneStill, lastStill, longestStill } = checks;
-  const stills: [string, number][] = [
-    ['checks.sceneStill', sceneStill],
-    ['checks.lastStill', lastStill],
-    ['reel.story.biggestStill', reel.story.biggestStill],
-  ];
-  for (const [name, still] of stills.toSorted((a, b) => b[1] - a[1])) {
-    // Half a second between the two: nobody hits one exact length.
-    const least = Math.round(100 * (still + 0.5)) / 100;
-    if (longestStill >= least) break;
-    throw new Error(
-      `Bad settings: by ${name} a picture has to stand still for ${String(still)} s at its end, and by checks.longestStill it may for ${String(longestStill)} s at most. Make checks.longestStill ${String(least)} or more, or ${name} less`,
-    );
-  }
   return {
     envFile: s.CUTROOM_ENV_FILE,
     varDir: s.CUTROOM_VAR,
     model: s.CUTROOM_LLM_MODEL ?? given.all?.model ?? DEFAULTS.all.model,
     steps,
     reel,
-    checks,
     notes,
   };
 }

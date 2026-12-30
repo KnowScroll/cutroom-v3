@@ -1,6 +1,6 @@
 import { gaveUp, RefusedError } from './ask.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
-import { DEFAULTS, type CheckSettings, type ReelSettings } from './config.ts';
+import { DEFAULTS, type ReelSettings } from './config.ts';
 import { isNumber } from './count.ts';
 import {
   BACKDROP,
@@ -97,7 +97,6 @@ export function pageFixer(options: {
   chrome?: string;
   /** How often a part can go back, by what found something wrong with it. */
   fixes?: ReelSettings['fixes'];
-  checks?: CheckSettings;
   /** The model that mends a scene does. */
   readsPictures?: boolean;
 }): {
@@ -110,7 +109,7 @@ export function pageFixer(options: {
   /** The faults in the pictures, as they are now, that their code shows. */
   picture: () => string[];
 } {
-  const { run, script, look, scenes, cards, checks, readsPictures, chrome } = options;
+  const { run, script, look, scenes, cards, readsPictures, chrome } = options;
   const { fixes = DEFAULTS.reel.fixes, returned = new Map<string, number>() } = options;
   const most: Record<TryEntry['after'], number> = {
     check: fixes.check,
@@ -136,7 +135,7 @@ export function pageFixer(options: {
   /** Joins the page and checks it, unless this very page was checked before. */
   async function check(): Promise<Finding[]> {
     const page = joinPage(run.dir, script, look, stage);
-    const asked = { dir: run.dir, script, look, stage, scenes, checks, readsPictures, chrome };
+    const asked = { dir: run.dir, script, look, stage, scenes, readsPictures, chrome };
     const stages = stagesOf(script, look, stage);
     const before = known.get(page);
     if (before) return before;
@@ -461,13 +460,11 @@ export async function lookAndFix(options: {
   script: Script;
   look: Look;
   say: (line: string) => void;
-  /** Left out, it does. */
-  secondLook?: boolean;
-  checks?: CheckSettings;
+  reel?: Pick<ReelSettings, 'secondLook' | 'stranger' | 'strangerLimit'>;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string;
 }): Promise<void> {
-  const { page, run, script, say } = options;
+  const { page, run, script, say, reel = DEFAULTS.reel } = options;
   const first = await run.timed('look', () => lookAtPage(options));
   say(`look: ${String(first.problems.length)} problems`);
   // No writer of a scene can mend these, and the reel does not wait for another script. What is made
@@ -480,7 +477,7 @@ export async function lookAndFix(options: {
     if (byPage.includes(scene)) say(`what nobody is asked to change, ${scene}: ${problem}`);
   }
   const changed = await run.timed('fix what the look found', () => page.fix(first.problems));
-  if (changed.length === 0 || options.secondLook === false) return;
+  if (changed.length === 0 || !reel.secondLook) return;
 
   const again = { changed, before: first.stills };
   const { problems } = await run.timed('look after the fixes', () =>

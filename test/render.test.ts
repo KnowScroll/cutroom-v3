@@ -4,7 +4,6 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { DEFAULTS } from '../src/config.ts';
 import { nothingSeen, renderVideo } from '../src/render.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
@@ -58,7 +57,7 @@ void test('a video that freezes or goes black is told with its seconds', async (
   ];
   const as = ['-c:v', 'ffv1', file];
   execFileSync('ffmpeg', ['-v', 'error', '-filter_complex', parts.join(';'), ...as]);
-  assert.deepEqual(await nothingSeen(file, 12, DEFAULTS.checks), [
+  assert.deepEqual(await nothingSeen(file, 12), [
     'the video is empty from 6 to 7 s',
     'the video stands still from 0.9 to 6 s',
   ]);

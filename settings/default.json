@@ -54,29 +54,12 @@
       "mostPlaces": 3,
       "mostOnGround": 3,
       "mostSteps": 4,
-      "wordsALine": 6,
-      "biggestStill": 2,
-      "ways": ["cut", "slide", "dive", "pull-out", "open", "carry"],
-      "cuts": 0.34,
-      "fewestWays": 3,
-      "mostWays": 5,
-      "biggestFrom": 0.6,
-      "biggestTo": 0.8
-    },
-    "diagram": {
-      "steps": 3,
-      "mostSteps": 4,
-      "mostNames": 3,
-      "mostTurns": 2,
-      "moving": 0.45,
-      "newPictures": 0.5,
-      "main": 0.75,
-      "mainOfFrame": 0.4,
-      "compared": 0.22,
-      "seenMove": 100
+      "ways": ["cut", "slide", "dive", "pull-out", "open", "carry"]
     },
     "writer": "scenes",
     "secondLook": true,
+    "stranger": true,
+    "strangerLimit": 20,
     "fixes": {
       "check": 2,
       "look": 2,
@@ -87,9 +70,6 @@
     "sound": {
       "on": true,
       "loudness": -15,
-      "peak": -1.5,
-      "gap": 1.2,
-      "after": 1,
       "effects": {
         "pop": {
           "volume": 0.5,
@@ -209,31 +189,7 @@
         "state-machine",
         "speech-bubble",
         "morph-swap"
-      ],
-      "mostOffered": 5
+      ]
     }
-  },
-  "checks": {
-    "toRead": 0.5,
-    "aWord": 0.3,
-    "firstSight": 0.5,
-    "sceneStill": 1,
-    "lastStill": 2,
-    "longestStill": 3,
-    "little": 0.25,
-    "mostAtOnce": 10,
-    "stillEnding": 3,
-    "stillEvery": 1,
-    "longestEmpty": 0.5,
-    "freezeNoise": -80,
-    "faintestEdge": 24,
-    "fewestEdgePixels": 16,
-    "stranger": true,
-    "strangerLimit": 20,
-    "afterStart": 0.3,
-    "afterCut": 0.1,
-    "duringStep": 3,
-    "stillsApart": 0.1,
-    "phoneWidth": 360
   }
 }

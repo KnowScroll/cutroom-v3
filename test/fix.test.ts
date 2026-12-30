@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, mock, test, type TestContext } from 'node:test';
 import { checkPage } from '../src/check.ts';
-import { DEFAULTS } from '../src/config.ts';
 import { lookAndFix, pageFixer } from '../src/fix.ts';
 import { createRun, type RunLog } from '../src/job.ts';
 import { lintFindings } from '../src/lint.ts';
@@ -160,7 +159,7 @@ void test('a scene is looked at as it starts, along its main movement and after 
     const scenes = reel.scenes.map((scene) => (scene.id === 's3' ? { ...scene, first } : scene));
     const [, before, one] = statesOf({ ...reel, scenes });
     assert.ok(before && one);
-    return glancesAt(one, before, readLook(), DEFAULTS.checks).map(({ at }) => at);
+    return glancesAt(one, before, readLook()).map(({ at }) => at);
   };
   assert.deepEqual(seconds(undefined), ['6.3', '6.75', '7.25', '7.8', '8.9']);
   assert.deepEqual(seconds([]), ['6.1', '6.3', '6.75', '7.25', '7.8', '8.9']);

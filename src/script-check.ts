@@ -1,5 +1,5 @@
 import { aimOf, camerasOf, isCamera, isPast, viewAt, WHOLE } from './camera.ts';
-import type { CheckSettings, DiagramSettings, ReelSettings } from './config.ts';
+import type { ReelSettings } from './config.ts';
 import type { Look } from './page.ts';
 import { FRAME, SIDES } from './frame.ts';
 import { bare, linesOf, roomOf, wideOf } from './room.ts';
@@ -53,23 +53,62 @@ type Say = (
   weight?: 'most' | 'small',
 ) => void;
 
-/** What a script is held to besides its look: src/config.ts has the reason of each number. */
-export interface Rules {
-  reel: ReelSettings;
-  checks: CheckSettings;
-}
-
+/** Of the shorter side of the room for the picture: a guess. It was 620 of 820 px before. */
+const MAIN = 0.75;
+/** Of the frame's width, HyperFrames' least for the main thing (hfg-spec.md): up to the room. */
+const SUBJECT = 0.4;
+/**
+ * Of the width of the room, the smallest of the things that are compared: a guess. 50 px could not
+ * be read in run 18; 160 px in run 15 and 192 px in run 17 could.
+ */
+const COMPARED = 0.22;
 /** In px. A point this near to a line or a rim is meant to be on it: a guess. */
 const ON_LINE = 3;
 /** In px. Ends this far apart are seen to be apart: a guess. */
 const LOOSE = 2;
 /** Of the size of a type, an ordinary letter (room.ts), and one of a formula with its spaces. */
 const [LETTER, WITH_SPACES] = [0.58, 0.55];
+/** Steps of a scene, as its writer is told. */
+const STEPS = 3;
+/** A guess: run 17, which the owner liked, has 3 at most; the first real scripts had up to 6. */
+const MOST_STEPS = 4;
+/** How often a thing may turn back in a scene: there and back is 1, there again 2. A guess. */
+const MOST_TURNS = 2;
+/**
+ * Of the reel's length: a guess. Something moves in 34% of run 17 and in over half of the first real
+ * scripts. HyperFrames takes a third of the motion out of a film that feels busy (hf-review.md).
+ */
+const MOVING = 0.45;
 /**
  * What an object's look says when it is no one thing: a guess, and only for English. In the first
  * real scripts the explanation itself was hidden in such an object.
  */
 const MANY = /\b(burst|swarm|cloud|fan|stream|spray|shower)s? of (?!(an?|the)\b)/i;
+/** Of the scenes, those that may start another picture: a guess. The first script had 5 of 8. */
+const NEW_PICTURES = 0.5;
+/** In px: a guess. Nobody saw the 37 px that run 18 began with; the least in run 17 was 206. */
+const SEEN_MOVE = 100;
+/** In seconds: the time to read a scene's words, and more for each of them (hfg-story.md). */
+export const [TO_READ, A_WORD] = [0.5, 0.3];
+/**
+ * In seconds: how long a scene stands still at its end (svg-icon-enrichment.md, v0.8.34), and the
+ * last one of the reel (hfg-story.md).
+ */
+export const [SCENE_STILL, LAST_STILL] = [1, 2];
+/**
+ * In seconds: how long nothing may change, in a script (hf-review.md), in its page (craftAudit.ts of
+ * 0.10.79, `dead_stretch`) and in the video.
+ */
+export const LONGEST_STILL = 3;
+/**
+ * In seconds: what is short by no more does not send a script back. That costs minutes, and nobody
+ * sees so little.
+ */
+export const LITTLE = 0.25;
+/** In seconds: how soon a scene has something to see, when it begins with nothing. A guess. */
+const FIRST_SIGHT = 0.5;
+/** In the picture of a scene, besides its words: a guess. */
+const MOST_NAMES = 3;
 /** The padding and the border on both sides of a box with text, in px, as page.ts has them. */
 const [BOARD, TAG] = [70, 62];
 
@@ -127,36 +166,32 @@ export function limitsOf(look: Look) {
 }
 
 /** In px: how large the main thing is at least, without and with a formula, and what is compared. */
-function sizesOf(look: Look, { main, mainOfFrame, compared }: DiagramSettings) {
+function sizesOf(look: Look) {
   const { left, right, rightBelow, top, bottom, bottomFormula } = limitsOf(look);
   const wide = Math.min(right, rightBelow) - left;
   const least = (bottom: number) => {
     // A thing that is as wide as high has no more.
     const most = Math.min(wide, bottom - top);
-    return Math.round(Math.min(most, Math.max(main * most, mainOfFrame * FRAME.width)));
+    return Math.round(Math.min(most, Math.max(MAIN * most, SUBJECT * FRAME.width)));
   };
   return {
     main: least(bottom),
     mainFormula: least(bottomFormula),
-    compared: Math.round(compared * wide),
+    compared: Math.round(COMPARED * wide),
   };
 }
 
 /** What the writers of a diagram are told in numbers, so that they are told what is checked. */
-export function numbersOf(look: Look, { reel: { diagram }, checks }: Rules) {
-  const { steps, mostNames, mostTurns, seenMove, moving } = diagram;
-  const { toRead, aWord, sceneStill, lastStill, longestStill } = checks;
-  return {
-    ...limitsOf(look),
-    ...sizesOf(look, diagram),
-    ...{ steps, mostNames, mostTurns, seenMove, moving: Math.round(100 * moving) },
-    ...{ toRead, aWord, sceneStill, lastStill, longestStill },
-  };
-}
+export const numbersOf = (look: Look) => ({
+  ...limitsOf(look),
+  ...sizesOf(look),
+  ...{ steps: STEPS, mostNames: MOST_NAMES, mostTurns: MOST_TURNS, seenMove: SEEN_MOVE },
+  ...{ moving: Math.round(100 * MOVING), toRead: TO_READ, aWord: A_WORD },
+  ...{ sceneStill: SCENE_STILL, lastStill: LAST_STILL, longestStill: LONGEST_STILL },
+});
 
 /** So many of the scenes may start another picture. */
-export const picturesIn = ({ newPictures }: DiagramSettings, scenes: number) =>
-  Math.floor(newPictures * scenes);
+export const picturesIn = (scenes: number) => Math.floor(NEW_PICTURES * scenes);
 
 /** How many scenes a reel may have, and how many sentences its explanation. */
 export function sizeFor(
@@ -231,7 +266,6 @@ export function orderFindings(explanation: string[], scenes: { says: number }[])
 export function wordsFindings(
   scenes: Pick<ScriptScene, 'text' | 'strong' | 'duration'>[],
   look: Look,
-  { toRead, aWord, little }: CheckSettings,
 ): Finding[] {
   const { found, say } = listOf();
   const { words } = roomOf(look);
@@ -244,14 +278,14 @@ export function wordsFindings(
       say(id, 'The stressed word is not in its line.', exact, 'small');
     }
     const count = text.trim().split(/\s+/).length;
-    const need = toRead + aWord * count;
+    const need = TO_READ + A_WORD * count;
     if (duration < need - 0.001) {
       const exact = `${String(count)} words need ${sec(need)} s, and the scene has ${sec(duration)} s`;
       say(
         id,
         'There is too little time to read the words.',
         exact,
-        need - duration <= little ? 'small' : 'most',
+        need - duration <= LITTLE ? 'small' : 'most',
       );
     }
     const most = words.right - words.left - BOARD;
@@ -270,13 +304,9 @@ export function wordsFindings(
 }
 
 /** What can be known of a story before there is a picture. */
-export function storyFindings(
-  { explanation, scenes }: Story,
-  look: Look,
-  checks: CheckSettings,
-): Finding[] {
+export function storyFindings({ explanation, scenes }: Story, look: Look): Finding[] {
   const { found, say } = listOf();
-  found.push(...orderFindings(explanation, scenes), ...wordsFindings(scenes, look, checks));
+  found.push(...orderFindings(explanation, scenes), ...wordsFindings(scenes, look));
   const { formula: line } = roomOf(look);
   const { formula: symbols } = look.type;
   for (const [i, { text, formula, says }] of scenes.entries()) {
@@ -667,17 +697,11 @@ function stills({ scene: { steps, duration } }: SceneStates): { from: number; to
 }
 
 /** The main thing of a scene, and the things that it compares. */
-function mainOf(
-  one: SceneStates,
-  view: Pose,
-  look: Look,
-  diagram: DiagramSettings,
-  say: Say,
-): void {
+function mainOf(one: SceneStates, view: Pose, look: Look, say: Say): void {
   const { scene, moments } = one;
   const { id, main, formula } = scene;
   const { gap } = look.room;
-  const { compared, ...sizes } = sizesOf(look, diagram);
+  const { compared, ...sizes } = sizesOf(look);
   const least = formula ? sizes.mainFormula : sizes.main;
   const last = stateAt(one, scene.duration);
   const seen = main.filter((one) => last.seen.has(one) && !isPast(view, last, one, look));
@@ -818,7 +842,7 @@ function outside(all: SceneStates[], look: Look, say: Say): void {
 }
 
 /** What goes to and fro in a scene, and how often it turns back. */
-function shaken(one: SceneStates, mostTurns: number): [string, number][] {
+function shaken(one: SceneStates): [string, number][] {
   const ways = new Map<string, Place[]>();
   for (const step of inOrder(one.scene.steps)) {
     if (step.do !== 'move' && step.do !== 'turn' && step.do !== 'travel') continue;
@@ -836,35 +860,34 @@ function shaken(one: SceneStates, mostTurns: number): [string, number][] {
       const [a, b] = all[i - 1] ?? [0, 0];
       return a * x + b * y < 0;
     });
-    return turns.length > mostTurns ? [[name, turns.length]] : [];
+    return turns.length > MOST_TURNS ? [[name, turns.length]] : [];
   });
 }
 
 /** Too much at once for someone who sees it for the first time. */
-function busyOf(all: SceneStates[], diagram: DiagramSettings, say: Say): void {
-  const { mostSteps, mostTurns, moving } = diagram;
+function busyOf(all: SceneStates[], say: Say): void {
   for (const one of all) {
     const { id, steps } = one.scene;
     const count = steps.filter(({ seconds }) => seconds > 0).length;
-    if (count > mostSteps) {
-      const exact = `it has ${String(count)} steps, and ${String(mostSteps)} is the most: keep the movement that is its sentence and what that needs; several things that do the same share a step`;
+    if (count > MOST_STEPS) {
+      const exact = `it has ${String(count)} steps, and ${String(MOST_STEPS)} is the most: keep the movement that is its sentence and what that needs; several things that do the same share a step`;
       say(id, 'Too much happens in this scene.', exact);
     }
-    const back = shaken(one, mostTurns);
+    const back = shaken(one);
     if (back.length === 0) continue;
     const often = back.map(([name, turns]) => `"${name}" turns back ${String(turns)} times`);
-    const exact = `${often.join(', ')}, and ${String(mostTurns)} is the most: let it go once, and then hold still`;
+    const exact = `${often.join(', ')}, and ${String(MOST_TURNS)} is the most: let it go once, and then hold still`;
     say(id, `It goes to and fro: ${named(back.map(([name]) => name))}.`, exact);
   }
   const long = all.reduce((sum, { scene }) => sum + scene.duration, 0);
   const still = all.flatMap(stills).reduce((sum, { from, to }) => sum + Math.max(0, to - from), 0);
   const part = 1 - still / long;
-  if (part > moving + 0.005) {
-    const exact = `something moves in ${px(100 * part)}% of the reel, and ${px(100 * moving)}% is the most: take out about a third of it and keep the movements that lead the eye`;
+  if (part > MOVING + 0.005) {
+    const exact = `something moves in ${px(100 * part)}% of the reel, and ${px(100 * MOVING)}% is the most: take out about a third of it and keep the movements that lead the eye`;
     say(undefined, 'The reel is restless: something moves nearly all the time.', exact);
   }
   const fresh = all.flatMap((one, i) => (startsAnew(one, all[i - 1]) ? [one.scene.id] : []));
-  const may = picturesIn(diagram, all.length);
+  const may = picturesIn(all.length);
   if (fresh.length > may) {
     const exact = `${String(fresh.length)} of ${String(all.length)} scenes start another picture (${fresh.join(', ')}), and ${String(may)} is the most: let one drawing stay and change, and give "first" only where the subject itself changes`;
     say(undefined, 'It is a row of pictures and not one drawing that grows.', exact);
@@ -872,7 +895,7 @@ function busyOf(all: SceneStates[], diagram: DiagramSettings, say: Say): void {
 }
 
 /** How fast and how far things move. */
-function movesOf(one: SceneStates, look: Look, seenMove: number, say: Say): void {
+function movesOf(one: SceneStates, look: Look, say: Say): void {
   const { scene } = one;
   const { path, turn } = look.motion.fastest;
   const moving = scene.steps.filter(
@@ -889,8 +912,8 @@ function movesOf(one: SceneStates, look: Look, seenMove: number, say: Say): void
     const exact = `${what} goes ${px(way)} px in ${sec(step.seconds)} s, and ${px(fastest)} px a second is the most: give it ${enough} s or a shorter way`;
     say(scene.id, `Too fast to follow: ${what}.`, exact);
   }
-  if (moving.length > 0 && moving.length === scene.steps.length && most < seenMove) {
-    const exact = `its largest movement is ${px(most)} px: ${px(seenMove)} at least`;
+  if (moving.length > 0 && moving.length === scene.steps.length && most < SEEN_MOVE) {
+    const exact = `its largest movement is ${px(most)} px: ${px(SEEN_MOVE)} at least`;
     say(scene.id, 'Hardly anything moves.', exact);
   }
 }
@@ -930,37 +953,36 @@ function timesOf(
   one: SceneStates,
   before: SceneStates | undefined,
   isLast: boolean,
-  { firstSight, sceneStill, lastStill, longestStill, little }: CheckSettings,
   say: Say,
 ): void {
   const { id, duration, steps, first } = one.scene;
   const all = stills(one);
   for (const { from, to } of all) {
     const still = to - from;
-    if (still > longestStill + 0.001) {
-      const exact = `nothing moves from ${sec(from)} to ${sec(to)} s, and ${sec(longestStill)} s is the most`;
+    if (still > LONGEST_STILL + 0.001) {
+      const exact = `nothing moves from ${sec(from)} to ${sec(to)} s, and ${sec(LONGEST_STILL)} s is the most`;
       say(
         id,
         `Nothing moves for ${sec(still)} seconds.`,
         exact,
-        still <= longestStill + little ? 'small' : undefined,
+        still <= LONGEST_STILL + LITTLE ? 'small' : undefined,
       );
     }
   }
-  const [still, need] = [duration - (all.at(-1)?.from ?? 0), isLast ? lastStill : sceneStill];
+  const [still, need] = [duration - (all.at(-1)?.from ?? 0), isLast ? LAST_STILL : SCENE_STILL];
   if (still < need - 0.001) {
     const plain = 'The picture moves almost to the end: there is no time to take it in.';
     const exact = `it stands still for ${sec(still)} s at its end, and ${sec(need)} s is the least: let its last step end by ${sec(duration - need)} s`;
-    say(id, plain, exact, need - still <= little ? 'small' : undefined);
+    say(id, plain, exact, need - still <= LITTLE ? 'small' : undefined);
   }
 
   const start = stateAt(one, 0).seen;
   const soon = steps.some(
-    (step) => ['appear', 'draw', 'copy'].includes(step.do) && step.at <= firstSight,
+    (step) => ['appear', 'draw', 'copy'].includes(step.do) && step.at <= FIRST_SIGHT,
   );
   // The first frame is what people see before they play a reel.
   if (start.size === 0 && !(before && soon)) {
-    const later = before ? `, or let it come within ${sec(firstSight)} s` : '';
+    const later = before ? `, or let it come within ${sec(FIRST_SIGHT)} s` : '';
     const exact = `nothing is seen at its start: name in "first" what is there, and let no step bring it in${later}`;
     say(id, 'The scene begins with nothing to see.', exact, 'most');
   }
@@ -989,20 +1011,14 @@ function narrowest(text: string, size: number): number {
   return Math.min(...both) + TAG;
 }
 
-function namesOf(
-  all: SceneStates[],
-  explanation: string[],
-  look: Look,
-  mostNames: number,
-  say: Say,
-): void {
+function namesOf(all: SceneStates[], explanation: string[], look: Look, say: Say): void {
   const said = explanation.flatMap(wordsIn);
   const strange = new Map<string, string[]>();
   for (const one of all) {
     const { scene, moments } = one;
     const { id, names, main } = scene;
-    if (names.length > mostNames) {
-      const exact = `it has ${String(names.length)} names, and ${String(mostNames)} is the most`;
+    if (names.length > MOST_NAMES) {
+      const exact = `it has ${String(names.length)} names, and ${String(MOST_NAMES)} is the most`;
       say(id, 'There are too many names in the picture.', exact);
     }
     const unseen = names.filter(({ of }) => !moments.some(({ state }) => state.seen.has(of)));
@@ -1043,15 +1059,14 @@ function namesOf(
 }
 
 /** What a viewer would miss or stumble over in the picture of a script that can be built. */
-export function pictureFindings(script: Script, look: Look, { reel, checks }: Rules): Finding[] {
-  const { diagram } = reel;
+export function pictureFindings(script: Script, look: Look): Finding[] {
   const { found, say } = listOf();
   const all = statesOf(script);
   const cameras = camerasOf(all, look);
   const [start] = all;
   if (start) besideRim(script, stateAt(start, 0), say);
   outside(all, look, say);
-  busyOf(all, diagram, say);
+  busyOf(all, say);
   const loose = script.things.filter(({ kind, look }) => kind === 'object' && MANY.test(look));
   if (loose.length > 0) {
     const exact = `${named(loose.map(({ id }) => id))}: an "object" is one solid thing. What spreads, flows or is there many times is a "line", a "curve" or a "circle" with "times"`;
@@ -1082,7 +1097,7 @@ export function pictureFindings(script: Script, look: Look, { reel, checks }: Ru
   const told = new Set<string>();
   for (const [i, one] of all.entries()) {
     const camera = cameras[i];
-    mainOf(one, camera ? viewAt(camera, one.scene.duration) : WHOLE, look, diagram, say);
+    mainOf(one, camera ? viewAt(camera, one.scene.duration) : WHOLE, look, say);
     openAngles(one, told, say);
     for (const step of one.scene.steps) {
       tornBy(step, stateAt(one, step.at), one.scene.id, say);
@@ -1090,21 +1105,25 @@ export function pictureFindings(script: Script, look: Look, { reel, checks }: Ru
       // Whatever ends before it does has been done by then.
       aside(step, stateAt(one, endOf(step) - 0.002), one.scene.id, say);
     }
-    movesOf(one, look, diagram.seenMove, say);
+    movesOf(one, look, say);
     nearness(one, look, say);
     tooEarly(one, look, say);
-    timesOf(one, all[i - 1], i === all.length - 1, checks, say);
+    timesOf(one, all[i - 1], i === all.length - 1, say);
   }
-  namesOf(all, script.explanation, look, diagram.mostNames, say);
+  namesOf(all, script.explanation, look, say);
   return found;
 }
 
 /** What still is wrong with a script that is there. */
-export function findingsOf(script: Script, look: Look, rules: Rules): Finding[] {
+export function findingsOf(
+  script: Script,
+  look: Look,
+  reel: Pick<ReelSettings, 'fewestScenes' | 'mostScenes'>,
+): Finding[] {
   const seconds = script.scenes.reduce((sum, { duration }) => sum + duration, 0);
   return [
-    ...countFindings(script, sizeFor(seconds, rules.reel)),
-    ...storyFindings(script, look, rules.checks),
-    ...pictureFindings(script, look, rules),
+    ...countFindings(script, sizeFor(seconds, reel)),
+    ...storyFindings(script, look),
+    ...pictureFindings(script, look),
   ];
 }

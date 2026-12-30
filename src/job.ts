@@ -90,7 +90,7 @@ export interface RunLog {
   /** Version A, "scenes", or version B, "reel". */
   writer: Writer;
   /** What the run was set to. No key and no path of a key file is among them. */
-  settings?: Pick<Config, 'steps' | 'reel' | 'checks'> & Partial<Pick<Look, 'drawing'>>;
+  settings?: Pick<Config, 'steps' | 'reel'> & Partial<Pick<Look, 'drawing'>>;
   started: string;
   /** From the start to the last thing written here. */
   seconds: number;

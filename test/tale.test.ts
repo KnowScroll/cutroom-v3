@@ -214,7 +214,7 @@ function standsRight(made: Tale): void {
         ...{ scene, cast: made.cast },
         ...{ start: startsOf(made.scenes)[i] ?? {}, duration: scene.duration },
       };
-      return { ...scene, steps: timed(of, spentIn(scene, i === 4, look, limits), look, limits) };
+      return { ...scene, steps: timed(of, spentIn(scene, i === 4, look), look) };
     }),
   };
   const script = scriptOf(tale, look);
