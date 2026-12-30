@@ -5,6 +5,9 @@ GSAP timeline; code joins, checks and renders it. Early build: `node src/cli.ts 
 reel, writes its scenes, joins them into one page, checks it, has a model look at it, has what is
 wrong fixed one scene at a time and renders the video. Before it renders, the model looks once more at
 the scenes that were changed, and one that a fix made worse goes back once.
+`node src/cli.ts script "<brief>"` makes only the script, checks it and draws every moment of it into
+`script.html`; `script --plan <plan.json>` does that with a script that is there and calls no model.
+`make` does not take these scripts yet.
 `node src/cli.ts render <run folder>` renders a run again without calling a model. `ffmpeg` and
 `ffprobe` must be on the PATH.
 
@@ -15,8 +18,9 @@ read from the file that `CUTROOM_ENV_FILE` names: `MINIMAX_API_KEY`; `OPENROUTER
 
 The model does not think before it answers. `CUTROOM_THINKING` turns that on for the steps it names,
 read from left to right: `stage,scene`, `stage=high,scene=low`, `all`, `all,look=off`. The steps are
-`plan`, `choose`, `stage`, `scene`, `fix` (a stage or a scene sent back) and `look`; the levels are
-`off`, `low`, `medium`, `high` and `on`, which is `medium`. MiniMax-M3 has no levels, only on and off.
+`plan`, `picture` (the second call of a script; unless it is named it thinks as `plan` does), `choose`,
+`stage`, `scene`, `fix` (a stage or a scene sent back) and `look`; the levels are `off`, `low`,
+`medium`, `high` and `on`, which is `medium`. MiniMax-M3 has no levels, only on and off.
 `log.json` keeps the level asked for in each call. A call whose thinking reaches the token limit is
 made once more without thinking, with a note in `log.json`.
 

@@ -12,11 +12,16 @@ import { makePlan, readPlan, savePlan } from './plan.ts';
 import { writeReel } from './reel.ts';
 import { renderVideo } from './render.ts';
 import { drawStage, writeScenes } from './scene.ts';
+import { findingsOf } from './script-check.ts';
+import { makeScript, readScript, saveScript } from './script.ts';
+import { sketchScript } from './sketch.ts';
 
 const usage = `cutroom: turn a request into a vertical reel
 
 Usage:
   node src/cli.ts make "<brief>" [--name <slug>] [--seconds 20] [--plan <plan.json>]
+  node src/cli.ts script "<brief>" [--name <slug>] [--seconds 20]
+  node src/cli.ts script --plan <plan.json>
   node src/cli.ts render <run folder>
   node src/cli.ts [--help]
 
@@ -30,6 +35,10 @@ CUTROOM_WRITER=reel has one model call draw the stage and write all scenes; the 
 a call for each. Either way only what is wrong is written again. --plan takes the plan of another run
 instead of making one, so that both can make the same reel.
 
+script makes only the script of a reel, in two calls: the story, then its picture. It checks it and
+draws every moment of it into script.html, script.png and sketch/. With --plan it checks and draws a
+script that is there and calls no model. make does not take these scripts yet.
+
 render makes the video of a run again from its index.html. It calls no model.
 `;
 
@@ -37,7 +46,9 @@ class UsageError extends Error {}
 
 const secondsAsked = z.coerce.number().min(5).max(90);
 
-async function make(args: string[]): Promise<void> {
+const say = (line: string) => process.stdout.write(`${line}\n`);
+
+function readArgs(args: string[]) {
   let parsed;
   try {
     parsed = parseArgs({
@@ -53,17 +64,75 @@ async function make(args: string[]): Promise<void> {
     throw new UsageError(e instanceof Error ? e.message : String(e));
   }
   const { values, positionals } = parsed;
-  const brief = positionals.join(' ').trim();
-  if (!brief) throw new UsageError('make needs a brief');
   const seconds = secondsAsked.safeParse(values.seconds);
   if (!seconds.success) throw new UsageError('--seconds must be a number from 5 to 90');
-  const slug = slugify(values.name ?? brief);
+  return { ...values, brief: positionals.join(' ').trim(), seconds: seconds.data };
+}
+
+function slugOf(text: string): string {
+  const slug = slugify(text);
   if (!slug) throw new UsageError('give --name with letters or digits');
+  return slug;
+}
+
+async function script(args: string[]): Promise<void> {
+  const { name, brief, seconds, plan } = readArgs(args);
+  const config = loadConfig();
+  const look = readLook();
+  // Before the run folder: a bad script or a missing key leaves nothing behind.
+  const given = plan === undefined ? undefined : readScript(plan);
+  const about = brief || (given?.title ?? '');
+  if (!about) throw new UsageError('script needs a brief or --plan');
+  const write = given ? () => Promise.resolve(given) : newScript();
+  const run = createRun({
+    kind: 'script',
+    varDir: config.varDir,
+    slug: slugOf(name ?? about),
+    brief: about,
+    secondsAsked: given?.scenes.reduce((sum, { duration }) => sum + duration, 0) ?? seconds,
+    model: given ? 'none' : config.model,
+  });
+  say(run.dir);
+
+  const made = await run.timed('plan', write);
+  const findings = findingsOf(made, look);
+  if (plan !== undefined) {
+    saveScript(run.dir, made);
+    run.addNote(`the script was not made in this run: it is ${path.resolve(plan)}`);
+    const exact = findings.map((one) => one.exact);
+    run.addCheck({ step: 'given script', seconds: 0, ok: exact.length === 0, findings: exact });
+  }
+  say(`plan.json: "${made.title}", ${String(made.scenes.length)} scenes`);
+  for (const { exact, small } of findings) say(`${small ? 'a little: ' : 'wrong: '}${exact}`);
+  const { page, pictures } = await run.timed('sketch', () =>
+    sketchScript({ dir: run.dir, script: made, look, findings }),
+  );
+  say(`sketch/: ${String(pictures)} pictures`);
+  say(page);
+
+  function newScript() {
+    const { main } = createModels(
+      config,
+      (entry) => {
+        run.addCall(entry);
+      },
+      (note) => {
+        run.addNote(note);
+      },
+    );
+    return () => makeScript({ model: main, run, brief, seconds, look });
+  }
+}
+
+async function make(args: string[]): Promise<void> {
+  const { name, brief, seconds, plan: planFile } = readArgs(args);
+  if (!brief) throw new UsageError('make needs a brief');
+  const slug = slugOf(name ?? brief);
 
   const config = loadConfig();
   const look = readLook();
   // Before the run folder: a bad plan, a missing key or a bad model name leaves nothing behind.
-  const given = values.plan === undefined ? undefined : readPlan(values.plan, seconds.data, look);
+  const given = planFile === undefined ? undefined : readPlan(planFile, seconds, look);
   const { main, look: eyes } = createModels(
     config,
     (entry) => {
@@ -77,11 +146,10 @@ async function make(args: string[]): Promise<void> {
     varDir: config.varDir,
     slug,
     brief,
-    secondsAsked: seconds.data,
+    secondsAsked: seconds,
     model: config.model,
     writer: config.writer,
   });
-  const say = (line: string) => process.stdout.write(`${line}\n`);
   say(run.dir);
 
   if (given) {
@@ -92,9 +160,7 @@ async function make(args: string[]): Promise<void> {
   }
   const plan =
     given?.plan ??
-    (await run.timed('plan', () =>
-      makePlan({ model: main, run, brief, seconds: seconds.data, look }),
-    ));
+    (await run.timed('plan', () => makePlan({ model: main, run, brief, seconds, look })));
   say(`plan.json: "${plan.title}", ${String(plan.scenes.length)} scenes`);
   const choose = () => choosePieces({ model: main, run, scenes: plan.scenes });
   /** Version A of design §3. */
@@ -137,9 +203,7 @@ async function make(args: string[]): Promise<void> {
   }
   say(`index.html: ${String(left.length)} errors left, ${String(cards.size)} plain cards`);
 
-  const video = await run.timed('render', () =>
-    renderVideo({ dir: run.dir, seconds: seconds.data }),
-  );
+  const video = await run.timed('render', () => renderVideo({ dir: run.dir, seconds }));
   run.setVideo(video);
   say(path.join(run.dir, video));
 }
@@ -158,6 +222,7 @@ const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === undefined || command === '--help') process.stdout.write(usage);
   else if (command === 'make') await make(rest);
+  else if (command === 'script') await script(rest);
   else if (command === 'render') await renderAgain(rest);
   else throw new UsageError(`unknown command "${command}"`);
 } catch (e) {

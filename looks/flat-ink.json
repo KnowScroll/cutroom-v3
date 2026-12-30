@@ -35,6 +35,15 @@
     "formulaTop": 1290,
     "stageBottom": 1400
   },
+  "room": {
+    "clear": [
+      { "top": 288, "bottom": 840, "left": 120, "right": 888 },
+      { "top": 840, "bottom": 1248, "left": 120, "right": 780 }
+    ],
+    "words": 232,
+    "formula": 110,
+    "gap": 20
+  },
   "motion": {
     "arrive": { "seconds": 0.5, "ease": "power4.out" },
     "change": { "seconds": 1, "ease": "power2.inOut" },

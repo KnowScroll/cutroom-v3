@@ -1,0 +1,355 @@
+import type { Extent, Place, PointIs, Script, ScriptScene, Step, Thing } from './script.ts';
+
+export interface Sides {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** [a, b, e, f]: a point (x, y) as drawn stands at (ax - by + e, bx + ay + f). */
+export type Pose = [number, number, number, number];
+const AS_DRAWN: Pose = [1, 0, 0, 0];
+
+export interface Standing {
+  thing: Thing;
+  pose: Pose;
+  /** Only of a copy: the points and the size its original had, which it keeps. */
+  kept?: { points: Place[]; size: Place };
+}
+
+/** Everything at one moment. What is not seen stands somewhere too: where it was last left. */
+export interface State {
+  points: Record<string, PointIs>;
+  /** Back to front. */
+  things: Map<string, Standing>;
+  seen: Set<string>;
+}
+
+/** A moment of a scene at which nothing moves on its own way any more: its start, or the end of steps. */
+export interface Moment {
+  /** Seconds from the start of the scene. */
+  at: number;
+  state: State;
+  /** The steps that end at it. */
+  steps: Step[];
+}
+
+export interface SceneStates {
+  scene: ScriptScene;
+  /** The start first, then one for each time at which a step ends. */
+  moments: Moment[];
+}
+
+export const radians = (degrees: number) => (degrees * Math.PI) / 180;
+const put = ([a, b, e, f]: Pose, [x, y]: Place): Place => [a * x - b * y + e, b * x + a * y + f];
+/** How large it is, 1 being as drawn. */
+export const scaleOf = ([a, b]: Pose) => Math.hypot(a, b);
+export const distance = ([a, b]: Place, [c, d]: Place) => Math.hypot(a - c, b - d);
+const half = ({ left, right, top, bottom }: Sides): Place => [
+  (left + right) / 2,
+  (top + bottom) / 2,
+];
+
+/** Of what a script names and does not have; its checks say so before anything is worked out. */
+function known<T>(one: T | undefined, what: string): T {
+  if (one === undefined) throw new Error(`the script has no ${what}`);
+  return one;
+}
+
+export const standing = (state: State, id: string) => known(state.things.get(id), `thing "${id}"`);
+
+/** Where a point is. */
+export function where(state: State, name: string): Place {
+  const is = known(state.points[name], `point "${name}"`);
+  if (Array.isArray(is)) return is;
+  if ('x' in is) return [where(state, is.x)[0], where(state, is.y)[1]];
+  const { thing } = standing(state, is.on);
+  if (thing.kind !== 'circle') throw new Error(`"${is.on}" is no circle`);
+  const [x, y] = where(state, thing.points[0]);
+  const [width, height] = [lengthOf(state, thing.size[0]), lengthOf(state, thing.size[1])];
+  const angle = radians(is.at);
+  return [x + (width / 2) * Math.cos(angle), y - (height / 2) * Math.sin(angle)];
+}
+
+const lengthOf = (state: State, one: Extent) =>
+  typeof one === 'number' ? one : distance(where(state, one[0]), where(state, one[1]));
+
+/** The points of a thing, where it stands and as large as it is now. */
+export function pointsOf(state: State, id: string): Place[] {
+  const { thing, pose, kept } = standing(state, id);
+  return (kept?.points ?? thing.points.map((one) => where(state, one))).map((one) =>
+    put(pose, one),
+  );
+}
+
+/** Width and height of a circle, an object or an angle as large as it is now; of others 0. */
+export function sizeOf(state: State, id: string): Place {
+  const { thing, pose, kept } = standing(state, id);
+  if (!('size' in thing)) return [0, 0];
+  const [width, height] = kept?.size ?? [
+    lengthOf(state, thing.size[0]),
+    lengthOf(state, thing.size[1]),
+  ];
+  return [width * scaleOf(pose), height * scaleOf(pose)];
+}
+
+/** The points that hold it: its own, or the corners of its box, turned with it. */
+export function cornersOf(state: State, id: string): Place[] {
+  const { thing, pose } = standing(state, id);
+  const points = pointsOf(state, id);
+  if (thing.kind === 'angle') return points.slice(1, 2);
+  if (thing.kind !== 'circle' && thing.kind !== 'object') return points;
+  const [width, height] = sizeOf(state, id);
+  // A circle looks the same however it is turned; one that is not round is never turned.
+  const turned = thing.kind === 'circle' ? 0 : Math.atan2(pose[1], pose[0]);
+  const [cos, sin] = [Math.cos(turned) / 2, Math.sin(turned) / 2];
+  return points.flatMap(([x, y]) =>
+    [
+      [-width, -height],
+      [width, -height],
+      [width, height],
+      [-width, height],
+    ].map(([a = 0, b = 0]): Place => [x + a * cos - b * sin, y + a * sin + b * cos]),
+  );
+}
+
+/** The box around some things. */
+export function boxOf(state: State, ids: string[]): Sides {
+  const all = ids.flatMap((id) => cornersOf(state, id));
+  const [across, down] = [all.map(([x]) => x), all.map(([, y]) => y)];
+  return {
+    left: Math.min(...across),
+    right: Math.max(...across),
+    top: Math.min(...down),
+    bottom: Math.max(...down),
+  };
+}
+
+export const thingsIn = ({ do: does, what }: Step): string[] =>
+  does === 'travel' ? [] : [what].flat();
+
+/** When a step is over, in seconds from the start of its scene. To a thousandth: 1.1 + 0.2 is 1.3. */
+export function endOf(step: Step): number {
+  const later = 'stagger' in step ? (step.stagger ?? 0) * (thingsIn(step).length - 1) : 0;
+  return Math.round(1000 * (step.at + step.seconds + later)) / 1000;
+}
+
+/**
+ * The order in which steps work: by their ends. Of those that end together a travel is first, so that
+ * a thing which rolls turns around where its middle then is.
+ */
+export const inOrder = (steps: Step[]): Step[] =>
+  steps.toSorted(
+    (a, b) =>
+      endOf(a) - endOf(b) || Number(b.do === 'travel') - Number(a.do === 'travel') || a.at - b.at,
+  );
+
+/** The same thing `scale` times as large as now around a middle, and then with that middle elsewhere. */
+const moved = ([a, b, e, f]: Pose, scale: number, from: Place, to: Place): Pose => [
+  a * scale,
+  b * scale,
+  (e - from[0]) * scale + to[0],
+  (f - from[1]) * scale + to[1],
+];
+
+/**
+ * How everything stands after a step, or after `part` of its way. The points of what is moved,
+ * turned or copied stay where they are, and so does all else that is made of them; only `travel`
+ * moves a point.
+ */
+export function after(before: State, step: Step, part = 1): State {
+  const state: State = {
+    points: { ...before.points },
+    things: new Map(before.things),
+    seen: new Set(before.seen),
+  };
+  const between = (from: number, to: number) => from + (to - from) * part;
+  const pose = (id: string, change: (now: Pose) => Pose) => {
+    const one = standing(state, id);
+    state.things.set(id, { ...one, pose: change(one.pose) });
+  };
+  /** Moves some things as one, the middle of all of them to a place. */
+  const move = (things: string[], to: Place | string | undefined, scale: number | undefined) => {
+    const from = half(boxOf(state, things));
+    const now = scaleOf(standing(state, things[0] ?? '').pose);
+    const goal = typeof to === 'string' ? where(state, to) : (to ?? from);
+    const middle: Place = [between(from[0], goal[0]), between(from[1], goal[1])];
+    for (const id of things) {
+      pose(id, (one) => moved(one, between(1, (scale ?? now) / now), from, middle));
+    }
+  };
+  switch (step.do) {
+    case 'appear':
+    case 'draw':
+      for (const id of step.what) state.seen.add(id);
+      break;
+    case 'leave':
+      for (const id of step.what) state.seen.delete(id);
+      break;
+    case 'point-out':
+      break;
+    case 'move':
+      if (step.to === 'home') {
+        for (const id of step.what) {
+          pose(id, (now) => {
+            const [a, b, e, f] = now.map((one, i) => between(one, AS_DRAWN[i] ?? 0));
+            return [a ?? 1, b ?? 0, e ?? 0, f ?? 0];
+          });
+        }
+      } else move(step.what, step.to, step.scale);
+      break;
+    case 'copy': {
+      const { thing, pose: now, kept } = standing(state, step.what);
+      const points = kept?.points ?? thing.points.map((one) => where(state, one));
+      const size = sizeOf(state, step.what).map((one) => one / scaleOf(now));
+      state.things.set(step.as, {
+        thing: { ...thing, id: step.as },
+        pose: now,
+        kept: { points, size: [size[0] ?? 0, size[1] ?? 0] },
+      });
+      state.seen.add(step.as);
+      move([step.as], step.to, step.scale);
+      break;
+    }
+    case 'turn': {
+      const [x, y] = where(state, step.around);
+      const angle = radians(-step.by * part);
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      for (const id of step.what) {
+        pose(id, ([a, b, e, f]) => [
+          cos * a - sin * b,
+          cos * b + sin * a,
+          cos * (e - x) - sin * (f - y) + x,
+          sin * (e - x) + cos * (f - y) + y,
+        ]);
+      }
+      break;
+    }
+    case 'travel':
+      for (const name of step.what) {
+        const is = known(state.points[name], `point "${name}"`);
+        if (typeof step.to === 'number') {
+          if (Array.isArray(is) || 'x' in is) throw new Error(`"${name}" is on no circle`);
+          state.points[name] = { ...is, at: between(is.at, step.to) };
+        } else {
+          const from = where(before, name);
+          const to = Array.isArray(step.to) ? step.to : where(before, step.to);
+          state.points[name] = [between(from[0], to[0]), between(from[1], to[1])];
+        }
+      }
+  }
+  return state;
+}
+
+/** How far a step moves what it moves, in px: the longest way that any part of it goes. */
+export function wayOf(before: State, step: Step): number {
+  const done = after(before, step);
+  const farthest = (from: Place[], to: Place[]) =>
+    Math.max(...from.map((one, i) => distance(one, to[i] ?? one)));
+  switch (step.do) {
+    case 'move':
+      return Math.max(
+        ...step.what.map((id) => farthest(cornersOf(before, id), cornersOf(done, id))),
+      );
+    case 'copy':
+      return farthest(cornersOf(before, step.what), cornersOf(done, step.as));
+    case 'turn': {
+      const middle = where(before, step.around);
+      const reach = step.what.flatMap((id) =>
+        standing(before, id).thing.kind === 'circle'
+          ? pointsOf(before, id).map((one) => distance(one, middle) + sizeOf(before, id)[0] / 2)
+          : cornersOf(before, id).map((one) => distance(one, middle)),
+      );
+      return Math.abs(radians(step.by)) * Math.max(...reach);
+    }
+    case 'travel': {
+      const { to } = step;
+      const ways = step.what.map((name) => {
+        const is = before.points[name];
+        if (typeof to !== 'number' || !is || !('on' in is)) {
+          return distance(where(before, name), where(done, name));
+        }
+        return (Math.abs(radians(to - is.at)) * Math.max(...sizeOf(before, is.on))) / 2;
+      });
+      return Math.max(...ways);
+    }
+    default:
+      return 0;
+  }
+}
+
+/** How everything stands at a second of a scene: what has ended by then is done. */
+export function stateAt({ moments }: SceneStates, seconds: number): State {
+  const found = moments.findLast((one) => one.at < seconds + 0.001) ?? moments[0];
+  if (!found) throw new Error('a scene has no start');
+  return found.state;
+}
+
+/** Works out where everything stands at every moment of a script, which its writer never says. */
+export function statesOf(script: Script): SceneStates[] {
+  let state: State = {
+    points: script.points,
+    things: new Map(script.things.map((thing) => [thing.id, { thing, pose: AS_DRAWN }])),
+    seen: new Set(),
+  };
+  return script.scenes.map((scene) => {
+    if (scene.first) state = { ...state, seen: new Set(scene.first) };
+    const moments: Moment[] = [{ at: 0, state, steps: [] }];
+    for (const step of inOrder(scene.steps)) {
+      state = after(state, step);
+      const last = moments.at(-1);
+      if (last?.at === endOf(step)) {
+        last.state = state;
+        last.steps.push(step);
+      } else moments.push({ at: endOf(step), state, steps: [step] });
+    }
+    return { scene, moments };
+  });
+}
+
+const show = (n: number) => String(Math.round(n * 100) / 100);
+
+/** The `d` of a line, a curve or a shape through its points. */
+export function pathOf(kind: 'line' | 'curve' | 'shape', points: Place[]): string {
+  const at = ([x, y]: Place) => `${show(x)} ${show(y)}`;
+  const [first, ...rest] = points;
+  if (!first) return '';
+  if (kind !== 'curve') {
+    return `M${at(first)}${rest.map((one) => `L${at(one)}`).join('')}${kind === 'shape' ? 'Z' : ''}`;
+  }
+  // Catmull and Rom: at each point it runs the way from the point before to the point after.
+  const near = (i: number) => points[Math.max(0, Math.min(points.length - 1, i))] ?? first;
+  const bend = ([x, y]: Place, [a, b]: Place, [c, d]: Place): Place => [
+    x + (c - a) / 6,
+    y + (d - b) / 6,
+  ];
+  return `M${at(first)}${rest
+    .map((one, i) => {
+      const from = near(i);
+      return `C${at(bend(from, near(i - 1), one))} ${at(bend(one, near(i + 2), from))} ${at(one)}`;
+    })
+    .join('')}`;
+}
+
+/** The `d` of the sign between two lines: a corner for a right angle, else an arc. */
+export function signOf([one, corner, other]: Place[], [along, up]: Place): string {
+  if (!one || !corner || !other) return '';
+  /** The point so far along a side; a sign never reaches past half of a short one. */
+  const on = (end: Place, reach: number): Place => {
+    const long = distance(corner, end);
+    const part = long === 0 ? 0 : Math.min(reach / long, 0.5);
+    return [corner[0] + part * (end[0] - corner[0]), corner[1] + part * (end[1] - corner[1])];
+  };
+  const [a, b] = [on(one, along), on(other, up)];
+  const [ax, ay] = [a[0] - corner[0], a[1] - corner[1]];
+  const [bx, by] = [b[0] - corner[0], b[1] - corner[1]];
+  const [far, near] = [Math.hypot(ax, ay), Math.hypot(bx, by)];
+  if (Math.abs(ax * bx + ay * by) < 0.02 * far * near) {
+    return pathOf('line', [a, [a[0] + bx, a[1] + by], b]);
+  }
+  const reach = Math.min(far, near);
+  const [from, to] = [on(one, reach), on(other, reach)];
+  const turn = ax * by - ay * bx > 0 ? 1 : 0;
+  return `M${show(from[0])} ${show(from[1])}A${show(reach)} ${show(reach)} 0 0 ${String(turn)} ${show(to[0])} ${show(to[1])}`;
+}

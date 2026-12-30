@@ -55,6 +55,8 @@ export interface LookFinding {
 }
 
 export interface RunLog {
+  /** A "script" run ends with the script and its sketch: it has no scenes and no video. */
+  kind: 'reel' | 'script';
   brief: string;
   secondsAsked: number;
   model: string;
@@ -128,6 +130,7 @@ export function createRun(options: {
   secondsAsked: number;
   model: string;
   writer?: Writer;
+  kind?: RunLog['kind'];
 }): Run {
   const clock = performance.now();
   const started = new Date().toISOString();
@@ -139,6 +142,7 @@ export function createRun(options: {
   mkdirSync(dir);
 
   const log: RunLog = {
+    kind: options.kind ?? 'reel',
     brief: options.brief,
     secondsAsked: options.secondsAsked,
     model: options.model,

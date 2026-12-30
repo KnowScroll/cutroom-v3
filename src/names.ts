@@ -424,7 +424,8 @@ interface Timeline {
 export function placeNames(
   tl: Timeline,
   scenes: { id: string; start: number; duration: number }[],
-  frame: { side: number; width: number; height: number; top: number; bottom: number; fps: number },
+  /** Where names may stand, how far down when their part is below that, and the frame itself. */
+  frame: Edges & { lowest: number; width: number; height: number; fps: number },
 ): void {
   const NOT_DRAWN = 'defs, clipPath, mask, marker, pattern, symbol';
   /** In frames: how long before a movement of its part a name starts, and stops after it. */
@@ -606,8 +607,8 @@ export function placeNames(
       bottom: formula ? formula.offsetTop : frame.height,
     };
     const room = {
-      left: frame.side,
-      right: frame.width - frame.side,
+      left: frame.left,
+      right: frame.right,
       top: Math.max(open.top, frame.top) + 16,
       bottom: Math.min(open.bottom, frame.bottom) - 16,
     };
@@ -627,7 +628,7 @@ export function placeNames(
       // The picture goes on below the room, and so do the names of what is there.
       const lowest = (name?.part ?? []).flatMap((i) => drawn[i]?.points[0] ?? []);
       if (!formula && lowest.some((value, i) => i % 2 === 1 && value > room.bottom + 16)) {
-        room.bottom = frame.height - frame.side;
+        room.bottom = Math.max(room.bottom, frame.lowest);
       }
     }
 

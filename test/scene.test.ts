@@ -459,15 +459,19 @@ void test('two things of a stage in one colour are found while another colour is
   assert.deepEqual(found(leg('one', 'other', 700), leg('two', 'other', 900), ...rest), []);
 });
 
-void test('a scene with a fault in its picture goes back once and is then used; its answers are kept', async (t) => {
+void test('a scene with a fault in its picture goes back once, and the answer with fewer faults is used; all are kept', async (t) => {
   const requests: string[] = [];
-  const html =
-    '<p id="s2-words" class="words">Words</p>\n<svg class="frame"><text x="9" y="9">a</text></svg>\n<p id="s2-name" class="tag" data-part="s2-none">b</p>';
+  const words = '<p id="s2-words" class="words">Words</p>\n';
+  const lost = (id: string) => `<p id="s2-${id}" class="tag" data-part="s2-none">b</p>`;
+  const html = `${words}<svg class="frame"><text x="9" y="9">a</text></svg>\n${lost('name')}`;
   // The model often leaves out the first fence.
   const answer = `Moves: nothing\n\n${html}\n\`\`\`\n\n\`\`\`js\n\`\`\``;
+  const twoNew = `${words}${lost('one')}${lost('two')}`;
+  const bothOldAndOneNew = `${html}${lost('one')}`;
+  const answers = [answer, answer, answerOf({ ...sceneOf(1), html: twoNew })];
   const { options } = await setUp(t, 'wish', (res, body) => {
     requests.push(body);
-    sendAnswer(res, answer);
+    sendAnswer(res, answers.shift() ?? answerOf({ ...sceneOf(1), html: bothOldAndOneNew }));
   });
   const scene = scenes[1];
   assert.ok(scene);
@@ -482,6 +486,12 @@ void test('a scene with a fault in its picture goes back once and is then used; 
   const { dir: folder } = options.run;
   const log = JSON.parse(readFileSync(path.join(folder, 'log.json'), 'utf8')) as RunLog;
   assert.equal(readFileSync(path.join(folder, log.checks[0]?.answer ?? ''), 'utf8'), answer);
+
+  // What a fix was told of and still has does not send it back, but weighs.
+  const findings = log.checks[0]?.findings ?? [];
+  const fixed = await writeScene({ ...options, scene, fix: { code: made, findings } });
+  assert.equal(requests.length, 4);
+  assert.equal(fixed.html, twoNew);
 });
 
 void test('a stage inside a page of its own is read, and a line nobody can see goes back', async (t) => {

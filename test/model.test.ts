@@ -216,14 +216,23 @@ void test('a model name gives its address, key name and auth header; an unknown 
 });
 
 void test('CUTROOM_THINKING gives each step its level; an unknown step or level is refused', () => {
-  const off = { plan: 'off', choose: 'off', stage: 'off', scene: 'off', fix: 'off', look: 'off' };
-  const all = { plan: 'high', choose: 'high', stage: 'high', scene: 'high', fix: 'high' };
+  const off = {
+    ...{ plan: 'off', picture: 'off', choose: 'off', stage: 'off' },
+    ...{ scene: 'off', fix: 'off', look: 'off' },
+  };
+  const all = {
+    ...{ plan: 'high', picture: 'high', choose: 'high', stage: 'high' },
+    ...{ scene: 'high', fix: 'high' },
+  };
   const forms: [string | undefined, object][] = [
     [undefined, off],
     ['', off],
     ['stage, scene', { ...off, stage: 'medium', scene: 'medium' }],
     ['stage=high,scene=low,fix=on', { ...off, stage: 'high', scene: 'low', fix: 'medium' }],
     ['all=high,look=off', { ...all, look: 'off' }],
+    // The picture of a script thinks as its story does, unless it is named, before or after it.
+    ['plan', { ...off, plan: 'medium', picture: 'medium' }],
+    ['picture=low,plan=high', { ...off, plan: 'high', picture: 'low' }],
   ];
   for (const [form, levels] of forms) {
     assert.deepEqual(loadConfig({ CUTROOM_THINKING: form }).thinking, levels);

@@ -32,6 +32,8 @@ A change to any line here is the owner's, recorded as a dated line.
 | D21 | (2026-12-28) **The model is a setting, not a fixture.** `CUTROOM_LLM_MODEL` as in cutroom-v2: unset is MiniMax-M3; an id with a `/` is an OpenRouter model (DeepSeek and others); `claude-haiku-5-5` or `claude-sonnet-5-6` is Claude on Anthropic's API. A new model is one line in a price table. Nothing in the guide, the checks or the code may depend on one model's habits. |
 | D22 | (2026-12-29) **A second look after the last fixes.** The look model sees once more only the scenes that the fixes changed, before and after. A scene that a fix made worse goes back to its writer once more, one try. No review after that. |
 | D23 | (2026-12-29, owner) **Nothing runs through the HyperFrames package.** The video maker, the stills, the checker and the ready-made pieces are our own code in this repo, copied from HyperFrames where we need it (D12) or written after it. Where it is unclear what to do, we do what HyperFrames does. This comes before version B. puppeteer-core drives Chrome, as in HyperFrames and cutroom-v2. |
+| D24 | (2026-12-30) **The script comes first.** It says exactly what is seen, where, when and how it moves, so that a builder has nothing left to guess. Two calls write it: the story, then its picture, which cannot change the story. Every scene is a timeline of steps from a closed list. Code works out every state of it, checks it with numbers and draws a sketch of it before anything is built. What is wrong with a call's answer goes back at most twice: once for its form or for what cannot be built, once for what a viewer would miss. No step waits for a person. |
+| D25 | (2026-12-30) **The reels run everywhere, KnowScroll included.** Every word, name, formula and main thing stays inside what TikTok, Instagram Reels and YouTube Shorts all leave free: y 288 to 1248 and x 120 to 888, below y 840 only to x 780. Outside it there is only the place behind. The numbers stand once, in the look file. |
 
 D8 (a separate free-code lane as a second step) was replaced by D17.
 
@@ -70,6 +72,18 @@ Implementation details (the coder may change them, the rules above stay):
 - What code can tell for certain about a picture (the place or the stage hidden, a thing of the stage drawn again, a shape in the colour of its ground, a turn around the wrong point, a movement too fast to follow: `src/picture.ts`) goes back to the writer once and never costs an answer that can be used. Of two versions with as many errors the one that does not hide the stage stays, then the one with fewer findings of the check and the look, then the one with fewer such faults; what is left at the end is a note in the log. What the look finds wrong with a stage that a scene lies over goes to that scene's writer too.
 - The page contract and hard rules start from `BUILD_SYSTEM` in `docs/research/owner-runs/make-reel.mjs`, which is proven on two runs.
 - Look frames are taken per scene at its hold (for example 60% through and just before its end), not at fixed intervals: fixed-interval stills landed mid-entrance in the owner's runs.
+
+### The script (D24)
+
+`node src/cli.ts script "<brief>"` makes a script, checks it, draws it and stops. `make` still uses the plan of step 1; it takes over the script when the page can move its points.
+
+- `src/script.ts` has the form and the two calls. Every place has a name in `points`: a pair of px, a place on a circle in degrees, or as far across as one point and as far down as another. A thing is made of points, so what belongs together cannot come apart by a wrong number. Ids and starts are worked out.
+- The steps are `appear`, `draw`, `move`, `turn`, `travel` (a point goes, and all that is made of it follows), `copy`, `point-out` and `leave`. Each has its second, its length and what the viewer reads from it.
+- A scene goes on with what the last one left. `src/states.ts` works out how everything stands after each step; nobody writes it. Of steps that end together a `travel` is first, so what rolls turns around where its middle then is. A thing that has been turned goes another way than a point of it that travels later: that is a finding.
+- `src/script-check.ts` has the checks. An answer goes back at most twice, and never twice for the same kind of thing: its form, what cannot be built, what a viewer would miss. The last never costs an answer that can be used, and of two such answers the one with less wrong is kept. What is short by 0.25 s or less does not go back by itself. Each finding has a plain line and one with the numbers that would be right.
+- `src/room.ts` works out from the look file where words, formula, names and picture may lie (D25). The prompts, the checks and the sketch take every number of it from there.
+- `src/sketch.ts` draws every scene at its start and after each step with the reel's own page, from the script alone and without a model: `script.html`, which needs nothing beside it, `script.png` and `sketch/`.
+- What the form and the limits rest on is in `docs/research/script-2026-12-30.md`.
 
 ### Version B: one call writes the whole reel
 
@@ -143,8 +157,9 @@ HyperFrames' guide (about 1,160 lines) is written for one strong model that read
 
 | our step    | taken from HyperFrames (`docs/research/hyperframes-guide/`)                    | form                |
 | ----------- | ------------------------------------------------------------------------------ | ------------------- |
-| script      | `story.md`, `types/explainer.md`: one idea, one real example, hook in 2 s      | short words         |
-| plan        | `types/explainer.md`, `spec.md`: the thing itself explains; one move per scene | short words         |
+| story       | `story.md`, `types/explainer.md`: one idea, one real example, hook in 2 s      | `guide/story.md`    |
+| picture     | `types/explainer.md`, `spec.md`, `motion.md`, `types/vertical.md`: the thing itself explains, one drawing that grows, one main movement | `guide/picture.md`, checks |
+| plan (old)  | `types/explainer.md`, `spec.md`: the thing itself explains; one move per scene | short words         |
 | look file   | `spec.md`, `look.md`, `FRAME.md`: every adjective as a number                  | data                |
 | motion      | `motion.md`: arriving, leaving, holding, staggering                            | checks, short words |
 | tall layout | `types/vertical.md`: safe area, first frame is the thumbnail                   | checks              |
@@ -162,7 +177,7 @@ A look file holds numbers only: palette, type sizes and weights, line widths, co
 
 - One model setting drives every step (D21). All four services speak the Anthropic Messages format, streamed, so there is one client. The picker, the price table, the headers and the error reading are taken from cutroom-v2's `engine/llm.mjs` and `engine/llm.d.mts`. Read them from the working tree of `C:\Users\XZNON\cutroom-v2-dev` (its Claude support is not yet on `origin/dev`); never write there.
 - The look step needs a model that reads pictures. `CUTROOM_LOOK_MODEL` names it; unset, it is the main model. A model that cannot read pictures is refused for that step at start, not at the first look.
-- (owner, 2026-12-29) Thinking is a setting for each step, off by default: `CUTROOM_THINKING` names the steps that think (`plan`, `choose`, `stage`, `scene`, `fix`, `look` or `all`), each with a level where the model has levels, such as `stage=high,scene` or `all,look=off`. An unknown step or level is refused at start.
+- (owner, 2026-12-29) Thinking is a setting for each step, off by default: `CUTROOM_THINKING` names the steps that think (`plan`, `picture`, `choose`, `stage`, `scene`, `fix`, `look` or `all`), each with a level where the model has levels, such as `stage=high,scene` or `all,look=off`. `plan` is the plan or the story of a script and `picture` the script's second call, which follows `plan` unless it is named. An unknown step or level is refused at start.
 - `CUTROOM_WRITER` says who writes the scenes: `scenes` (default), a call for each, or `reel`, one call for all (version B, §3). The run log records it. The one call is logged as `scene all`, so it thinks when `scene` does.
 - The limit of calls in flight is per service: 4 for MiniMax (it answers 429 near 10); settable for the others.
 - The run log records the model, and cost from the response where it reports one, else from the price table.

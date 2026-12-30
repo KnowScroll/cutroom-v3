@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { placeNames, placesFor } from './names.ts';
 import { FPS, FRAME, show, VIEW_BOX, type Plan } from './plan.ts';
 import { readTweens } from './refusals.ts';
+import { roomShape, type Room } from './room.ts';
+import type { Sides } from './states.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
 const letters = z.object({ size: z.number(), weight: z.number() });
@@ -40,6 +42,7 @@ const lookShape = z.object({
     formulaTop: z.number(),
     stageBottom: z.number(),
   }),
+  room: roomShape,
   motion: z.object({
     arrive: move,
     change: move,
@@ -133,6 +136,19 @@ export function wordsClass(text: string, look: Look): string {
 
 const BOARD_PADDING = 30;
 
+/** Where the words, the formula and the names of a scene lie. */
+export type Texts = Pick<Room, 'words' | 'formula' | 'names'>;
+
+function textsIn({ spacing }: Look): Texts {
+  const { side, textTop, textBottom, formulaTop, stageBottom } = spacing;
+  const sides = { left: side, right: FRAME.width - side };
+  return {
+    words: { ...sides, top: textTop, bottom: textBottom },
+    formula: { ...sides, top: formulaTop, bottom: stageBottom },
+    names: { ...sides, top: textTop, bottom: stageBottom },
+  };
+}
+
 /**
  * The head of every `.arrow` line, in the line's colour. Its unit is the line's width: it is 4
  * wide, and its tip is the round end of the line.
@@ -140,7 +156,7 @@ const BOARD_PADDING = 30;
 const ARROW_HEAD =
   '<defs><marker id="arrow-head" orient="auto" overflow="visible"><path d="M-3 -1.5L0 0L-3 1.5Z" fill="context-stroke" stroke="context-stroke" stroke-linejoin="round"/></marker></defs>';
 
-function style(look: Look): string {
+function style(look: Look, texts: Texts): string {
   const { type, line } = look;
   const { palette, grounds } = colours(look);
   const variables = [...palette, ...grounds].map(([name, value]) => `${name}: ${value};`);
@@ -177,7 +193,7 @@ svg { display: block; overflow: visible; }
 .thick${without('stroke-width')} { stroke-width: ${px(line.thick)}; }
 .quiet { opacity: ${String(look.backgroundOpacity)}; stroke-width: ${px(line.background)}; }
 .draw { stroke-dasharray: 100 120; stroke-dashoffset: 110; }
-${fixed(look)}`;
+${fixed(look, texts)}`;
 }
 
 /**
@@ -192,16 +208,18 @@ ${fixed(look)}`;
  * scene only shows and hides them. A formula is the page's own: no rule or tween of a scene reaches
  * it, and it lies on top of all.
  */
-function fixed({ type, line, spacing }: Look): string {
+function fixed({ type, line }: Look, { words, formula }: Texts): string {
   const letters = ({ size, weight }: Look['type']['label'], height: number) =>
     `font-size: ${px(size)}; font-weight: ${String(weight)}; line-height: ${String(height)}; letter-spacing: normal;`;
+  const lying = ({ left, right, bottom }: Sides) =>
+    `inset: auto ${px(FRAME.width - right)} ${px(FRAME.height - bottom)} ${px(left)};`;
   const rules = `.clip, .clip > * { z-index: auto; isolation: isolate; }
 .clip > .words, .clip > .tag, .clip > .formula { position: absolute; z-index: 1; ${letters(type.label, 1.15)} }
 .clip > .headline { ${letters(type.headline, 1.05)} }
-.clip > .words { display: block; inset: auto ${px(spacing.side)} ${px(FRAME.height - spacing.textBottom)}; width: auto; min-width: 0; max-width: none; height: auto; min-height: ${px(spacing.textBottom - spacing.textTop)}; max-height: none; margin: 0; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; translate: none; rotate: none; scale: none; }
+.clip > .words { display: block; ${lying(words)} width: auto; min-width: 0; max-width: none; height: auto; min-height: ${px(words.bottom - words.top)}; max-height: none; margin: 0; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; translate: none; rotate: none; scale: none; }
 .clip > .tag { display: var(--shown, none); inset: 0 auto auto 0; width: var(--wide, max-content); min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; margin: 0; padding: 6px 26px; text-align: center; white-space: normal; transform: none; translate: var(--x, 0) var(--y, 0); rotate: none; scale: none; }
 .clip > .tag::before { content: ""; position: absolute; left: 50%; top: 50%; width: var(--long, 0); height: ${px(line.background)}; margin-top: ${px(-line.background / 2)}; background: var(--ink); transform-origin: 0 50%; transform: rotate(var(--turn, 0)) translateX(var(--from, 0)); }
-.clip > .formula { ${letters(type.formula, 1.15)} inset: auto ${px(spacing.side)} ${px(FRAME.height - spacing.stageBottom)}; width: fit-content; min-height: ${px(spacing.stageBottom - spacing.formulaTop)}; margin: 0 auto; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; }
+.clip > .formula { ${letters(type.formula, 1.15)} ${lying(formula)} width: fit-content; min-height: ${px(formula.bottom - formula.top)}; margin: 0 auto; padding: 10px ${px(BOARD_PADDING)}; align-content: center; text-align: center; }
 .clip > .words *, .clip > .tag * { position: static; width: auto; height: auto; margin: 0; padding: 0; font: inherit; }
 .clip > .tag * { display: inline; }`;
   return `@layer fixed {\n${rules.replace(/;/g, ' !important;')}\n}`;
@@ -248,10 +266,9 @@ function origins(js: string): string {
 }
 
 /** The names get their places in the page itself, since only a browser knows how wide a text is. */
-const places = (plan: Plan, { spacing }: Look) => {
+const places = (plan: Plan, names: Sides, lowest: number) => {
   const scenes = plan.scenes.map(({ id, start, duration }) => ({ id, start, duration }));
-  const { side, textTop: top, stageBottom: bottom } = spacing;
-  const frame = { side, ...FRAME, top, bottom, fps: FPS };
+  const frame = { ...FRAME, ...names, lowest, fps: FPS };
   return `placeNames(tl, ${JSON.stringify(scenes)}, ${JSON.stringify(frame)});`;
 };
 
@@ -259,8 +276,14 @@ const places = (plan: Plan, { spacing }: Look) => {
 const unspoilt = (js: string) =>
   js.trim().replace(/\boverwrite\b(["']?\s*:\s*)(?:true|"auto"|'auto')/g, 'overwrite$1false');
 
-/** Joins the stage and the run's saved scenes into index.html and returns it. */
-export function joinPage(dir: string, plan: Plan, look: Look, stage: Stage): string {
+/**
+ * Joins the stage and the run's saved scenes into index.html and returns it. With `texts`, words,
+ * formula and names lie there and nowhere else; without it in the bands of the look's spacing, and
+ * the name of what is below them goes down with it.
+ */
+export function joinPage(dir: string, plan: Plan, look: Look, stage: Stage, texts?: Texts): string {
+  const room = texts ?? textsIn(look);
+  const lowest = texts ? room.names.bottom : FRAME.height - look.spacing.side;
   const scenes = plan.scenes.map((scene) => {
     const file = path.join(dir, 'scenes', `${scene.id}.json`);
     return { scene, code: sceneCode.parse(JSON.parse(readFileSync(file, 'utf8'))) };
@@ -273,7 +296,7 @@ export function joinPage(dir: string, plan: Plan, look: Look, stage: Stage): str
 <meta charset="UTF-8">
 <title>${plain(plan.title)}</title>
 <style>
-${style(look)}
+${style(look, room)}
 ${scenes
   // The stage and the formula are out of reach of a scene's rules.
   .map(({ scene, code }) => `@scope (#${scene.id}) to (.stage, .formula) {\n${code.css.trim()}\n}`)
@@ -310,7 +333,7 @@ ${pulse(plan)}
 document.body.getBoundingClientRect();
 document.fonts.ready.then(() => {
   try {
-    ${places(plan, look)}
+    ${places(plan, room.names, lowest)}
   } finally {
     window.__timelines["main"] = tl;
   }

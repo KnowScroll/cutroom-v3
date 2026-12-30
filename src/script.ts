@@ -1,0 +1,291 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+import { askJson } from './ask.ts';
+import { guide } from './guide.ts';
+import type { Run } from './job.ts';
+import type { Model } from './model.ts';
+import type { Look } from './page.ts';
+import { FRAME } from './plan.ts';
+import {
+  limitsOf,
+  pictureFaults,
+  pictureFindings,
+  storyFaults,
+  storyFindings,
+  type Finding,
+} from './script-check.ts';
+
+const name = z.string().regex(/^[a-z][\w-]*$/i, 'use letters, digits and "-", a letter first');
+/** Across and down, in px from the frame's top left. */
+const place = z.tuple([z.number(), z.number()]);
+const text = z.string().min(1);
+
+const point = z.union(
+  [
+    place,
+    /** On the rim of a circle. Degrees count against the clock from the right: 90 is up. */
+    z.strictObject({ on: name, at: z.number() }),
+    /** As far across as one point and as far down as another. */
+    z.strictObject({ x: name, y: name }),
+  ],
+  {
+    error:
+      'a point is [x, y], { "on": "<circle>", "at": <degrees> } or { "x": "<point>", "y": "<point>" }',
+  },
+);
+
+/** In px, or as long as from one point to another. */
+const extent = z.union([z.number().positive(), z.tuple([name, name])], {
+  error: 'each part of a size is a number or a pair of points',
+});
+const size = z.tuple(
+  [extent, extent],
+  'write "size": [width, height], each of them in px or as a pair of points',
+);
+/** What it says is all that a writer gets back who has left the points out. */
+const several = (least: number) => {
+  const right = `write "points" with the names of ${String(least)} points or more`;
+  return z.array(name, right).min(least, right);
+};
+
+const thing = z.discriminatedUnion('kind', [
+  /** A line goes straight from point to point, a curve smoothly through them. */
+  z.object({ id: name, kind: z.enum(['line', 'curve']), points: several(2), look: text }),
+  z.object({ id: name, kind: z.literal('shape'), points: several(3), look: text }),
+  z.object({
+    id: name,
+    kind: z.enum(['circle', 'object']),
+    points: z.tuple([name], 'its middle is its one point: write it as "points": ["hub"]'),
+    size,
+    look: text,
+  }),
+  /** The sign between two lines; its corner is the second point, `size` its reach along each line. */
+  z.object({
+    id: name,
+    kind: z.literal('angle'),
+    points: z.tuple(
+      [name, name, name],
+      'write "points" as the end of one line, the corner and the end of the other',
+    ),
+    size,
+    look: text,
+  }),
+]);
+
+const ids = z.union([name, z.array(name).min(1)]).transform((one) => [one].flat());
+const target = z.union([place, name], { error: '"to" is [x, y] or the name of a point' });
+const when = {
+  /** Seconds from the start of the scene. */
+  at: z.number().min(0),
+  /** 0 only at 0: then it says where a thing stands before the scene is seen. */
+  seconds: z.number().min(0),
+  /** What the viewer sees and understands from it. */
+  reads: text,
+};
+const step = z.discriminatedUnion('do', [
+  /** With `stagger` each of them starts so many seconds after the one before it. */
+  z.object({
+    ...when,
+    do: z.enum(['appear', 'draw', 'leave']),
+    what: ids,
+    stagger: z.number().positive().optional(),
+  }),
+  z.object({ ...when, do: z.literal('point-out'), what: ids }),
+  /** `to` is where its middle goes, or "home"; `scale` is of its drawn size. */
+  z.object({
+    ...when,
+    do: z.literal('move'),
+    what: ids,
+    to: target.optional(),
+    scale: z.number().positive().optional(),
+  }),
+  z.object({
+    ...when,
+    do: z.literal('copy'),
+    what: name,
+    as: name,
+    to: target,
+    scale: z.number().positive().optional(),
+  }),
+  /** Degrees against the clock. */
+  z.object({ ...when, do: z.literal('turn'), what: ids, around: name, by: z.number() }),
+  /** Moves points, and with them all that is made of them; on a circle `to` is in degrees. */
+  z.object({
+    ...when,
+    do: z.literal('travel'),
+    what: ids,
+    to: z.union([z.number(), place, name], {
+      error: '"to" is degrees for a point on a circle, else [x, y] or the name of a point',
+    }),
+  }),
+]);
+
+const storyScene = z.object({
+  /** The number of the sentence it shows; 0 for a scene that only asks the question. */
+  says: z.number().int().min(0).default(0),
+  /** The words on screen. */
+  text,
+  /** What its sentence states, in symbols. */
+  formula: z.string().nullish(),
+  duration: z.number().positive(),
+});
+const storyShape = z.object({
+  title: text,
+  /** The whole explanation in full sentences; the last is the answer to the brief. */
+  explanation: z.array(text).min(2).max(8),
+  scenes: z.array(storyScene).min(1),
+});
+
+const pictureScene = z.object({
+  /** Only where a new picture starts: what is seen there. Nothing goes back to its place by it. */
+  first: z.array(name).nullish(),
+  /** The one main thing; several only when they are compared. */
+  main: z.array(name).min(1),
+  steps: z.array(step),
+  names: z.array(z.object({ text, of: name })).default([]),
+});
+const pictureShape = z.object({
+  /** What lies behind every scene, from the top of the frame to the bottom. */
+  place: text,
+  points: z.record(name, point),
+  /** Back to front. */
+  things: z.array(thing).min(1),
+  scenes: z.array(pictureScene).min(1),
+});
+
+/** Ids and starts are worked out, never written: so they cannot be wrong. */
+const scriptShape = z
+  .object({
+    ...storyShape.shape,
+    ...pictureShape.shape,
+    scenes: z.array(z.object({ ...storyScene.shape, ...pictureScene.shape })).min(1),
+  })
+  .transform((script) => {
+    let end = 0;
+    const scenes = script.scenes.map((scene, i) => {
+      const start = end;
+      // Seconds are typed by a model: 3.33 + 3.33 + 3.34 is 10.
+      end = Math.round((start + scene.duration) * 1000) / 1000;
+      return { id: `s${String(i + 1)}`, start, ...scene };
+    });
+    return { ...script, scenes };
+  });
+
+export type Place = z.infer<typeof place>;
+export type PointIs = z.infer<typeof point>;
+export type Extent = z.infer<typeof extent>;
+export type Thing = z.infer<typeof thing>;
+export type Step = z.infer<typeof step>;
+export type Story = z.infer<typeof storyShape>;
+export type Picture = z.infer<typeof pictureShape>;
+export type Script = z.infer<typeof scriptShape>;
+export type ScriptScene = Script['scenes'][number];
+
+/** The story and its picture as one script. */
+export const joined = (story: Story, picture: Picture): Script =>
+  scriptShape.parse({
+    ...story,
+    ...picture,
+    scenes: story.scenes.map((scene, i) => ({ ...scene, ...picture.scenes[i] })),
+  });
+
+/** What goes back to a writer: nothing when all of it is too little to be worth a call. */
+const worthACall = (found: Finding[]) =>
+  found.some(({ small }) => !small) ? found.map(({ exact }) => exact) : [];
+/** Of two answers the one with less of it is kept. */
+const weightOf = (found: Finding[]) =>
+  found.reduce((sum, { small }) => sum + (small ? 0.01 : 1), 0);
+/** One for the form, or for what cannot be built, and one for what a viewer would miss. */
+const RETURNS = 2;
+
+/** Writes the script in two calls, the story and then its picture, and saves it as plan.json. */
+export async function makeScript(options: {
+  model: Model;
+  run: Run;
+  brief: string;
+  seconds: number;
+  look: Look;
+}): Promise<Script> {
+  const { model, run, brief, seconds, look } = options;
+  const between = (n: number) => Math.min(10, Math.max(2, Math.round(n)));
+  const most = between(seconds / 3);
+  const numbers = {
+    ...FRAME,
+    ...limitsOf(look),
+    seconds,
+    fewest: between(seconds / 5),
+    most,
+    // A scene for each, and one more for the question.
+    sentences: Math.min(6, Math.max(2, most - 1)),
+  };
+  const story = await askJson({
+    model,
+    request: {
+      step: 'plan story',
+      system: guide('story', numbers),
+      messages: [{ role: 'user', content: `Brief: ${brief}` }],
+    },
+    schema: storyShape,
+    check: (answer) => storyFaults(answer, seconds),
+    wish: (answer) => worthACall(storyFindings(answer, look)),
+    weigh: (answer) => weightOf(storyFindings(answer, look)),
+    returns: RETURNS,
+    onCheck: run.addCheck,
+  });
+
+  const scenes = story.scenes.map((scene, i) => ({ id: `s${String(i + 1)}`, ...scene }));
+  const faults = (answer: Picture) =>
+    answer.scenes.length === scenes.length
+      ? pictureFaults(answer, () => joined(story, answer))
+      : [
+          `the story has ${String(scenes.length)} scenes, and the picture script has ${String(answer.scenes.length)}: give one for each, in the same order`,
+        ];
+  const findings = (answer: Picture) => pictureFindings(joined(story, answer), look);
+  const picture = await askJson({
+    model,
+    request: {
+      step: 'picture',
+      system: guide('picture', numbers),
+      messages: [
+        {
+          role: 'user',
+          content: `Brief: ${brief}\n\nThe story:\n${JSON.stringify({ ...story, scenes }, null, 1)}`,
+        },
+      ],
+    },
+    schema: pictureShape,
+    check: faults,
+    wish: (answer) => (faults(answer).length > 0 ? [] : worthACall(findings(answer))),
+    weigh: (answer) => weightOf(findings(answer)),
+    returns: RETURNS,
+    onCheck: run.addCheck,
+  });
+  const script = joined(story, picture);
+  saveScript(run.dir, script);
+  return script;
+}
+
+export function saveScript(dir: string, script: Script): void {
+  writeFileSync(path.join(dir, 'plan.json'), `${JSON.stringify(script, null, 2)}\n`);
+}
+
+/** Reads the plan.json of another run. What cannot be built is refused. */
+export function readScript(file: string): Script {
+  const refused = (why: string) => new Error(`${file} is no script:\n${why}`);
+  let json: unknown;
+  try {
+    json = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    throw refused(e instanceof Error ? e.message : String(e));
+  }
+  if (json instanceof Object && 'stage' in json)
+    throw refused('it is a plan in the form before #36');
+  const parsed = scriptShape.safeParse(json);
+  if (!parsed.success) throw refused(z.prettifyError(parsed.error));
+  const script = parsed.data;
+  const seconds = script.scenes.reduce((sum, { duration }) => sum + duration, 0);
+  const found = [...storyFaults(script, seconds), ...pictureFaults(script, () => script)];
+  if (found.length > 0) throw refused(found.join('\n'));
+  return script;
+}

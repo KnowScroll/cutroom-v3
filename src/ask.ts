@@ -26,6 +26,10 @@ interface Question<T> {
   check: (answer: T) => string[];
   /** The same, but it only costs one more call: an answer with nothing else wrong is never lost. */
   wish?: ((answer: T) => string[]) | undefined;
+  /** How much is wrong with an answer that can be used; else it is the number of wishes. */
+  weigh?: ((answer: T) => number) | undefined;
+  /** How many answers may go back, each for another kind of thing; else one. */
+  returns?: number | undefined;
   /** Gets the answer too when something is wrong with it. */
   onCheck: (entry: CheckEntry, refused?: string) => void;
 }
@@ -36,46 +40,71 @@ export class RefusedError extends Error {}
 export const gaveUp = (e: unknown): e is Error =>
   e instanceof RefusedError || e instanceof ModelError;
 
+/** What is wrong with the form of an answer. What lies in something with an id is named by it. */
+function formFaults({ issues }: z.ZodError, answer: unknown): string[] {
+  return issues.map(({ message, path }) => {
+    let at = answer;
+    let id = '';
+    for (const key of path) {
+      at = at instanceof Object ? (Reflect.get(at, key) as unknown) : undefined;
+      if (at instanceof Object && 'id' in at && typeof at.id === 'string') id = `"${at.id}": `;
+    }
+    return `${id}${message}${path.length > 0 ? `\n  at ${z.core.toDotPath(path)}` : ''}`;
+  });
+}
+
 /**
- * Asks the model and reads its answer. One that does not fit goes back once with the exact
- * findings; a second one that does not fit is a RefusedError that carries them, unless the first
- * could be used.
+ * Asks the model and reads its answer. One with something wrong goes back with the exact findings,
+ * at most once each for its form, for what cannot be used and for wishes. When no more may go back,
+ * the lightest answer that can be used is taken; without any it is a RefusedError.
  */
 export async function ask<T>(options: Question<T> & { read: (text: string) => unknown }) {
-  const { model, request, first, read, schema, check, wish, onCheck } = options;
+  const { model, request, first, read, schema, check, wish, weigh, returns = 1, onCheck } = options;
   const messages: Message[] = [...request.messages];
-  let usable: T | undefined;
-  for (let again = false; ; again = true) {
+  let best: { answer: T; weight: number } | undefined;
+  const wentBack = new Set<'form' | 'use' | 'wish'>();
+  for (;;) {
+    const again = wentBack.size > 0;
     const step: ModelRequest['step'] = again ? `${request.step} again` : request.step;
     let text: string;
     try {
       text = (again ? undefined : first) ?? (await model({ ...request, step, messages })).text;
     } catch (e) {
-      if (usable === undefined || !gaveUp(e)) throw e;
-      return usable;
+      if (!best || !gaveUp(e)) throw e;
+      return best.answer;
     }
 
-    let answer: T | undefined;
+    let written: unknown;
     let findings: string[];
     let wishes: string[] = [];
+    let wrong: 'form' | 'use' | 'wish' = 'form';
     try {
-      answer = schema.parse(read(text));
+      written = read(text);
+      const answer = schema.parse(written);
       findings = check(answer);
       wishes = wish?.(answer) ?? [];
+      wrong = findings.length > 0 ? 'use' : 'wish';
+      if (wrong === 'wish') {
+        const weight = weigh?.(answer) ?? wishes.length;
+        if (!best || weight <= best.weight) best = { answer, weight };
+      }
     } catch (e) {
-      if (e instanceof z.ZodError) findings = [z.prettifyError(e)];
+      if (e instanceof z.ZodError) findings = formFaults(e, written);
       else if (e instanceof SyntaxError) findings = [`the answer is not valid JSON: ${e.message}`];
       else throw e;
     }
     const all = [...findings, ...wishes];
     const ok = all.length === 0;
     onCheck({ step, seconds: 0, ok, findings: all }, ok ? undefined : text);
-    if (findings.length === 0) usable = answer;
-    if (usable !== undefined && (ok || again)) return usable;
-
-    if (again) {
-      throw new RefusedError(`the ${request.step} step was refused twice:\n${findings.join('\n')}`);
+    const isOver = wentBack.size >= returns || wentBack.has(wrong);
+    if (best && (ok || isOver)) return best.answer;
+    if (isOver) {
+      const times = wentBack.size > 1 ? 'three times' : 'twice';
+      throw new RefusedError(
+        `the ${request.step} step was refused ${times}:\n${findings.join('\n')}`,
+      );
     }
+    wentBack.add(wrong);
     messages.push({ role: 'assistant', content: text }, sentBack(all));
   }
 }

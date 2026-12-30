@@ -3,10 +3,13 @@ import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import { DEFAULT_MODEL, MODELS, resolveLlm } from './llm.ts';
 
-const STEPS = ['plan', 'choose', 'stage', 'scene', 'fix', 'look'] as const;
+const STEPS = ['plan', 'picture', 'choose', 'stage', 'scene', 'fix', 'look'] as const;
 export type Step = (typeof STEPS)[number];
 export type Level = 'off' | 'low' | 'medium' | 'high';
-/** How much the model thinks in each step; `fix` is a stage or a scene that was sent back. */
+/**
+ * How much the model thinks in each step. `picture` is the picture of a script, whose story is
+ * `plan`; `fix` is a stage or a scene that was sent back.
+ */
 export type Thinking = Record<Step, Level>;
 
 /**
@@ -17,6 +20,7 @@ export type Thinking = Record<Step, Level>;
  */
 export const NO_THINKING: Thinking = {
   plan: 'off',
+  picture: 'off',
   choose: 'off',
   stage: 'off',
   scene: 'off',
@@ -32,16 +36,21 @@ const LEVELS = new Map<string, Level>([
   ['high', 'high'],
 ]);
 
-/** Reads "all,look=off" from left to right: a later part wins over an earlier one. */
+/**
+ * Reads "all,look=off" from left to right: a later part wins over an earlier one. Where nothing is
+ * said of `picture` it thinks as `plan` does.
+ */
 const thinking = z
   .string()
   .default('')
   .transform((text, ctx): Thinking => {
     const levels = { ...NO_THINKING };
+    const withPlan: Step[] = /\bpicture\b/.test(text) ? ['plan'] : ['plan', 'picture'];
     for (const part of text.trim() === '' ? [] : text.split(',')) {
       const [, name, asked = 'on'] = /^(\w+)(?:=(\w+))?$/.exec(part.trim()) ?? [];
       const level = LEVELS.get(asked);
-      const steps = STEPS.filter((step) => name === 'all' || name === step);
+      const steps =
+        name === 'plan' ? withPlan : STEPS.filter((step) => name === 'all' || name === step);
       if (steps.length === 0 || level === undefined) {
         ctx.addIssue({
           code: 'custom',

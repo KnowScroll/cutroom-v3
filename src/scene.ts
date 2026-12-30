@@ -344,6 +344,8 @@ export async function writeScene(options: {
     // What a fix was told and still has is not worth another call.
     wish: (answer) =>
       pictureFindings(scene, answer, shared).filter((one) => !fix?.findings.includes(one)),
+    // But it counts when the better of two answers is kept.
+    weigh: (answer) => pictureFindings(scene, answer, shared).length,
     onCheck: run.addCheck,
   });
   const made = { id, ...code };
