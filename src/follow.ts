@@ -6,11 +6,10 @@ import { FPS, show } from './frame.ts';
 import type { Place, Script, Step, Thing } from './script.ts';
 import {
   after,
+  formOf,
   inOrder,
-  pathOf,
   pointsOf,
   px,
-  signOf,
   sizeOf,
   standing,
   stateAt,
@@ -24,6 +23,8 @@ import {
 export interface Shown {
   id: string;
   kind: Thing['kind'];
+  /** How many there are of it: all of them are one path. */
+  times: number;
   /** Whose drawing it shows: its own, or that of the thing it is a copy of. */
   drawing: string;
   /** The step that brings it; none when it is there at the start of the scene. */
@@ -103,19 +104,6 @@ function transformOf([a, b, e, f]: Pose, now?: Box, drawn: Box | undefined = now
   const turned = [a * wide, b * wide, -b * high, a * high].map((one) => show(one, 5));
   const moved = [a * right - b * down + e, b * right + a * down + f].map((one) => show(one, 3));
   return `matrix(${[...turned, ...moved].join(' ')})`;
-}
-
-/** The path of a thing that is made of points. A circle starts at its right and goes against the clock. */
-function formOf(state: State, id: string): string {
-  const { kind } = standing(state, id).thing;
-  const points = pointsOf(state, id);
-  if (kind === 'angle') return signOf(state, id);
-  if (kind !== 'circle' && kind !== 'object') return pathOf(kind, points);
-  const [x, y] = points[0] ?? [0, 0];
-  const [across, down] = sizeOf(state, id).map((one) => one / 2) as Place;
-  const [left, right] = [x - across, x + across].map((one) => `${px(one)} ${px(y)}`);
-  const half = `A${px(across)} ${px(down)} 0 0 0`;
-  return `M${String(right)}${half} ${String(left)}${half} ${String(right)}Z`;
 }
 
 /**
@@ -215,7 +203,8 @@ function sceneOf(
         to: by.map(([x, y]) => `translate(${px(x)} ${px(y)})`),
       };
       const own = carried ? [group] : [];
-      const one = { id, kind: thing.kind, drawing: drawings.get(id) ?? id, comes: step, carried };
+      const { kind, times: many = 1 } = thing;
+      const one = { id, kind, times: many, drawing: drawings.get(id) ?? id, comes: step, carried };
       if (thing.kind === 'object') {
         const drawn = boxes.get(one.drawing);
         const to = there.map((state) => transformOf(pose, boxIn(state, id), drawn));
@@ -283,7 +272,14 @@ export function followPoints(tl: Timeline, scenes: Follow[], fps: number): Eleme
   return scenes.flatMap(({ frames, parts }) => {
     const found = parts.flatMap(({ find, set, to }) => {
       const element = document.querySelector(find);
-      return element ? [{ element, set, to }] : [];
+      if (!element) return [];
+      // Each of many arrows is a path of its own in one group.
+      if (set === 'transform' || element.children.length === 0) return [{ element, set, to }];
+      const each = to.map((d) => d.split(/(?=M)/));
+      return [...element.children].map((one, i) => ({
+        ...{ element: one, set },
+        to: each.map((all) => all[i] ?? ''),
+      }));
     });
     const [from = 0, last = 0] = [frames[0], frames[frames.length - 1]];
     const follower = {

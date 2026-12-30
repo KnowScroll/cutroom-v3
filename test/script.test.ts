@@ -79,8 +79,11 @@ const RIGHT: Record<string, Changes> = {
   'lines that are compared meet, and are no boxes': { 'scenes.0.main': ['base', 'height'] },
   'a copy may stand inside another thing': {
     'scenes.1.steps.1': {
-      ...{ at: 2.6, seconds: 0.8, do: 'copy', what: 'pin', as: 'second', to: [450, 1000] },
+      ...{ at: 2.6, seconds: 0.6667, do: 'copy', what: 'pin', as: 'second', to: [450, 1000] },
       reads: 'a second pin',
+    },
+    'scenes.1.steps.2': {
+      ...{ at: 3.2667, seconds: 0.5, do: 'point-out', what: 'second', reads: 'it comes next' },
     },
   },
   'shapes with a common side are parts of one figure': {
@@ -90,6 +93,29 @@ const RIGHT: Record<string, Changes> = {
   },
   'the formula is no name as well': {
     'scenes.2.names': [{ text: 'area=b×h÷2', of: 'body' }],
+  },
+  'what a step brings in is not there before': {
+    'scenes.0.first': ['body', 'base', 'pin', 'height'],
+    'scenes.1.steps': [
+      ...[{ at: 0.4, seconds: 0.5, do: 'appear', what: 'base', reads: 'it comes in again' }],
+      ...[{ at: 1.4, seconds: 0.5, do: 'leave', what: 'pin', reads: 'it goes' }],
+      ...[{ at: 2.4, seconds: 0.5, do: 'appear', what: 'pin', reads: 'it comes back' }],
+    ],
+  },
+  'small ones around a thing keep apart from it, though it lies in their midst': {
+    ...{ 'points.middle': [450, 860], 'points.beside': [700, 860] },
+    ...{ 'things.4.points': ['middle'], 'things.4.size': [200, 200] },
+    'things.5': {
+      ...{ id: 'ring', kind: 'circle', points: ['beside'], size: [40, 40], look: 'a dot' },
+      ...{ times: 6, around: 'middle' },
+    },
+    'scenes.0.first': ['body', 'base', 'pin', 'ring'],
+    'scenes.0.main': ['pin', 'ring'],
+  },
+  'many may spread out of one spot': {
+    ...{ 'points.middle': [450, 900], 'points.out': [450, 900], 'things.4.points': ['out'] },
+    ...{ 'things.4.times': 8, 'things.4.around': 'middle', [step(2, 1, 'what')]: 'out' },
+    [step(2, 1, 'to')]: [620, 900],
   },
   'points may travel together': {
     'points.other': [500, 700],
@@ -201,8 +227,44 @@ const WRONG: [Changes, RegExp][] = [
     /"corner" was not in it/,
   ],
   [
-    { 'scenes.0.first': ['body', 'base', 'pin', 'height'] },
-    /"height" is seen before "draw" at 1 s/,
+    turned('top', 90, [{ at: 3, seconds: 0.5, do: 'appear', what: 'pin', reads: 'it comes in' }]),
+    /"pin" is there already when "appear" lets it come in at 3 s/,
+  ],
+  [
+    { 'things.1.times': 3, 'things.1.around': 'left', 'things.1.over': 90 },
+    /"base"\. All that is seen has x 130 to 770, y 440 to 1080/,
+  ],
+  [{ 'things.4.times': 20, 'things.4.by': [60, 0] }, /"pin"\. All that is seen has x 130 to 1432/],
+  [{ 'things.4.times': 8, 'things.4.around': 'top' }, /"pin": all of its "times" lie on one spot/],
+  [
+    {
+      ...{ 'things.4.times': 2, 'things.4.around': 'foot', 'things.4.over': 20 },
+      'scenes.1.steps': [
+        {
+          at: 0.5,
+          seconds: 0.5,
+          do: 'turn',
+          what: 'pin',
+          around: 'top',
+          by: 90,
+          reads: 'it turns',
+        },
+        {
+          at: 1.5,
+          seconds: 1,
+          do: 'travel',
+          what: 'left',
+          to: [130, 980],
+          reads: 'the foot rises',
+        },
+      ],
+    },
+    /"left" travels, and "pin", turned before as one piece, then goes another way/,
+  ],
+  [{ 'things.1.times': 3 }, /"base": "times" goes with either "around" or "by"/],
+  [
+    { 'things.4.kind': 'object', 'things.4.look': 'a burst of sparks' },
+    /"pin": an "object" is one solid thing/,
   ],
   [{ 'scenes.0.names': Array(4).fill({ text: 'base', of: 'base' }) }, /4 names, and 3 is the most/],
   [{ 'scenes.0.names.0.text': 'leg' }, /"leg" stands in no sentence/],
@@ -219,7 +281,10 @@ void test('the script the writers are shown passes the checks, and each kind of 
 });
 
 void test('story and picture are two calls, each may go back for its form and for what is found, and the better answer stays', async (t) => {
-  const kept = { 'scenes.0.names.0.text': 'leg' };
+  const kept = {
+    'scenes.0.names': Array.from('abcdefghijk', (one) => ({ text: `${one}xx`, of: 'base' })),
+    'scenes.1.main': ['pin'],
+  };
   const answers = [
     changed(story, { 'scenes.0.duration': 4 }),
     story,
@@ -253,7 +318,9 @@ void test('story and picture are two calls, each may go back for its form and fo
   assert.deepEqual(readScript(path.join(run.dir, 'plan.json')), made);
   assert.match(requests[1] ?? '', /the scenes are 14 s long together, and the reel is 15 s long/);
   assert.match(requests[3] ?? '', /"pin\\": its middle is its one point: write it as/);
-  assert.match(requests[4] ?? '', /leg\\" stands in no sentence/);
+  const told =
+    /s2: its main thing, \\"pin\\", is not seen.*?(?=\\n\\n)/.exec(requests[4] ?? '')?.[0] ?? '';
+  assert.equal(told.split('\\n').length, 10, 'what decides most is first, and ten go back');
   const log = JSON.parse(readFileSync(path.join(run.dir, 'log.json'), 'utf8')) as RunLog;
   assert.equal(log.kind, 'script');
   assert.deepEqual(
@@ -262,8 +329,8 @@ void test('story and picture are two calls, each may go back for its form and fo
       ['plan story', 1],
       ['plan story again', 0],
       ['picture', 1],
-      ['picture again', 1],
-      ['picture again', 2],
+      ['picture again', 13],
+      ['picture again', 14],
     ],
   );
 });
@@ -274,7 +341,9 @@ void test('a sketch has a picture for each moment, and one of the middle where a
   const script = scriptWith({ [step(3, 3, 'do')]: 'point-out', [step(3, 3, 'what')]: 'body' });
   const { page } = await sketchScript({
     ...{ dir: own, script, look },
-    findings: [{ scene: 's2', plain: 'It is <small>.', exact: 's2: 1 px', small: false }],
+    findings: [
+      { scene: 's2', plain: 'It is <small>.', exact: 's2: 1 px', small: false, most: false },
+    ],
     chrome: path.join(import.meta.dirname, 'fixtures/fake-chrome.ts'),
   });
   const of = (scene: string, count: number) =>

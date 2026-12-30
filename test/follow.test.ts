@@ -47,6 +47,10 @@ const script = (
         { id: 'flag', kind: 'object', points: ['top'], size: [80, 60], look: 'a flag' },
         { id: 'ring', kind: 'circle', points: ['left'], size: [200, 200], look: 'thin' },
         {
+          ...{ id: 'ways', kind: 'line', points: ['foot', 'right'], look: 'thin arrows' },
+          ...{ times: 3, by: [0, 60] },
+        },
+        {
           id: 'opening',
           kind: 'angle',
           points: ['east', 'left', 'rim'],
@@ -121,6 +125,19 @@ void test('what turns around a point on its way goes with that point, however it
   for (const call of js) assert.match(call, /svgOrigin: "220 1200"/);
 });
 
+void test('many alike are one path, and all of them follow a point', () => {
+  const made = script(['height'], {
+    steps: [{ at: 1, seconds: 1, do: 'travel', what: ['top'], to: [360, 900], reads }],
+  });
+  const things = made.things.map((one) =>
+    one.id === 'height' ? { ...one, times: 2, by: [100, 0] as [number, number] } : one,
+  );
+  const [scene] = followed({ ...made, things }, look);
+  const { to = [] } = scene?.follow?.parts.find(({ find }) => find === '#s1-height-shape') ?? {};
+  assert.equal(to[0], 'M360 700L360 1200M460 700L460 1200');
+  assert.equal(to.at(-1), 'M360 900L360 1200M460 900L460 1200');
+});
+
 void test('a call says where a thing goes when that is where it began', () => {
   const { js } = callsIn(
     ['flag'],
@@ -150,6 +167,7 @@ void test('the page shows the same at a moment whichever way it got there', () =
   const written = new Map<string, string>();
   const document = {
     querySelector: (find: string) => ({
+      children: [],
       setAttribute: (_: string, value: string) => written.set(find, value),
     }),
   };
@@ -177,7 +195,7 @@ void test('the page brings the start of a scene, its copies and its names', () =
     rmSync(dir, { recursive: true, force: true });
   });
   const made = script(
-    ['body'],
+    ['body', 'ways'],
     {
       steps: [
         { at: 0.5, seconds: 1, do: 'move', what: ['body'], to: [540, 1000], scale: 0.5, reads },
@@ -210,6 +228,7 @@ void test('the page brings the start of a scene, its copies and its names', () =
         svg: '<polygon class="ink" id="body-shape" fill="var(--hero)" points="1,2 3,4 5,6"></polygon>',
       },
       { id: 'height', svg: '<line id="height-shape" class="thick" x1="4" y1="5"/>' },
+      { id: 'ways', svg: '<path id="ways-shape" class="arrow" d="M1 2L3 4"/>' },
     ],
   });
   const lineOf = (start: string) => page.split('\n').find((line) => line.startsWith(start));
@@ -229,6 +248,11 @@ void test('the page brings the start of a scene, its copies and its names', () =
   assert.match(
     lineOf('<g id="s2-height"') ?? '',
     /^<g id="s2-height"><g [^>]*><path id="s2-height-shape" class="draw thick" fill="none"/,
+  );
+  // A path has one head, so of many arrows each is a path.
+  assert.match(
+    lineOf('<g id="s1-ways"') ?? '',
+    /<g id="s1-ways-shape" class="arrow" fill="none">(<path pathLength="100" d="M[^M]*"\/>){3}<\/g>/,
   );
   // A name comes with its part.
   assert.equal(

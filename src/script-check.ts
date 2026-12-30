@@ -1,15 +1,18 @@
 import type { Look } from './page.ts';
 import { FRAME } from './frame.ts';
 import { linesOf, roomOf, wideOf } from './room.ts';
-import type { Picture, Place, Script, Step, Story } from './script.ts';
+import type { Picture, Place, Script, Step, Story, Thing } from './script.ts';
 import {
   after,
   boxOf,
   cornersOf,
   distance,
+  eachBox,
+  eachOf,
   endOf,
   inOrder,
   pointsOf,
+  put,
   radians,
   scaleOf,
   sizeOf,
@@ -35,8 +38,15 @@ export interface Finding {
   exact: string;
   /** So little that it does not send a script back by itself. */
   small: boolean;
+  /** It breaks the scene: what is said first when a script goes back (hf-review.md, P0). */
+  most: boolean;
 }
-type Say = (scene: string | undefined, plain: string, exact: string, small?: boolean) => void;
+type Say = (
+  scene: string | undefined,
+  plain: string,
+  exact: string,
+  weight?: 'most' | 'small',
+) => void;
 
 /** Of the shorter side of the room for the picture: a guess. It was 620 of 820 px before. */
 const MAIN = 0.75;
@@ -62,6 +72,11 @@ const MOST_STEPS = 4;
  * scripts. HyperFrames takes a third of the motion out of a film that feels busy (hf-review.md).
  */
 const MOVING = 0.45;
+/**
+ * What an object's look says when it is no one thing: a guess, and only for English. In the first
+ * real scripts the explanation itself was hidden in such an object.
+ */
+const MANY = /\b(burst|swarm|cloud|fan|stream|spray|shower)s? of (?!(an?|the)\b)/i;
 /** Of the scenes, those that may start another picture: a guess. The first script to do it had 5 of 8. */
 const NEW_PICTURES = 0.5;
 /** In px: a guess. Nobody saw the 37 px that run 18 began with; the least in run 17 was 206. */
@@ -89,15 +104,22 @@ const px = (n: number) => String(Math.round(n));
 const sec = (n: number) => String(Math.round(n * 100) / 100);
 const named = (ids: Iterable<string>) => Array.from(ids, (id) => `"${id}"`).join(', ');
 const at = ([x, y]: Place) => `(${px(x)}, ${px(y)})`;
+/** One alone as wide as the frame is a part of the place; many small ones in a row are not. */
+const isPlace = (state: State, id: string) =>
+  eachBox(state, id).every((one) => wideHigh(one)[0] >= FRAME.width);
+/** The points that say where a thing is; of many also the one that they stand around. */
+const hangsOn = ({ points, around }: Thing): string[] =>
+  around === undefined ? points : [...points, around];
 const wideHigh = ({ left, right, top, bottom }: Sides): Place => [right - left, bottom - top];
 const range = ({ left, right, top, bottom }: Sides) =>
   `x ${px(left)} to ${px(right)}, y ${px(top)} to ${px(bottom)}`;
 const listOf = () => {
   const found: Finding[] = [];
-  const say: Say = (scene, plain, what, small = false) => {
+  const say: Say = (scene, plain, what, weight) => {
     const exact = `${scene ? `${scene}: ` : ''}${what}`;
     // Steps that go back and forth have the same thing wrong with them each time.
-    if (!found.some((one) => one.exact === exact)) found.push({ scene, plain, exact, small });
+    if (found.some((one) => one.exact === exact)) return;
+    found.push({ scene, plain, exact, small: weight === 'small', most: weight === 'most' });
   };
   return { found, say };
 };
@@ -167,19 +189,24 @@ export function storyFindings({ explanation, scenes }: Story, look: Look): Findi
     const id = `s${String(i + 1)}`;
     if (says > 0 && says < told) {
       const exact = `it says sentence ${String(says)} after sentence ${String(told)}: tell them in their order`;
-      say(id, 'The explanation is told in the wrong order.', exact);
+      say(id, 'The explanation is told in the wrong order.', exact, 'most');
     }
     told = Math.max(told, says);
     const count = text.trim().split(/\s+/).length;
     const need = TO_READ + A_WORD * count;
     if (duration < need - 0.001) {
       const exact = `${String(count)} words need ${sec(need)} s, and the scene has ${sec(duration)} s`;
-      say(id, 'There is too little time to read the words.', exact, need - duration <= LITTLE);
+      say(
+        id,
+        'There is too little time to read the words.',
+        exact,
+        need - duration <= LITTLE ? 'small' : 'most',
+      );
     }
     const taken = linesOf(text, label.size, words.right - words.left - BOARD).length;
     if (taken > lines) {
       const exact = `its words take ${String(taken)} lines, and there is room for ${String(lines)}: use fewer`;
-      say(id, 'The words do not fit into their box.', exact);
+      say(id, 'The words do not fit into their box.', exact, 'most');
     }
     const [wide, most] = [wideOf(formula ?? '', symbols.size), line.right - line.left - BOARD];
     if (formula?.includes(';')) {
@@ -187,7 +214,7 @@ export function storyFindings({ explanation, scenes }: Story, look: Look): Findi
       say(id, 'Two formulas stand in one line.', exact);
     } else if (wide > most) {
       const exact = `"${formula ?? ''}" is about ${px(wide)} px wide, and its line holds ${px(most)}: write it shorter`;
-      say(id, 'The formula is too long for its line.', exact);
+      say(id, 'The formula is too long for its line.', exact, 'most');
     }
     if (text.includes('=')) {
       const exact = 'the equation belongs in "formula" only: "text" says it in words';
@@ -202,11 +229,11 @@ export function storyFindings({ explanation, scenes }: Story, look: Look): Findi
   for (const [i, sentence] of explanation.entries()) {
     if (scenes.some(({ says }) => says === i + 1)) continue;
     const exact = `no scene says sentence ${String(i + 1)} of the explanation, "${sentence}"`;
-    say(undefined, `A step of the explanation is never shown: "${sentence}"`, exact);
+    say(undefined, `A step of the explanation is never shown: "${sentence}"`, exact, 'most');
   }
   if (scenes.at(-1)?.says !== explanation.length) {
     const exact = 'the last scene must say the last sentence of the explanation, the answer';
-    say(undefined, 'The reel does not end with the answer.', exact);
+    say(undefined, 'The reel does not end with the answer.', exact, 'most');
   }
   return found;
 }
@@ -235,7 +262,15 @@ function missing({ points, things, scenes }: Picture): string[] {
     const sizes = 'size' in thing ? thing.size.filter((one) => Array.isArray(one)).flat() : [];
     const all = [...thing.points, ...sizes];
     from.set(`circle ${thing.id}`, all);
-    for (const one of all) needPoint(one, `"${thing.id}"`);
+    const { id, kind, times, around, by } = thing;
+    for (const one of around === undefined ? all : [...all, around]) needPoint(one, `"${id}"`);
+    if (times && (kind === 'object' || kind === 'angle')) {
+      found.push(
+        `"${id}" is an "${kind}", and "times" is for a line, a curve, a shape or a circle`,
+      );
+    } else if ([around, by].filter(Boolean).length !== (times ? 1 : 0)) {
+      found.push(`"${id}": "times" goes with either "around" or "by", and these only with "times"`);
+    }
   }
   for (const [name, is] of Object.entries(points)) {
     if (Array.isArray(is)) continue;
@@ -267,7 +302,7 @@ function missing({ points, things, scenes }: Picture): string[] {
       const by = `step ${String(steps.indexOf(step) + 1)} of ${id}`;
       for (const one of thingsIn(step)) {
         const from = there.get(one) ?? 0;
-        if (step.at >= from) needThing(one, by);
+        if (step.at > from - 0.001) needThing(one, by);
         else {
           found.push(
             `${by} takes the copy "${one}" at ${sec(step.at)} s, and it is there at ${sec(from)} s`,
@@ -323,7 +358,7 @@ export function pictureFaults(picture: Picture, script: () => Script): string[] 
       if (step.to === 'home') return false;
       const from = stateAt(one, Math.max(step.at, other.at));
       const [was, is] = [from, after(from, other)].map((state) => [
-        ...thingsIn(step).map((id) => [pointsOf(state, id), sizeOf(state, id)]),
+        ...thingsIn(step).map((id) => [eachOf(state, id), sizeOf(state, id)]),
         typeof step.to === 'string' ? where(state, step.to) : [],
       ]);
       return JSON.stringify(was) !== JSON.stringify(is);
@@ -388,9 +423,11 @@ function openAngles({ scene, moments }: SceneStates, told: Set<string>, say: Say
     const seen = Array.from(state.seen, (id) => standing(state, id).thing);
     const pieces = seen.flatMap(({ id, kind }) => {
       if (kind !== 'line' && kind !== 'shape') return [];
-      const points = pointsOf(state, id);
-      const ends = kind === 'shape' ? [...points.slice(1), ...points.slice(0, 1)] : points.slice(1);
-      return ends.map((end, i): [Place, Place] => [points[i] ?? end, end]);
+      return eachOf(state, id).flatMap((points) => {
+        const ends = points.slice(1);
+        if (kind === 'shape') ends.push(...points.slice(0, 1));
+        return ends.map((end, i): [Place, Place] => [points[i] ?? end, end]);
+      });
     });
     // How an object is drawn is its builder's: whatever stands at one is taken to be right.
     const boxes = seen.flatMap(({ id, kind }) => (kind === 'object' ? [boxOf(state, [id])] : []));
@@ -448,7 +485,7 @@ function besideRim({ points, things }: Script, start: State, say: Say): void {
 function tornBy(step: Step, before: State, scene: string, say: Say): void {
   if (step.do !== 'turn') return;
   const own = step.what.map((id) => standing(before, id)).filter(({ kept }) => !kept);
-  const turned = new Set<string>(own.flatMap(({ thing }) => thing.points));
+  const turned = new Set<string>(own.flatMap(({ thing }) => hangsOn(thing)));
   const [x, y] = where(before, step.around);
   /** Where a point is after a part of the turn, if it goes along. */
   const then = (name: string, part: number): Place => {
@@ -474,7 +511,7 @@ function tornBy(step: Step, before: State, scene: string, say: Say): void {
     }
     const left = [...before.seen].filter((id) => {
       const { thing, kept } = standing(before, id);
-      return !kept && !step.what.includes(id) && thing.points.some((one) => one === name);
+      return !kept && !step.what.includes(id) && hangsOn(thing).includes(name);
     });
     if (left.length === 0) continue;
     const off = Math.max(...parts.map((part) => distance(then(name, part), where(before, name))));
@@ -484,7 +521,7 @@ function tornBy(step: Step, before: State, scene: string, say: Say): void {
   if (!worst || worst.off <= LOOSE) return;
   const plain = `Lines that belong together come apart, because this turns as one stiff piece: ${named(step.what)}.`;
   const exact = `it turns ${named(step.what)} as one piece, and ${worst.why}, by ${px(worst.off)} px: let ${named(worst.instead)} travel instead, and all that is made of it follows`;
-  say(scene, plain, exact);
+  say(scene, plain, exact, 'most');
 }
 
 /** A travel that takes along what has been turned: that goes in the direction it is turned to. */
@@ -493,10 +530,9 @@ function aside(step: Step, before: State, scene: string, say: Say): void {
   const done = after(before, step);
   const off = [...before.seen].flatMap((id) => {
     const { thing, pose, kept } = standing(before, id);
-    const [from, to] = [pointsOf(before, id), pointsOf(done, id)];
-    const ways = thing.points.map((name, i): number => {
+    const ways = hangsOn(thing).map((name): number => {
       const [a, b] = [where(before, name), where(done, name)];
-      const [c, d] = [from[i] ?? a, to[i] ?? b];
+      const [c, d] = [put(pose, a), put(pose, b)];
       const large = scaleOf(pose);
       return distance([d[0] - c[0], d[1] - c[1]], [large * (b[0] - a[0]), large * (b[1] - a[1])]);
     });
@@ -505,7 +541,7 @@ function aside(step: Step, before: State, scene: string, say: Say): void {
   if (off.length === 0) return;
   const plain = `This goes another way than it should, because it was turned before: ${named(off)}.`;
   const exact = `${named(step.what)} travels, and ${named(off)}, turned before as one piece, then goes another way: end the travel before the turn or with it, or let points on a circle travel in place of the turn`;
-  say(scene, plain, exact);
+  say(scene, plain, exact, 'most');
 }
 
 /** The box around a line says little about where the line is, and how wide a name on it may be. */
@@ -517,8 +553,9 @@ function folded(step: Step, before: State, scene: string, say: Say): void {
   const done = after(before, step);
   const flat = [...before.seen].filter((id) => {
     const { thing, kept } = standing(before, id);
-    const hangsOn: unknown[] = [thing.points, 'size' in thing ? thing.size : []].flat(2);
-    const own = kept ? [] : step.what.filter((name) => hangsOn.includes(name));
+    const sizes: unknown[] = 'size' in thing ? thing.size.flat() : [];
+    const own = step.what.filter((name) => hangsOn(thing).includes(name) || sizes.includes(name));
+    if (kept) return false;
     const apart = (state: State, a: string, b: string) =>
       distance(where(state, a), where(state, b));
     return own.some((a, i) =>
@@ -527,7 +564,7 @@ function folded(step: Step, before: State, scene: string, say: Say): void {
   });
   if (flat.length === 0) return;
   const exact = `${named(step.what)} all travel to one and the same place, so ${named(flat)} folds up: let "move" take a whole thing somewhere, or give each point a travel of its own`;
-  say(scene, `This shrinks to nothing: ${named(flat)}.`, exact);
+  say(scene, `This shrinks to nothing: ${named(flat)}.`, exact, 'most');
 }
 
 /** Two shapes that have a corner in common, and not all of them: parts of one figure. */
@@ -560,13 +597,13 @@ function mainOf(one: SceneStates, look: Look, say: Say): void {
   const seen = main.filter((one) => last.seen.has(one));
   if (seen.length === 0) {
     const exact = `its main thing, ${named(main)}, is not seen when the scene ends`;
-    say(id, 'What the scene is about cannot be seen at its end.', exact);
+    say(id, 'What the scene is about cannot be seen at its end.', exact, 'most');
     return;
   }
   const [width, height] = wideHigh(boxOf(last, seen));
   if (Math.max(width, height) < least - 1) {
     const exact = `${named(seen)} ${seen.length > 1 ? 'together have' : 'has'} ${px(width)} by ${px(height)} px: the longer side is ${px(least)} at least. What is beside it can leave, shrink or move; a small part is not "main", but the whole that it belongs to`;
-    say(id, 'What the scene is about is too small.', exact);
+    say(id, 'What the scene is about is too small.', exact, 'most');
   }
   if (main.length > 1) {
     const long = (one: string) => Math.max(...wideHigh(boxOf(last, [one])));
@@ -603,25 +640,26 @@ function mainOf(one: SceneStates, look: Look, say: Say): void {
   const pairs = new Map<string, { apart: number; both: string[]; exact: string }>();
   for (const { at: now, state } of calm) {
     const all = main.filter(
-      (one) =>
-        state.seen.has(one) &&
-        fillsItsBox(standing(state, one)) &&
-        wideHigh(boxOf(state, [one]))[0] < FRAME.width,
+      (one) => state.seen.has(one) && fillsItsBox(standing(state, one)) && !isPlace(state, one),
     );
     for (const [i, one] of all.entries()) {
       for (const other of all.slice(i + 1)) {
-        const [a, b] = [boxOf(state, [one]), boxOf(state, [other])];
         if (meet(state, one, other)) continue;
-        const beside = Math.max(a.left - b.right, b.left - a.right);
-        const above = Math.max(a.top - b.bottom, b.top - a.bottom);
-        // Corner to corner they are told apart, as the squares on two sides of a figure are.
-        if (Math.min(beside, above) > -LOOSE) continue;
-        const apart = Math.max(beside, above);
         const both = [one, other];
         const key = both.join(' ');
-        if (apart > gap - 0.5 || apart >= (pairs.get(key)?.apart ?? Infinity)) continue;
-        const exact = `at ${sec(now)} s "${one}" has ${range(a)} and "${other}" ${range(b)}`;
-        pairs.set(key, { apart, both, exact });
+        const boxes = eachBox(state, other);
+        for (const [a, b] of eachBox(state, one).flatMap((a) =>
+          boxes.map((b) => [a, b] as const),
+        )) {
+          const beside = Math.max(a.left - b.right, b.left - a.right);
+          const above = Math.max(a.top - b.bottom, b.top - a.bottom);
+          // Corner to corner they are told apart, as the squares on two sides of a figure are.
+          if (Math.min(beside, above) > -LOOSE) continue;
+          const apart = Math.max(beside, above);
+          if (apart > gap - 0.5 || apart >= (pairs.get(key)?.apart ?? Infinity)) continue;
+          const exact = `at ${sec(now)} s "${one}" has ${range(a)} and "${other}" ${range(b)}`;
+          pairs.set(key, { apart, both, exact });
+        }
       }
     }
   }
@@ -656,8 +694,7 @@ function outside(all: SceneStates[], look: Look, say: Say): void {
       if (i === moments.length) resting = out.size;
       for (const id of state.seen) {
         const box = boxOf(state, [id]);
-        // As wide as the frame it is a part of the place.
-        if (wideHigh(box)[0] >= FRAME.width) continue;
+        if (isPlace(state, id)) continue;
         boxes.push(box);
         // As HyperFrames does it for texts: by the bands that the box is in.
         const beside = [upper, lower].some(
@@ -690,7 +727,7 @@ function outside(all: SceneStates[], look: Look, say: Say): void {
   }
   for (const [exact, { scenes, plain }] of found) {
     const more = scenes.length > 1 ? `(and ${scenes.slice(1).join(', ')}) ` : '';
-    say(scenes[0], plain, more + exact);
+    say(scenes[0], plain, more + exact, 'most');
   }
 }
 
@@ -782,14 +819,19 @@ function timesOf(one: SceneStates, before: SceneStates | undefined, isLast: bool
     const still = to - from;
     if (still > LONGEST_STILL + 0.001) {
       const exact = `nothing moves from ${sec(from)} to ${sec(to)} s, and ${sec(LONGEST_STILL)} s is the most`;
-      say(id, `Nothing moves for ${sec(still)} seconds.`, exact, still <= LONGEST_STILL + LITTLE);
+      say(
+        id,
+        `Nothing moves for ${sec(still)} seconds.`,
+        exact,
+        still <= LONGEST_STILL + LITTLE ? 'small' : undefined,
+      );
     }
   }
   const [still, need] = [duration - (all.at(-1)?.from ?? 0), isLast ? LAST_STILL : STILL];
   if (still < need - 0.001) {
     const plain = 'The picture moves almost to the end: there is no time to take it in.';
     const exact = `it stands still for ${sec(still)} s at its end, and ${sec(need)} s is the least: let its last step end by ${sec(duration - need)} s`;
-    say(id, plain, exact, need - still <= LITTLE);
+    say(id, plain, exact, need - still <= LITTLE ? 'small' : undefined);
   }
 
   const start = stateAt(one, 0).seen;
@@ -799,8 +841,8 @@ function timesOf(one: SceneStates, before: SceneStates | undefined, isLast: bool
   // The first frame is what people see before they play a reel.
   if (start.size === 0 && !(before && soon)) {
     const later = before ? `, or let it come within ${sec(FIRST_SIGHT)} s` : '';
-    const exact = `nothing is seen at its start: name in "first" what is${later}`;
-    say(id, 'The scene begins with nothing to see.', exact);
+    const exact = `nothing is seen at its start: name in "first" what is there, and let no step bring it in${later}`;
+    say(id, 'The scene begins with nothing to see.', exact, 'most');
   }
   const old = before && stateAt(before, before.scene.duration).seen;
   const fresh = (first ?? []).filter((thing) => !old?.has(thing));
@@ -812,7 +854,7 @@ function timesOf(one: SceneStates, before: SceneStates | undefined, isLast: bool
     if (step.do !== 'appear' && step.do !== 'draw') continue;
     const already = step.what.filter((thing) => stateAt(one, step.at).seen.has(thing));
     if (already.length === 0) continue;
-    const exact = `${named(already)} is seen before "${step.do}" at ${sec(step.at)} s: leave it out of "first", or leave out the step`;
+    const exact = `${named(already)} is there already when "${step.do}" lets it come in at ${sec(step.at)} s: leave out the step, or let it "leave" before`;
     say(id, `Already there when it comes in: ${named(already)}.`, exact);
   }
 }
@@ -882,6 +924,33 @@ export function pictureFindings(script: Script, look: Look): Finding[] {
   if (start) besideRim(script, stateAt(start, 0), say);
   outside(all, look, say);
   busyOf(all, say);
+  const loose = script.things.filter(({ kind, look }) => kind === 'object' && MANY.test(look));
+  if (loose.length > 0) {
+    const exact = `${named(loose.map(({ id }) => id))}: an "object" is one solid thing. What spreads, flows or is there many times is a "line", a "curve" or a "circle" with "times"`;
+    say(
+      undefined,
+      'Something with many parts is one drawing, so nothing says where they are or how they move.',
+      exact,
+    );
+  }
+  // Many that spread out of one spot are a good movement: so only what never leaves it.
+  const stacked = script.things.filter(({ id, times }) => {
+    const seen = all.flatMap(({ moments }) => moments.filter(({ state }) => state.seen.has(id)));
+    const alike = seen.every(({ state }) => {
+      const [one = [], next = []] = eachOf(state, id);
+      return one.every((at, i) => distance(at, next[i] ?? at) <= LOOSE);
+    });
+    return times && seen.length > 0 && alike;
+  });
+  if (stacked.length > 0) {
+    const exact = `${named(stacked.map(({ id }) => id))}: all of its "times" lie on one spot. Its own point is beside the one it is "around", and "over" or "by" is not 0`;
+    say(
+      undefined,
+      `Only one is seen of many: ${named(stacked.map(({ id }) => id))}.`,
+      exact,
+      'most',
+    );
+  }
   const told = new Set<string>();
   for (const [i, one] of all.entries()) {
     mainOf(one, look, say);

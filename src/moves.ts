@@ -9,6 +9,7 @@ import type { Place, Step } from './script.ts';
 import {
   after,
   boxOf,
+  eachOf,
   endOf,
   half,
   pointsOf,
@@ -242,7 +243,7 @@ function told(step: Step, one: SceneStates): string {
     }
     case 'travel': {
       const form = (state: State, id: string) =>
-        JSON.stringify([pointsOf(state, id), boxOf(state, [id])]);
+        JSON.stringify([eachOf(state, id), boxOf(state, [id])]);
       const redrawn = [...before.seen].filter((id) => form(before, id) !== form(done, id));
       const along = typeof step.to === 'number' ? ' along its circle' : '';
       const ways = step.what.map(

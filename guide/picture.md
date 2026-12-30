@@ -12,8 +12,10 @@ Points and things
    - `{ "x": "<point>", "y": "<point>" }`, as far across as the one and as far down as the other
 5. `things` are listed from back to front. `look` gives what makes a thing known without a name: its outline, parts and material, and a colour only where it matters. What has a name or moves alone is a thing of its own. `kind` is one of these:
    - `line` goes straight from point to point, `curve` smoothly through them: a wave goes through its crests and troughs. `shape` is closed and filled.
-   - `circle` and `object`, which is anything else, have their middle as the one point in their list and a `size`, `[width, height]`: `"points": ["hub"], "size": [520, 520]`. In place of a number, `["hub", "rim"]` is as long as from one point to the other.
+   - `circle` and `object` have their middle as the one point in their list and a `size`, `[width, height]`: `"points": ["hub"], "size": [520, 520]`. In place of a number, `["hub", "rim"]` is as long as from one point to the other.
+   - An `object` is one solid thing that is known by its outline, and nothing is known of its parts. So what spreads, flows, points or joins is a `line` or a `curve` of its own, and small things in great number are a `circle` that is there many times.
    - `angle` is the sign between two lines: `points` are the end of one, the corner and the end of the other, `size` how far it reaches along each.
+   - Many alike, 60 at most, are one thing: `"points": ["tip"], "times": 8` with either `"around": "hub"`, evenly turned around another point, against the clock and, with `"over": 120`, over so many degrees only, or `"by": [60, 0]`, each so much further on. Its points are those of the first. They have one id: they come, move and are compared together. An `object` or an `angle` cannot be many.
 6. All that is seen stays inside x {{left}} to {{right}} and y {{top}} to {{bottom}}, below y {{bend}} only to x {{rightBelow}}, and in a scene with a formula it ends at y {{bottomFormula}}. The apps cover the rest; only the place goes on there.
 
 Scenes

@@ -100,7 +100,7 @@ const VALUE = `\\s*=\\s*(?:"[^"]*"|'[^']*')`;
 const RUN = `d|points|x|y|[xy][12]|[cr][xy]|r|width|height|pathLength`;
 
 /** Gives the one element that a thing of points is made of its path, whatever shape it was drawn as. */
-function shaped(svg: string, id: string, { kind, d = '', comes }: Shown): string {
+function shaped(svg: string, id: string, { kind, times, d = '', comes }: Shown): string {
   const isOpen = kind === 'line' || kind === 'curve' || kind === 'angle';
   const isDrawn = comes?.do === 'draw';
   const own = new RegExp(
@@ -115,7 +115,15 @@ function shaped(svg: string, id: string, { kind, d = '', comes }: Shown): string
     const named = has.test(kept) ? kept.replace(has, '$&draw ') : `${kept} class="draw"`;
     // What is drawn is filled when its outline is there.
     const fill = isOpen ? ' fill="none"' : isDrawn ? ' fill-opacity="0"' : '';
-    return `<path${(isDrawn ? named : kept).trimEnd()}${fill} pathLength="100" d="${d}"/>`;
+    const all = `${(isDrawn ? named : kept).trimEnd()}${fill}`;
+    // A path has one head, at its last point. So each of many arrows is a path of its own, and has
+    // from the group around them what is written there and what a call sets.
+    if (times > 1 && /\sclass\s*=\s*["'][^"']*\barrow\b/.test(all)) {
+      const each = d.split(/(?=M)/).map((one) => `<path pathLength="100" d="${one}"/>`);
+      return `<g${all}>${each.join('')}</g>`;
+    }
+    // The dashes begin anew with each of many, which are all as long, so they are drawn together.
+    return `<path${all} pathLength="${String(100 * times)}" d="${d}"/>`;
   });
 }
 

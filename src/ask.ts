@@ -26,6 +26,8 @@ interface Question<T> {
   check: (answer: T) => string[];
   /** The same, but it only costs one more call: an answer with nothing else wrong is never lost. */
   wish?: ((answer: T) => string[]) | undefined;
+  /** So many wishes go back at once, the first ones; the log has all of them. */
+  most?: number | undefined;
   /** How much is wrong with an answer that can be used; else it is the number of wishes. */
   weigh?: ((answer: T) => number) | undefined;
   /** How many answers may go back, each for another kind of thing; else as the step is set. */
@@ -59,7 +61,7 @@ function formFaults({ issues }: z.ZodError, answer: unknown): string[] {
  * the lightest answer that can be used is taken; without any it is a RefusedError.
  */
 export async function ask<T>(options: Question<T> & { read: (text: string) => unknown }) {
-  const { model, request, first, read, schema, check, wish, weigh, onCheck } = options;
+  const { model, request, first, read, schema, check, wish, most, weigh, onCheck } = options;
   const returns = options.returns ?? model.returns?.(request.step) ?? 1;
   const messages: Message[] = [...request.messages];
   let best: { answer: T; weight: number } | undefined;
@@ -106,7 +108,10 @@ export async function ask<T>(options: Question<T> & { read: (text: string) => un
       );
     }
     wentBack.add(wrong);
-    messages.push({ role: 'assistant', content: text }, sentBack(all));
+    messages.push(
+      { role: 'assistant', content: text },
+      sentBack([...findings, ...wishes.slice(0, most)]),
+    );
   }
 }
 

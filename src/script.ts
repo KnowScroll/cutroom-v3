@@ -15,6 +15,7 @@ import {
   storyFindings,
   type Finding,
 } from './script-check.ts';
+import { inOrder, thingsIn } from './states.ts';
 
 const name = z.string().regex(/^[a-z][\w-]*$/i, 'use letters, digits and "-", a letter first');
 /** Of a thing or a copy. The page gives these ids to something of its own. */
@@ -54,6 +55,17 @@ const several = (least: number) => {
   return z.array(name, right).min(least, right);
 };
 
+/**
+ * One thing that is there `times` times: evenly turned `around` a point, over `over` degrees where
+ * that is not the whole round, or each `by` so much further on. It is made of its first one.
+ */
+const many = {
+  /** The most is a guess: each of them is drawn at every frame. */
+  times: z.number().int().min(2).max(60).optional(),
+  around: name.optional(),
+  over: z.number().min(-360).max(360).optional(),
+  by: place.optional(),
+};
 const thing = z.discriminatedUnion('kind', [
   /** A line goes straight from point to point, a curve smoothly through them. */
   z.object({
@@ -61,14 +73,16 @@ const thing = z.discriminatedUnion('kind', [
     kind: z.enum(['line', 'curve']),
     points: several(2),
     look: text,
+    ...many,
   }),
-  z.object({ id: thingName, kind: z.literal('shape'), points: several(3), look: text }),
+  z.object({ id: thingName, kind: z.literal('shape'), points: several(3), look: text, ...many }),
   z.object({
     id: thingName,
     kind: z.enum(['circle', 'object']),
     points: z.tuple([name], 'its middle is its one point: write it as "points": ["hub"]'),
     size,
     look: text,
+    ...many,
   }),
   /** The sign between two lines; its corner is the second point, `size` its reach along each line. */
   z.object({
@@ -80,6 +94,7 @@ const thing = z.discriminatedUnion('kind', [
     ),
     size,
     look: text,
+    ...many,
   }),
 ]);
 
@@ -155,13 +170,43 @@ const pictureScene = z.object({
   steps: z.array(step),
   names: z.array(z.object({ text, of: name })).default([]),
 });
+/**
+ * What a step brings in is not there before, whether `first` names it or the scene before left it.
+ * Only what a step uses earlier is there from the start: it leaves and comes back.
+ */
+function withoutComing<T extends Pick<z.infer<typeof pictureScene>, 'first' | 'steps'>>(
+  scenes: T[],
+): T[] {
+  let left: string[] = [];
+  return scenes.map((scene) => {
+    const steps = scene.steps.toSorted((a, b) => a.at - b.at);
+    const brings = (step: Step) => {
+      if (step.do === 'copy') return [step.as];
+      return step.do === 'appear' || step.do === 'draw' ? step.what : [];
+    };
+    const comes = (id: string) => {
+      const step = steps.find((one) => [...brings(one), ...thingsIn(one)].includes(id));
+      return step !== undefined && brings(step).includes(id);
+    };
+    const start = scene.first ?? left;
+    const first = start.filter((id) => !comes(id));
+    const seen = new Set(first);
+    for (const step of inOrder(scene.steps)) {
+      for (const id of brings(step)) seen.add(id);
+      if (step.do === 'leave') for (const id of step.what) seen.delete(id);
+    }
+    left = [...seen];
+    return first.length < start.length ? { ...scene, first } : scene;
+  });
+}
+
 const pictureShape = z.object({
   /** What lies behind every scene, from the top of the frame to the bottom. */
   place: text,
   points: z.record(name, point),
   /** Back to front. */
   things: z.array(thing).min(1),
-  scenes: z.array(pictureScene).min(1),
+  scenes: z.array(pictureScene).min(1).transform(withoutComing),
 });
 
 const tight = (one: string) => one.replace(/\s+/g, '');
@@ -171,7 +216,10 @@ const scriptShape = z
   .object({
     ...storyShape.shape,
     ...pictureShape.shape,
-    scenes: z.array(z.object({ ...storyScene.shape, ...pictureScene.shape })).min(1),
+    scenes: z
+      .array(z.object({ ...storyScene.shape, ...pictureScene.shape }))
+      .min(1)
+      .transform(withoutComing),
   })
   .transform((script) => {
     let end = 0;
@@ -204,12 +252,21 @@ export const joined = (story: Story, picture: Picture): Script =>
     scenes: story.scenes.map((scene, i) => ({ ...scene, ...picture.scenes[i] })),
   });
 
-/** What goes back to a writer: nothing when all of it is too little to be worth a call. */
-const worthACall = (found: Finding[]) =>
-  found.some(({ small }) => !small) ? found.map(({ exact }) => exact) : [];
+/**
+ * What goes back to a writer, that which decides most first: nothing when all of it is too little to
+ * be worth a call.
+ */
+const worthACall = (found: Finding[]) => {
+  const rank = ({ most, small }: Finding) => (most ? 0 : small ? 2 : 1);
+  const all = found.toSorted((a, b) => rank(a) - rank(b));
+  return all.every(({ small }) => small) ? [] : all.map(({ exact }) => exact);
+};
 /** Of two answers the one with less of it is kept. */
 const weightOf = (found: Finding[]) =>
   found.reduce((sum, { small }) => sum + (small ? 0.01 : 1), 0);
+/** Findings in one return: a guess. Scripts that went back with 21 and 28 kept nearly all of them. */
+const MOST_AT_ONCE = 10;
+
 /** Writes the script in two calls, the story and then its picture, and saves it as plan.json. */
 export async function makeScript(options: {
   model: Model;
@@ -243,6 +300,7 @@ export async function makeScript(options: {
     schema: storyShape,
     check: (answer) => storyFaults(answer, seconds),
     wish: (answer) => worthACall(storyFindings(answer, look)),
+    most: MOST_AT_ONCE,
     weigh: (answer) => weightOf(storyFindings(answer, look)),
     onCheck: run.addCheck,
   });
@@ -270,6 +328,7 @@ export async function makeScript(options: {
     schema: pictureShape,
     check: faults,
     wish: (answer) => (faults(answer).length > 0 ? [] : worthACall(findings(answer))),
+    most: MOST_AT_ONCE,
     weigh: (answer) => weightOf(findings(answer)),
     onCheck: run.addCheck,
   });

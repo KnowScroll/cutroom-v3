@@ -15,8 +15,8 @@ const AS_DRAWN: Pose = [1, 0, 0, 0];
 export interface Standing {
   thing: Thing;
   pose: Pose;
-  /** Only of a copy: the points and the size its original had, which it keeps. */
-  kept?: { points: Place[]; size: Place };
+  /** Only of a copy: the points, for each time, and the size its original had, which it keeps. */
+  kept?: { points: Place[][]; size: Place };
 }
 
 /** Everything at one moment. What is not seen stands somewhere too: where it was last left. */
@@ -45,7 +45,10 @@ export interface SceneStates {
 }
 
 export const radians = (degrees: number) => (degrees * Math.PI) / 180;
-const put = ([a, b, e, f]: Pose, [x, y]: Place): Place => [a * x - b * y + e, b * x + a * y + f];
+export const put = ([a, b, e, f]: Pose, [x, y]: Place): Place => [
+  a * x - b * y + e,
+  b * x + a * y + f,
+];
 /** How large it is, 1 being as drawn. */
 export const scaleOf = ([a, b]: Pose) => Math.hypot(a, b);
 export const distance = ([a, b]: Place, [c, d]: Place) => Math.hypot(a - c, b - d);
@@ -86,13 +89,35 @@ function nearer([one, corner, other]: Place[]): number {
 const lengthOf = (state: State, one: Extent) =>
   typeof one === 'number' ? one : distance(where(state, one[0]), where(state, one[1]));
 
-/** The points of a thing, where it stands and as large as it is now. */
-export function pointsOf(state: State, id: string): Place[] {
-  const { thing, pose, kept } = standing(state, id);
-  return (kept?.points ?? thing.points.map((one) => where(state, one))).map((one) =>
-    put(pose, one),
-  );
+/** The points of a thing as drawn, for each time that it is there; the first time has its own. */
+function drawnOf(state: State, id: string): Place[][] {
+  const { thing, kept } = standing(state, id);
+  if (kept) return kept.points;
+  const { times = 1, around, over = 360, by: [right, down] = [0, 0] } = thing;
+  const points = thing.points.map((one) => where(state, one));
+  const [x, y] = around === undefined ? [0, 0] : where(state, around);
+  const each = around === undefined ? 0 : over / (Math.abs(over) < 360 ? times - 1 : times);
+  return Array.from({ length: times }, (_, i) => {
+    const angle = radians(-each * i);
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const way: Pose = [
+      cos,
+      sin,
+      x - cos * x + sin * y + i * right,
+      y - sin * x - cos * y + i * down,
+    ];
+    return points.map((one) => put(way, one));
+  });
 }
+
+/** The points of a thing for each time that it is there, where it stands and as large as it is now. */
+export function eachOf(state: State, id: string): Place[][] {
+  const { pose } = standing(state, id);
+  return drawnOf(state, id).map((points) => points.map((one) => put(pose, one)));
+}
+
+/** Its own points: those of the first. */
+export const pointsOf = (state: State, id: string): Place[] => eachOf(state, id)[0] ?? [];
 
 /** Width and height of a circle, an object or an angle as large as it is now; of others 0. */
 export function sizeOf(state: State, id: string): Place {
@@ -106,9 +131,8 @@ export function sizeOf(state: State, id: string): Place {
 }
 
 /** The points that hold it: its own, or the corners of its box, turned with it. */
-export function cornersOf(state: State, id: string): Place[] {
+export function cornersOf(state: State, id: string, points = eachOf(state, id).flat()): Place[] {
   const { thing, pose } = standing(state, id);
-  const points = pointsOf(state, id);
   if (thing.kind === 'angle') return points.slice(1, 2);
   if (thing.kind !== 'circle' && thing.kind !== 'object') return points;
   const [width, height] = sizeOf(state, id);
@@ -125,9 +149,7 @@ export function cornersOf(state: State, id: string): Place[] {
   );
 }
 
-/** The box around some things. */
-export function boxOf(state: State, ids: string[]): Sides {
-  const all = ids.flatMap((id) => cornersOf(state, id));
+function boxAround(all: Place[]): Sides {
   const [across, down] = [all.map(([x]) => x), all.map(([, y]) => y)];
   return {
     left: Math.min(...across),
@@ -136,6 +158,14 @@ export function boxOf(state: State, ids: string[]): Sides {
     bottom: Math.max(...down),
   };
 }
+
+/** The box around some things. */
+export const boxOf = (state: State, ids: string[]): Sides =>
+  boxAround(ids.flatMap((id) => cornersOf(state, id)));
+
+/** The box of a thing for each time that it is there. */
+export const eachBox = (state: State, id: string): Sides[] =>
+  eachOf(state, id).map((points) => boxAround(cornersOf(state, id, points)));
 
 /** A box in px of the frame. */
 export function rangeOf({ left, right, top, bottom }: Sides): string {
@@ -219,15 +249,15 @@ export function after(before: State, step: Step, part = 1): State {
       } else move(step.what, step.to, step.scale);
       break;
     case 'copy': {
-      const { thing, pose: now, kept } = standing(state, step.what);
-      const points = kept?.points ?? thing.points.map((one) => where(state, one));
+      const { thing, pose: now } = standing(state, step.what);
+      const points = drawnOf(state, step.what);
       const size = sizeOf(state, step.what).map((one) => one / scaleOf(now));
       state.things.set(step.as, {
         thing: { ...thing, id: step.as },
         pose: now,
         kept: { points, size: [size[0] ?? 0, size[1] ?? 0] },
       });
-      state.openings[step.as] = state.openings[step.what] ?? nearer(points);
+      state.openings[step.as] = state.openings[step.what] ?? nearer(points[0] ?? []);
       state.seen.add(step.as);
       move([step.as], step.to, step.scale);
       break;
@@ -293,7 +323,9 @@ export function wayOf(before: State, step: Step): number {
       const middle = where(before, step.around);
       const reach = step.what.flatMap((id) =>
         standing(before, id).thing.kind === 'circle'
-          ? pointsOf(before, id).map((one) => distance(one, middle) + sizeOf(before, id)[0] / 2)
+          ? eachOf(before, id)
+              .flat()
+              .map((one) => distance(one, middle) + sizeOf(before, id)[0] / 2)
           : cornersOf(before, id).map((one) => distance(one, middle)),
       );
       return Math.abs(radians(step.by)) * Math.max(...reach);
@@ -391,4 +423,20 @@ export function signOf(state: State, id: string): string {
   const [from, to] = [on(one, reach), on(other, reach)];
   const [large, clockwise] = [Math.abs(open) > Math.PI, open > 0].map(Number);
   return `M${px(from[0])} ${px(from[1])}A${px(reach)} ${px(reach)} 0 ${String(large)} ${String(clockwise)} ${px(to[0])} ${px(to[1])}`;
+}
+
+/** The `d` of a thing with all of it that is there many times; of an object its box. */
+export function formOf(state: State, id: string): string {
+  const { kind } = standing(state, id).thing;
+  if (kind === 'angle') return signOf(state, id);
+  if (kind === 'object') return pathOf('shape', cornersOf(state, id));
+  const [across = 0, down = 0] = sizeOf(state, id).map((one) => one / 2);
+  const half = `A${px(across)} ${px(down)} 0 0 0`;
+  const all = eachOf(state, id).map((points) => {
+    if (kind !== 'circle') return pathOf(kind, points);
+    const [[x, y] = [0, 0]] = points;
+    const [left, right] = [x - across, x + across].map((one) => `${px(one)} ${px(y)}`);
+    return `M${String(right)}${half} ${String(left)}${half} ${String(right)}Z`;
+  });
+  return all.join('');
 }

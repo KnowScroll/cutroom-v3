@@ -8,10 +8,9 @@ import type { Finding } from './script-check.ts';
 import type { Script, ScriptScene, Step } from './script.ts';
 import {
   after,
-  cornersOf,
+  boxOf,
+  formOf,
   pathOf,
-  pointsOf,
-  signOf,
   sizeOf,
   standing,
   stateAt,
@@ -26,6 +25,9 @@ const SCALE = 0.4;
 const LIMIT = 120;
 /** In px, the page with the pictures as it is sent, four of them side by side. */
 const WIDTH = 1400;
+/** What an object is, inside its outline; a small one has it across this many px at least. */
+const LEAST_TEXT = 240;
+const SAYS = 'font-size: 36px; line-height: 1.05; text-align: center; color: var(--ink)';
 
 const COLOURS = ['strong', 'other', 'hero', 'follow', 'hero2'] as const;
 /** What a colour word means, so that the nearest of these can stand for it. */
@@ -67,47 +69,46 @@ interface Moment {
 
 /** A thing in flat colours: how it looks in the end is its builder's work. */
 function shapeOf(state: State, id: string, colour: string): string {
-  const { thing } = standing(state, id);
-  const points = pointsOf(state, id);
-  const [[x, y] = [0, 0]] = points;
-  switch (thing.kind) {
-    case 'line':
-    case 'curve': {
-      const d = pathOf(thing.kind, points);
-      return /\bthin\b/.test(thing.look)
-        ? `class="ink" fill="none" d="${d}"`
-        : `class="thick" stroke="var(--${colour})" d="${d}"`;
-    }
-    case 'shape':
-      return `class="ink" fill="var(--${colour})" fill-opacity="0.6" d="${pathOf('shape', points)}"`;
-    case 'angle':
-      return `class="ink" fill="none" d="${signOf(state, id)}"`;
-    case 'object':
-      return `class="ink" fill="var(--paper)" d="${pathOf('shape', cornersOf(state, id))}"`;
-    case 'circle': {
-      const [width, height] = sizeOf(state, id);
+  const { kind, look } = standing(state, id).thing;
+  const ink = (fill: string) => `class="ink" fill="${fill}"`;
+  const how = () => {
+    switch (kind) {
+      case 'line':
+      case 'curve':
+        return /\bthin\b/.test(look) ? ink('none') : `class="thick" stroke="var(--${colour})"`;
+      // With no colour named any would mislead; what is behind it has to be seen.
+      case 'shape':
+        return COLOUR_WORD.test(look)
+          ? `${ink(`var(--${colour})`)} fill-opacity="0.6"`
+          : `${ink('var(--ink)')} fill-opacity="0.1"`;
+      case 'angle':
+      case 'object':
+        return ink('none');
       // A small one is a dot, and what lies in a large one has to be seen.
-      const fill = width < 60 ? `var(--${colour})` : 'none';
-      const arc = `a${show(width / 2)} ${show(height / 2)} 0 1 0`;
-      return `class="ink" fill="${fill}" d="M${show(x - width / 2)} ${show(y)}${arc} ${show(width)} 0${arc} ${show(-width)} 0Z"`;
+      case 'circle':
+        return ink(sizeOf(state, id)[0] < 60 ? `var(--${colour})` : 'none');
     }
-  }
+  };
+  return `${how()} d="${formOf(state, id)}"`;
 }
 
 function drawing(
   state: State,
   colours: Map<string, string>,
-  { of, faded: left }: { of?: string[] | undefined; faded: number } = { faded: 1 },
+  { of, faded: rest }: { of?: string[] | undefined; faded: number } = { faded: 1 },
 ): string {
   return [...state.things.keys()]
     .filter((id) => state.seen.has(id))
     .map((id) => {
-      const faded = of && !of.includes(id) ? ` opacity="${String(left)}"` : '';
+      const faded = of && !of.includes(id) ? ` opacity="${String(rest)}"` : '';
       const colour = colours.get(standing(state, id).thing.look) ?? 'strong';
       const path = `<path id="ID-${id}-shape" ${shapeOf(state, id, colour)}${faded}/>`;
-      if (standing(state, id).thing.kind !== 'object') return path;
-      const [[x, y] = [0, 0]] = pointsOf(state, id);
-      return `${path}<text x="${show(x)}" y="${show(y)}" text-anchor="middle" dominant-baseline="middle" font-size="32" fill="var(--ink)"${faded}>${id}</text>`;
+      const { kind, look: says } = standing(state, id).thing;
+      if (kind !== 'object') return path;
+      // At the top of its box: so two of them with one middle can both be read.
+      const { left, right, top } = boxOf(state, [id]);
+      const wide = Math.max(LEAST_TEXT, right - left - 20);
+      return `${path}<foreignObject x="${show((left + right - wide) / 2)}" y="${show(top + 8)}" width="${show(wide)}" height="1" overflow="visible"${faded}><p style="${SAYS}">${plain(says)}</p></foreignObject>`;
     })
     .join('');
 }
