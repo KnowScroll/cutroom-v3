@@ -1,0 +1,17 @@
+{
+  "src/chrome.ts": {
+    "cutroom/short-comments": {
+      "count": 1
+    }
+  },
+  "src/page.ts": {
+    "cutroom/short-comments": {
+      "count": 1
+    }
+  },
+  "src/reel.ts": {
+    "cutroom/short-comments": {
+      "count": 1
+    }
+  }
+}

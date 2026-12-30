@@ -10,12 +10,14 @@
     "cutroom": "src/cli.ts"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath || git config core.hooksPath .githooks",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
+    "guard": "node scripts/guard.ts",
+    "check": "node scripts/check.ts"
   },
   "dependencies": {
     "puppeteer-core": "^25.19.0",

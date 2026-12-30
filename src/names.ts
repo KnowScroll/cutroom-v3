@@ -50,14 +50,10 @@ export interface Placed {
 }
 
 /**
- * Chooses a place for every name. A place is a point of its part, a direction and a distance, the
- * same for the whole scene: so a name moves as its part does and never changes sides. At the edge
- * of the room it is held back. `lasts` says how many frames each moment lasts; before and after a
- * movement there are `calm` moments of one frame, over which a name starts and stops. No line leads
- * out of `open`, where the scene's words and formula do not lie.
- *
- * A page has 10 s to load. So the more there is to look at, the fewer places are tried: by count,
- * never by the clock, for the page has to be the same every time.
+ * A place is a point of the part, a direction and a distance, one for the whole scene, so a name never
+ * changes sides. `lasts`: frames of each moment; `calm`: moments of one frame around a movement; no
+ * line leads out of `open`. A page has 10 s to load: the more there is to look at, the fewer places
+ * are tried, by count and never by the clock, so that the page is the same every time.
  */
 export function placesFor(
   names: Name[],
@@ -457,11 +453,9 @@ interface Timeline {
 }
 
 /**
- * Puts the names of every scene in their places. It goes through the scene once, frame by frame, and
- * sees where everything stands; then it adds the movement of the names to the timeline. So the page
- * shows the same at a moment whichever way it got there. If it fails in a scene, that scene's names
- * stay hidden and the rest of the page is as it would be. It gives back what it found, by scene: the
- * same page, opened again, gets that as `known` and has nothing to measure.
+ * Goes through each scene once, frame by frame, and then adds the names' movement to the timeline, so
+ * the page shows the same at a moment whichever way it got there. A scene in which it fails keeps its
+ * names hidden. What it returns, by scene, is `known` for the same page opened again.
  */
 export function placeNames(
   tl: Timeline,

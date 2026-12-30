@@ -36,4 +36,5 @@ another run, so that both can be compared on the same one.
 Design: [docs/design.md](docs/design.md). Plan: [docs/plan.md](docs/plan.md). Agent rules:
 [AGENTS.md](AGENTS.md). Third-party material: [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Checks (Node 22.18 or later): `npm ci`, then `npm run check` (format, lint, types, tests).
+Checks (Node 22.18 or later): `npm ci`, which also turns on the commit hook, then `npm run check`
+(guard, format, lint, types, tests).

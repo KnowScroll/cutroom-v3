@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(//c/Users/XZNON/Cutroom/**)",
+      "Edit(//c/Users/XZNON/Cutroom/**)",
+      "Edit(//c/Users/XZNON/cutroom-v2/**)",
+      "Edit(//c/Users/XZNON/cutroom-v2-dev/**)",
+      "Edit(//c/Users/XZNON/cutroom-v2-worktrees/**)",
+      "Edit(//c/Users/XZNON/hyperframes-minimax/**)",
+      "Edit(//c/Users/XZNON/hyperframes-deepseek/**)",
+      "Bash(pkill *)",
+      "Bash(killall *)",
+      "Bash(npx cutroom *)",
+      "PowerShell(npx cutroom *)",
+      "PowerShell(Stop-Process -Name *)"
+    ]
+  }
+}

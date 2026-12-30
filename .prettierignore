@@ -3,9 +3,11 @@ src/inpage/
 var/
 node_modules/
 package-lock.json
-.claude/
+.claude/worktrees/
+.claude/settings.local.json
 docs/design.md
 docs/plan.md
 HANDOFF.md
 PROGRESS.md
 blocks/
+eslint-suppressions.json
