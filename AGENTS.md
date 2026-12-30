@@ -16,7 +16,7 @@ cutroom-v3 turns a request into a vertical reel: a cheap model plans it and writ
 - No `any`, `as unknown as`, `@ts-ignore`, `@ts-expect-error`, non-null `!` or `eslint-disable` without a one-line comment saying why it is safe.
 - Validate every outside input at the edge (model answers, checker output, files read back) with zod; trust typed values inside.
 - What runs inside the page is not our source: model-written scenes are run output under `var/`, and copied HyperFrames pieces keep their own style, their licence notice and a note of what we changed (`THIRD_PARTY.md`). No lint or type rules apply to either.
-- Dependencies: runtime `zod` and `puppeteer-core` (D23). Dev: `typescript`, `@types/node`, `eslint`, `typescript-eslint`, `prettier`, and `hyperframes` (pinned) until the checker is ours too (design §5). Prefer Node built-ins (`node:child_process`, `node:test`, `fetch`, `node:util` `parseEnv`). A new dependency needs a reason in the PR body.
+- Dependencies: runtime `zod` and `puppeteer-core` (D23). Dev: `typescript`, `@types/node`, `eslint`, `typescript-eslint`, `prettier`. Prefer Node built-ins (`node:child_process`, `node:test`, `fetch`, `node:util` `parseEnv`). A new dependency needs a reason in the PR body.
 - No abstractions for futures nobody asked for: no plugin systems, no generic job frameworks, no wrappers around one call.
 - Comments only where the code cannot say it (a measured threshold, a reason a check exists).
 - No topic code: nothing in `src/`, `guide/`, `looks/` or `blocks/` names a subject (sky, circle, headphones). A fix is made once, in the shared layer.
@@ -57,7 +57,6 @@ Tests check behaviour (what the tool does with real files and processes), not in
 - Kill only a PID you started; kill its whole tree (`taskkill /PID <pid> /T /F` on Windows), since the renderer starts Chrome. Never `pkill`, `killall` or kill by pattern.
 - Real runs cost quota: one at a time on the machine, output under `var/runs/`, counted against the budget in `HANDOFF.md`, and every run logged in `PROGRESS.md`.
 - Never `npx` a bare package name (a public npm package called `cutroom` exists); use `npm exec --no-install` or `node src/cli.ts`.
-- HyperFrames CLI: only `init`, `catalog`, `add`, `lint`, `check`, `validate`, `inspect`, `snapshot`, `render`, `docs`, with `HYPERFRAMES_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`, `HYPERFRAMES_SKIP_SKILLS=1`. Never `auth`, `publish`, `cloud`, `lambda`, `cloudrun`, `feedback`, `telemetry`, `skills`.
 - No personal detail (a name, an email, a contact) in any request to an outside service. The one exception: the value of `WIKIMEDIA_CONTACT` in the request header to Wikimedia, read from the key file and never written to a file, a log, an issue or a commit.
 
 ## Git and GitHub

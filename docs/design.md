@@ -107,7 +107,7 @@ The check is ours too (#25), copied from HyperFrames or written after it (`THIRD
 - Left out: HyperFrames' findings on connectors and on turning points, its lint rules for what our pages do not have, and its advice on code.
 - On 18 saved pages it finds the same as HyperFrames **[M]**: in 2.3 to 3.6 s a page, where HyperFrames took 11 to 19 s a run, and two runs for a reel of more than five scenes.
 
-Nothing runs HyperFrames' CLI any more. The package (`hyperframes@0.8.34`, a development dependency, 379 MB installed **[M]**) goes in a change of its own.
+Nothing runs HyperFrames' CLI, and its package is not installed.
 
 ## 6. The catalogue **[M]**
 
