@@ -7,6 +7,7 @@ import { FRAME, show } from './frame.ts';
 import {
   fitted,
   pageOf,
+  placeOf,
   plain,
   renamed,
   shaped,
@@ -159,9 +160,16 @@ function fullest(script: Script, look: Look, stage: Stage) {
 }
 
 /** A page of the reel's own kind in which each moment is a scene of one second that stands still. */
-function sketchPage(title: string, moments: Moment[], look: Look, backdrop: string): string {
-  const parts = moments.map(({ scene: { text, formula }, drawing, names }, i) => {
+function sketchPage(
+  title: string,
+  moments: Moment[],
+  look: Look,
+  stage: Pick<Stage, 'backdrop' | 'places'>,
+): string {
+  const parts = moments.map(({ scene, drawing, names }, i) => {
+    const { text, formula } = scene;
     const id = `s${String(i + 1)}`;
+    const place = scene.in && stage.places ? placeOf(stage, scene) : undefined;
     const words = `<p id="${id}-words" class="${wordsClass(text, look)}">${plain(text)}</p>`;
     const tags = names.map(
       (name, k) =>
@@ -176,9 +184,10 @@ function sketchPage(title: string, moments: Moment[], look: Look, backdrop: stri
         follow: undefined,
       },
       code: { html: text && words, css: '', js: '' },
+      place: place && renamed(place.svg, place.id, `place-${id}`),
     };
   });
-  return pageOf(title, look, backdrop, parts);
+  return pageOf(title, look, stage.backdrop, parts);
 }
 
 const STYLE = `body { margin: 32px; max-width: ${String(WIDTH - 64)}px; font: 20px/1.4 system-ui, sans-serif; background: #fff; color: #222; }
@@ -305,7 +314,7 @@ export async function pictureScenes(options: {
 }): Promise<Map<string, string>> {
   const { script, look, stage, chrome } = options;
   const moments = fullest(script, look, stage);
-  const page = sketchPage(script.title, moments, look, stage.backdrop);
+  const page = sketchPage(script.title, moments, look, stage);
   const pictures = await withPage(page, { scale: look.drawing.still, chrome }, (opened) =>
     picturesOf(opened, moments),
   );
@@ -367,7 +376,7 @@ export async function pictureTries(options: {
     .map((one): Moment => {
       return { ...one, names: [], scene: { ...one.scene, text: '', formula: undefined } };
     });
-  const page = sketchPage(script.title, moments, look, stage.backdrop);
+  const page = sketchPage(script.title, moments, look, stage);
   const { still, sheet, cell } = look.drawing;
   return withPage(page, { scale: still, chrome }, async (opened) => {
     const stills = await picturesOf(opened, moments);
@@ -399,7 +408,7 @@ export async function sketchScript(options: {
   const moments = momentsOf(script, look, stage);
   const page = path.join(dir, 'script.html');
   const ground = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
-  const own = sketchPage(script.title, moments, look, stage?.backdrop ?? ground);
+  const own = sketchPage(script.title, moments, look, stage ?? { backdrop: ground });
   mkdirSync(path.join(dir, 'sketch'));
   await withPage(own, { scale: SCALE, chrome }, async (opened) => {
     const pictures = await picturesOf(opened, moments);

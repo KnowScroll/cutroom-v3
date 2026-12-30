@@ -9,6 +9,7 @@ import type { ContentBlock, Message, Model } from './model.ts';
 import { callsOf, movesFindings, recipesFor, timelineOf, written } from './moves.ts';
 import {
   colours,
+  placeOf,
   plain,
   renamed,
   saveScene,
@@ -24,6 +25,7 @@ import { roomOf } from './room.ts';
 import { limitsOf } from './script-check.ts';
 import type { Script, ScriptScene } from './script.ts';
 import { statesOf, type SceneStates } from './states.ts';
+import { landsAt } from './ways.ts';
 
 export function values(look: Look): Record<string, string | number> {
   const { palette, grounds } = colours(look);
@@ -97,8 +99,10 @@ export const explained = ({ explanation }: Script) =>
   `What the reel explains; no picture says otherwise:\n${explanation.map((one, i) => `${String(i + 1)}. ${one}`).join('\n')}`;
 
 /** The place and its large areas, on which a scene lays what is its own. */
-const groundTold = (script: Script, stage: Stage) =>
-  `The place behind it: ${script.place}\nIts large areas and their colours, back to front:\n${groundsOf(stage.backdrop).join('\n')}`;
+function groundTold(script: Script, stage: Stage, scene: Pick<ScriptScene, 'in'>): string {
+  const is = script.places?.find((one) => one.id === scene.in)?.look ?? script.place;
+  return `The place behind it: ${is}\nIts large areas and their colours, back to front:\n${groundsOf(placeOf(stage, scene).svg).join('\n')}`;
+}
 
 /** A thing as it is drawn, told in lines: `own` is its id on the page. */
 function thingTold(own: string, id: string, script: Script, stage: Stage, isCopy = false): string {
@@ -116,19 +120,26 @@ function thingTold(own: string, id: string, script: Script, stage: Stage, isCopy
 }
 
 /** What is on the page before a scene's writer adds anything. */
-function present(id: string, script: Script, look: Look, stage: Stage): string {
+function present(scene: ScriptScene, script: Script, look: Look, stage: Stage): string {
+  const { id } = scene;
   const shown = followed(script, look).find(({ states }) => states.scene.id === id)?.things ?? [];
   const things = shown.map(({ id: name, drawing }) =>
     thingTold(`${id}-${name}`, drawing, script, stage, name !== drawing),
   );
-  return `${groundTold(script, stage)}\n\nThe things on top of it, back to front:\n${things.join('\n')}`;
+  return `${groundTold(script, stage, scene)}\n\nThe things on top of it, back to front:\n${things.join('\n')}`;
 }
 
 /** The same for a call that writes all scenes: each thing once, its id as in a scene of that name. */
-export const presentIn = (scene: string, script: Script, stage: Stage): string =>
-  `${groundTold(script, stage)}\n\nThe things on top of it, back to front:\n${script.things
-    .map(({ id }) => thingTold(`${scene}-${id}`, id, script, stage))
-    .join('\n')}`;
+export function presentIn(scene: string, script: Script, stage: Stage): string {
+  const places = [...new Set(script.scenes.map((one) => one.in))];
+  const grounds = places.map((place) => {
+    const there = script.scenes.filter((one) => one.in === place).map(({ id }) => id);
+    const which = places.length > 1 ? `In ${there.join(', ')}. ` : '';
+    return which + groundTold(script, stage, { in: place });
+  });
+  const things = script.things.map(({ id }) => thingTold(`${scene}-${id}`, id, script, stage));
+  return `${grounds.join('\n\n')}\n\nThe things on top of it, back to front:\n${things.join('\n')}`;
+}
 
 /** What is asked of one scene. Without `stage` it leaves out what all scenes have in common. */
 export function task(
@@ -144,13 +155,13 @@ export function task(
   const sentence = script.explanation[says - 1];
   const pages = [names.length > 0 && 'its names', formula && 'its formula'].filter(Boolean);
   return [
-    `Scene ${id}, ${String(place + 1)} of ${String(script.scenes.length)}. It runs from ${show(start)} s to ${show(start + duration)} s.`,
+    `Scene ${id}, ${String(place + 1)} of ${String(script.scenes.length)}. It runs from ${show(start + landsAt(scene, look))} s to ${show(start + duration)} s.`,
     place === 0 &&
       'It opens the reel: its first frame is what a viewer sees before playing. The words are there from the start and do not arrive.',
     sentence && `It lets the viewer see this: ${sentence}`,
     `Its words:\n${wordsLine(scene, look)}`,
     `What it is about: ${main.join(', ')}.${pages.length > 0 ? ` The page writes ${pages.join(' and ')}.` : ''}`,
-    stage && present(id, script, look, stage),
+    stage && present(scene, script, look, stage),
     `The scene, second by second:\n${timelineOf(states, look)}`,
     stage && recipesFor([states]),
     piece && `A ready-made piece to start from, "${piece.name}":\n${piece.source}`,
@@ -199,7 +210,10 @@ export async function writeScene(options: {
     const before = [notes, ...blocks].filter(Boolean).join('\n\n');
     messages.push({ role: 'assistant', content: before }, sentBack([...fix.findings, ON_STAGE]));
   }
-  const shared = { stage: stagesOf(script, look, stage).get(id) ?? '', backdrop: stage.backdrop };
+  const shared = {
+    stage: stagesOf(script, look, stage).get(id) ?? '',
+    backdrop: placeOf(stage, scene).svg,
+  };
   const code = await ask({
     model,
     request: {
@@ -207,7 +221,7 @@ export async function writeScene(options: {
       system: guide('scene', {
         ...values(look),
         id,
-        start: show(scene.start),
+        start: show(scene.start + landsAt(scene, look)),
         end: show(scene.start + scene.duration),
       }),
       messages,

@@ -27,6 +27,7 @@ import {
   type Sides,
   type State,
 } from './states.ts';
+import { landsAt, wrongWays } from './ways.ts';
 
 /** Something that a viewer would miss or stumble over in a script that can be built as it is. */
 export interface Finding {
@@ -239,7 +240,7 @@ export function storyFindings({ explanation, scenes }: Story, look: Look): Findi
 }
 
 /** What is named and is not there. As long as there is any, no state can be worked out. */
-function missing({ points, things, scenes }: Picture): string[] {
+function missing({ points, things, scenes, places }: Picture): string[] {
   const found: string[] = [];
   const kinds = new Map<string, string>();
   for (const { id, kind } of things) {
@@ -290,8 +291,11 @@ function missing({ points, things, scenes }: Picture): string[] {
     if (round(name, [])) found.push(`the point "${name}" is worked out from itself`);
   }
 
-  for (const [i, { first, main, steps, names }] of scenes.entries()) {
+  for (const [i, { first, main, steps, names, in: place }] of scenes.entries()) {
     const id = `s${String(i + 1)}`;
+    if (place && !places?.some((one) => one.id === place)) {
+      found.push(`${id} is in "${place}", which is not in "places"`);
+    }
     for (const one of first ?? []) needThing(one, `"first" of ${id}`);
     /** From when on the copies are there that this scene makes. */
     const there = new Map(
@@ -350,7 +354,9 @@ export function pictureFaults(picture: Picture, script: () => Script): string[] 
     if (one.do === 'point-out') return ['all else'];
     return one.do === 'travel' ? one.what.map((name) => `${name} (a point)`) : thingsIn(one);
   };
-  for (const one of statesOf(script())) {
+  const all = statesOf(script());
+  for (const [id, why] of wrongWays(all)) found.push(`${id}: its "way" cannot be taken: ${why}`);
+  for (const one of all) {
     const { scene } = one;
     /** Whether a travel changes what a move at the same time starts from, or where it goes. */
     const pulls = (step: Step, other: Step) => {
@@ -811,6 +817,16 @@ function movesOf(one: SceneStates, look: Look, say: Say): void {
   }
 }
 
+/** Steps that begin while the picture is still on its way in: they would not be seen. */
+function tooEarly({ scene }: SceneStates, look: Look, say: Say): void {
+  const lands = landsAt(scene, look);
+  const early = scene.steps.filter(({ at, seconds }) => seconds > 0 && at < lands - 0.001);
+  if (early.length === 0) return;
+  const which = early.map((step) => `"${step.do}" at ${sec(step.at)} s`).join(', ');
+  const exact = `the picture comes in by its "way" until ${sec(lands)} s, and ${which} begins before: begin at ${sec(lands)} s or later`;
+  say(scene.id, 'Something begins while the picture is still coming in.', exact);
+}
+
 /** When all is still, and what a scene begins with. */
 function timesOf(one: SceneStates, before: SceneStates | undefined, isLast: boolean, say: Say) {
   const { id, duration, steps, first } = one.scene;
@@ -962,6 +978,7 @@ export function pictureFindings(script: Script, look: Look): Finding[] {
       aside(step, stateAt(one, endOf(step) - 0.002), one.scene.id, say);
     }
     movesOf(one, look, say);
+    tooEarly(one, look, say);
     timesOf(one, all[i - 1], i === all.length - 1, say);
   }
   namesOf(all, script.explanation, look, say);

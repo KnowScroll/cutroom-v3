@@ -9,7 +9,7 @@ import { lintFindings } from '../src/lint.ts';
 import { callsOf, movesFindings, written } from '../src/moves.ts';
 import { joinPage, readLook, saveScene } from '../src/page.ts';
 import { readTweens } from '../src/refusals.ts';
-import { joined, type Script, type Step } from '../src/script.ts';
+import { joined, type Script, type Step, type Way } from '../src/script.ts';
 import { statesOf } from '../src/states.ts';
 
 const look = readLook();
@@ -264,5 +264,58 @@ void test('the page brings the start of a scene, its copies and its names', () =
     /data-part="s2-height" style="opacity: 0">height</,
   );
   assert.match(lineOf('tl.to("#name-s2-2"') ?? '', /"opacity":1,.*, 5\);$/);
+  assert.deepEqual(lintFindings(page), []);
+});
+
+void test('a change of picture lies over the start of the next scene, and a plain cut adds nothing', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
+  after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const made = script(['flag'], { steps: [] }, { steps: [] }, { steps: [] });
+  const { dive, slide } = look.motion.ways;
+  for (const { id } of made.scenes) {
+    const html = `<p id="${id}-words" class="words">Words</p><b id="${id}-dot"></b>`;
+    const js = id === 's2' ? `tl.set("#s2-dot", { opacity: 0 }, ${String(4 + dive.lands)});` : '';
+    saveScene(dir, { id, notes: '', html, css: '', js });
+  }
+  const stage = { backdrop: '<path id="backdrop-hill" d="M0 0H9V9Z"/>', things: [] };
+  const pageWith = (...ways: (Way | undefined)[]) => {
+    const scenes = made.scenes.map((scene, i) => ({ ...scene, way: ways[i] }));
+    return joinPage(dir, { ...made, scenes }, look, stage);
+  };
+  const plain = pageWith();
+  assert.equal(pageWith(undefined, { kind: 'cut' }, { kind: 'cut' }), plain);
+  assert.ok(!plain.includes('place-'));
+
+  const page = pageWith(undefined, { kind: 'dive', to: 'flag' }, { kind: 'slide', side: 'right' });
+  const seen = (id: string) =>
+    new RegExp(` id="${id}" data-start="(.+?)" data-duration="(.+?)"`)
+      .exec(page)
+      ?.slice(1)
+      .map(Number);
+  // One is there until the other is; in a slide both are.
+  assert.deepEqual(seen('s1'), [0, 4 + dive.out.seconds]);
+  assert.deepEqual(seen('s2'), [4 + dive.out.seconds, 4 - dive.out.seconds + slide.seconds]);
+  assert.deepEqual(seen('s3'), [8, 4]);
+  for (const id of ['s1', 's2', 's3']) {
+    assert.deepEqual(seen(`place-${id}`), seen(id));
+    assert.ok(page.includes(`id="place-${id}-hill"`));
+  }
+  const { tweens } = readTweens(page.slice(page.lastIndexOf('<script>')));
+  const hidden = tweens.filter(({ targets }) => targets.includes('#s2-dot')).map(({ at }) => at);
+  assert.deepEqual(
+    hidden,
+    [4, 4 + dive.lands],
+    'hidden by its writer, it is so from the first frame',
+  );
+  const moved = (id: string, at: number) =>
+    tweens.find((one) => one.at === at && one.targets.join().startsWith(`#${id},`))?.vars.at(-1);
+  // What the camera dives at stays where it is, at (360, 700), while all around it grows.
+  const { x, y, scale } = moved('s1', 4) ?? {};
+  assert.equal(scale, dive.out.scale);
+  assert.equal(540 + (360 - 540) * dive.out.scale + Number(x), 360);
+  assert.equal(960 + (700 - 960) * dive.out.scale + Number(y), 700);
+  assert.deepEqual([moved('s2', 8)?.['x'], moved('s3', 8)?.['x']], [-1080, 0]);
   assert.deepEqual(lintFindings(page), []);
 });

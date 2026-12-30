@@ -26,14 +26,14 @@ By what happens now:
 | done | 86 | 34 | 39 | 13 | 0 |
 | #37 | 7 | 2 | 4 | 1 | 0 |
 | #47 | 37 | 22 | 15 | 0 | 0 |
-| #50 | 59 | 31 | 27 | 1 | 0 |
+| #50 | 57 | 31 | 25 | 1 | 0 |
 | #51 | 17 | 7 | 10 | 0 | 0 |
 | #52 | 12 | 6 | 4 | 1 | 1 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
 | later (plan) | 14 | 3 | 4 | 4 | 3 |
-| not for us | 35 | 0 | 0 | 6 | 29 |
+| not for us | 37 | 0 | 2 | 6 | 29 |
 | open | 17 | 0 | 1 | 16 | 0 |
 | all | 303 | 113 | 113 | 44 | 33 |
 
@@ -278,18 +278,18 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B7 | Words leave in 0.13-0.25 s, blurred or with the scene's move | motion:28 | LEFT OUT | MEDIUM | none | #50 |
 | B8 | Title 4-9% of the height, one word in the accent | motion:29 | TAKEN | MEDIUM |  | done |
 | B9 | Hero words fill 60-90% of the width | motion:29 | LEFT OUT | LOW | none | #53 |
-| B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | LEFT OUT | HIGH | plain cuts on one drawing; holds only while it goes on | #50 |
+| B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | LEFT OUT | HIGH | `cut`, `slide`, `dive` and `pull-out`: the page can do it (#50); no script asks for it before #47 | #50 |
 | B11 | At most a third of the seams are hard cuts | motion:36 | LEFT OUT | HIGH | same | #50 |
-| B12 | Zoom through an object into the next picture | motion:40 | LEFT OUT | HIGH | none | #50 |
+| B12 | Zoom through an object into the next picture | motion:40 | LEFT OUT | HIGH | `dive`: the page can do it (#50); no script asks for it before #47 | #50 |
 | B13 | Object grows and becomes the world | motion:41 | LEFT OUT | HIGH | none | #50 |
-| B14 | Morph: one container widens into the next | motion:42 | LEFT OUT | MEDIUM | none | #50 |
+| B14 | Morph: one container widens into the next | motion:42 | LEFT OUT | MEDIUM | needs two drawings with one outline, and each is drawn alone; carrying a thing across (B15) does its work | not for us: drawn alone |
 | B15 | Carry across: the result lands in the next picture | motion:43 | LEFT OUT | HIGH | none | #50 |
 | B16 | Colour flood: the hero stays, the ground changes | motion:44 | LEFT OUT | MEDIUM | none; one place a reel | #50 |
-| B17 | Whip | motion:45 | LEFT OUT | MEDIUM | none | #50 |
+| B17 | Whip | motion:45 | LEFT OUT | MEDIUM | the owner found the reels too fast; a `slide` of 0.25 s is one, by a number of the look file | not for us: too fast |
 | B18 | Iris from a point | motion:46 | LEFT OUT | MEDIUM | none; code accepts it | #50 |
 | B19 | Dip cut: darker for 3 frames before a cut | motion:47 | LEFT OUT | LOW | none | open |
 | B20 | Blur swap: words swap, the ground never cuts | motion:48 | IN NAME ONLY | MEDIUM | none | #50 |
-| B21 | Cut at the fastest frame, same speed on both sides | motion:14 | LEFT OUT | MEDIUM | we had it for version B; #45 took it out without saying; reading time | #50 |
+| B21 | Cut at the fastest frame, same speed on both sides | motion:14 | LEFT OUT | MEDIUM | `dive` and `pull-out`: the page can do it (#50); no script asks for it before #47 | #50 |
 | B22 | Softer hard cut between footage shots | motion:15-19 | LEFT OUT | does not apply | no footage | not for us: no footage |
 | B23 | Speeds match across a seam | motion:100 | LEFT OUT | LOW | lost with B21 | open |
 | B24 | States before and after a cut agree | motion:98 | TAKEN | HIGH |  | done |

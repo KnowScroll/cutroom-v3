@@ -133,7 +133,10 @@ export async function checkPage(options: {
         (at) => script.scenes.findLast(({ start }) => start <= at + 0.001)?.id ?? [],
       );
     }
-    const drawings = [stage.backdrop, ...stage.things.map(({ svg }) => svg)];
+    const drawings = [
+      stage.backdrop,
+      ...[...(stage.places ?? []), ...stage.things].map(({ svg }) => svg),
+    ];
     const places = [
       ...(drawings.some((svg) => holds(message, svg)) ? [STAGE] : []),
       ...[...scenes.values()].flatMap(({ id, html, js }) => (holds(message, html, js) ? [id] : [])),

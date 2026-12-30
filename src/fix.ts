@@ -5,7 +5,15 @@ import { BACKDROP, drawingIn, drawnFor, mend, named, saveStage, subjectsOf } fro
 import { secondsSince, type LookFinding, type Run, type TryEntry } from './job.ts';
 import { lookAtPage, SCRIPT, type Changed } from './look.ts';
 import type { Model } from './model.ts';
-import { joinPage, saveScene, stagesOf, type Look, type SceneCode, type Stage } from './page.ts';
+import {
+  joinPage,
+  placeOf,
+  saveScene,
+  stagesOf,
+  type Look,
+  type SceneCode,
+  type Stage,
+} from './page.ts';
 import { drawingFindings, hidesStage, pictureFindings } from './picture.ts';
 import { sceneFindings } from './refusals.ts';
 import { plainCard, useCard, writeScene } from './scene.ts';
@@ -91,7 +99,7 @@ export function pageFixer(options: {
   /** What is on the page before a scene draws anything. */
   const shared = (id: string, one = stage) => ({
     stage: stagesOf(script, look, one).get(id) ?? '',
-    backdrop: one.backdrop,
+    backdrop: placeOf(one, script.scenes.find((scene) => scene.id === id) ?? {}).svg,
   });
   let checks = 0;
   const known = new Map<string, Finding[]>();

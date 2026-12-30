@@ -62,6 +62,21 @@
     "change": { "seconds": 1, "ease": "power2.inOut" },
     "travel": { "seconds": 0.75, "ease": "power2.inOut" },
     "leave": { "seconds": 0.3, "ease": "power3.in" },
+    "ways": {
+      "slide": { "seconds": 0.7, "ease": "power2.inOut", "lands": 0.6 },
+      "dive": {
+        "out": { "scale": 9, "seconds": 0.4, "ease": "power3.in" },
+        "in": { "scale": 1.7, "seconds": 0.5, "ease": "power3.out" },
+        "lands": 0.7
+      },
+      "pull-out": {
+        "out": { "scale": 1.6, "seconds": 0.3, "ease": "power3.in" },
+        "in": { "scale": 9, "seconds": 0.6, "ease": "power3.out" },
+        "lands": 0.75
+      },
+      "fade": 0.15,
+      "blur": 12
+    },
     "fastest": { "path": 900, "turn": 1000 },
     "stagger": 0.3,
     "faded": 0.35,

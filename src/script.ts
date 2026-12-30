@@ -16,6 +16,7 @@ import {
   type Finding,
 } from './script-check.ts';
 import { inOrder, thingsIn } from './states.ts';
+import { withWays } from './ways.ts';
 
 const name = z.string().regex(/^[a-z][\w-]*$/i, 'use letters, digits and "-", a letter first');
 /** Of a thing or a copy. The page gives these ids to something of its own. */
@@ -146,6 +147,19 @@ const step = z.discriminatedUnion('do', [
   }),
 ]);
 
+/** How another picture or place comes in. Without one the picture goes on. */
+export const way = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('cut') }),
+  /**
+   * `dive` and `open` go through a thing seen at the end of the scene before, `pull-out` comes out
+   * of one seen at the start of this one, `carry` keeps one in sight that is in both.
+   */
+  z.object({ kind: z.enum(['dive', 'pull-out', 'open', 'carry']), to: name }),
+  /** The side on which the new place lies. */
+  z.object({ kind: z.literal('slide'), side: z.enum(['left', 'right', 'up', 'down']) }),
+]);
+export type Way = z.infer<typeof way>;
+
 const storyScene = z.object({
   /** The number of the sentence it shows; 0 for a scene that only asks the question. */
   says: z.number().int().min(0).default(0),
@@ -163,6 +177,9 @@ const storyShape = z.object({
 });
 
 const pictureScene = z.object({
+  /** One of `places`; where a script has none of these, all scenes are in its one place. */
+  in: name.nullish(),
+  way: way.nullish(),
   /** Only where a new picture starts: what is seen there. Nothing goes back to its place by it. */
   first: z.array(name).nullish(),
   /** The one main thing; several only when they are compared. */
@@ -203,6 +220,8 @@ function withoutComing<T extends Pick<z.infer<typeof pictureScene>, 'first' | 's
 const pictureShape = z.object({
   /** What lies behind every scene, from the top of the frame to the bottom. */
   place: text,
+  /** Where a reel is in several places, each of them drawn. */
+  places: z.array(z.object({ id: name, look: text })).nullish(),
   points: z.record(name, point),
   /** Back to front. */
   things: z.array(thing).min(1),
@@ -306,13 +325,20 @@ export async function makeScript(options: {
   });
 
   const scenes = story.scenes.map((scene, i) => ({ id: `s${String(i + 1)}`, ...scene }));
-  const faults = (answer: Picture) =>
-    answer.scenes.length === scenes.length
-      ? pictureFaults(answer, () => joined(story, answer))
-      : [
-          `the story has ${String(scenes.length)} scenes, and the picture script has ${String(answer.scenes.length)}: give one for each, in the same order`,
-        ];
-  const findings = (answer: Picture) => pictureFindings(joined(story, answer), look);
+  const settled = (answer: Picture) => withWays(joined(story, answer));
+  const faults = (answer: Picture) => {
+    if (answer.scenes.length === scenes.length) {
+      const picture = {
+        ...answer,
+        scenes: answer.scenes.map((one) => ({ ...one, way: undefined })),
+      };
+      return pictureFaults(picture, () => joined(story, picture));
+    }
+    return [
+      `the story has ${String(scenes.length)} scenes, and the picture script has ${String(answer.scenes.length)}: give one for each, in the same order`,
+    ];
+  };
+  const findings = (answer: Picture) => pictureFindings(settled(answer).script, look);
   const picture = await askJson({
     model,
     request: {
@@ -332,7 +358,8 @@ export async function makeScript(options: {
     weigh: (answer) => weightOf(findings(answer)),
     onCheck: run.addCheck,
   });
-  const script = joined(story, picture);
+  const { script, notes } = settled(picture);
+  for (const note of notes) run.addNote(note);
   saveScript(run.dir, script);
   return script;
 }

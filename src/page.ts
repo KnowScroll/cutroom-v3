@@ -9,6 +9,7 @@ import { readTweens } from './refusals.ts';
 import { linesOf, roomOf, roomShape } from './room.ts';
 import type { Place, Script, ScriptScene, Step } from './script.ts';
 import { statesOf, thingsIn, type SceneStates, type Sides } from './states.ts';
+import { changeTo, waysShape, type Change } from './ways.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
 const letters = z.object({ size: z.number(), weight: z.number() });
@@ -66,6 +67,7 @@ const lookShape = z.object({
     change: move,
     travel: move,
     leave: move,
+    ways: waysShape,
     /** In px a second, eases aside: along a path, and of the far end of what turns. */
     fastest: z.object({ path: z.number(), turn: z.number() }),
     stagger: z.number(),
@@ -99,8 +101,10 @@ export interface Drawing {
 
 /** What stays on screen: the drawings that all scenes share. */
 export interface Stage {
-  /** The place behind every scene, in px of the frame. */
+  /** The place behind every scene that is in none of `places`, in px of the frame. */
   backdrop: string;
+  /** Where the script has several places: each of them, its ids beginning with its own. */
+  places?: { id: string; svg: string }[] | undefined;
   /** The things of the script, back to front. */
   things: Drawing[];
   /** What the whole film looks made of, in one line: every drawing call was told it. */
@@ -124,6 +128,17 @@ export function saveScene(dir: string, code: SceneCode): void {
   mkdirSync(path.join(dir, 'scenes'), { recursive: true });
   const file = path.join(dir, 'scenes', `${code.id}.json`);
   writeFileSync(file, `${JSON.stringify(code, null, 2)}\n`);
+}
+
+/** The place that a scene is in. Its id is what the ids in its drawing begin with. */
+export function placeOf(
+  { backdrop, places }: Pick<Stage, 'backdrop' | 'places'>,
+  { in: id }: Pick<ScriptScene, 'in'>,
+) {
+  if (!places || !id) return { id: 'backdrop', svg: backdrop };
+  const place = places.find((one) => one.id === id);
+  if (!place) throw new Error(`nobody has drawn the place "${id}"`);
+  return place;
 }
 
 /** The colours a model may use, by the variable that holds each. */
@@ -264,9 +279,10 @@ function broughtTo(
 
 function broughtBy(script: Script, look: Look, stage: Stage) {
   const boxes = boxesOf(script, statesOf(script));
-  return followed(script, look).map(({ states, ...one }) => ({
+  return followed(script, look).map(({ states, ...one }, i, all) => ({
     scene: states.scene,
     own: broughtTo(states, one, stage, boxes, look),
+    change: changeTo(states, all[i - 1]?.states, look),
   }));
 }
 
@@ -421,11 +437,28 @@ function origins(js: string): string {
 const unspoilt = (js: string) =>
   js.trim().replace(/\boverwrite\b(["']?\s*:\s*)(?:true|"auto"|'auto')/g, 'overwrite$1false');
 
+/** A scene is seen before its picture has landed: what its writer sets as it lands holds till then. */
+function early(js: string, start: number, lands = 0): string {
+  if (lands === 0) return '';
+  return readTweens(js)
+    .tweens.filter(
+      ({ call, at }) => call.startsWith('tl.set') && Math.abs(at - start - lands) < 0.02,
+    )
+    .map(
+      ({ targets, vars }) =>
+        `tl.set(${JSON.stringify(targets)}, ${JSON.stringify(vars[0])}, ${show(start)});\n`,
+    )
+    .join('');
+}
+
 /** A scene as the page has it: what is known of it, what the page brings, what its writer wrote. */
 interface Part {
   scene: Shot;
   own: Brought;
   code: Pick<SceneCode, 'html' | 'css' | 'js'>;
+  /** Behind this scene alone, and moved with it. Without one it stands before the reel's backdrop. */
+  place?: string | undefined;
+  change?: Change | undefined;
 }
 type Shot = Pick<ScriptScene, 'id' | 'start' | 'duration' | 'formula'>;
 
@@ -436,6 +469,7 @@ export function pageOf(title: string, look: Look, backdrop: string, parts: Part[
   const size = `data-width="${String(FRAME.width)}" data-height="${String(FRAME.height)}"`;
   const timed = shots.map(({ id, start, duration }) => ({ id, start, duration }));
   const frame = { ...FRAME, ...roomOf(look).names, fps: FPS };
+  const changes = parts.flatMap(({ change }) => change?.calls ?? []);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -457,15 +491,24 @@ ${parts
 <div id="backdrop" data-layout-ignore><svg viewBox="${VIEW_BOX}">${ARROW_HEAD}${backdrop}</svg></div>
 <div id="pulse"></div>
 ${parts
-  .map(
-    ({ scene, code, own }) =>
-      `<section class="clip" id="${scene.id}" data-start="${show(scene.start)}" data-duration="${show(scene.duration)}" data-track-index="0">
+  .map(({ scene, code, own, place }, i) => {
+    const { from = 0 } = parts[i]?.change ?? {};
+    const until = scene.duration + (parts[i + 1]?.change?.until ?? 0);
+    const seen = `data-start="${show(scene.start + from)}" data-duration="${show(until - from)}"`;
+    const behind =
+      place === undefined
+        ? ''
+        : // No id of a scene's own starts like this one, so its writer cannot reach it.
+          `<svg class="frame" id="place-${scene.id}" ${seen} data-layout-ignore style="overflow: hidden" viewBox="${VIEW_BOX}">${place}</svg>\n`;
+    // Beside another scene, what sticks out of one would lie on the other.
+    const cut = place === undefined ? '' : ' style="overflow: clip"';
+    return `${behind}<section class="clip" id="${scene.id}" ${seen} data-track-index="0"${cut}>
 <div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
 ${own.stage}
 </svg></div>
 ${code.html.trim().replace(IMPORTANT, '')}${own.names}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
-</section>`,
-  )
+</section>`;
+  })
   .join('\n')}
 </div>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
@@ -478,7 +521,7 @@ const follows = ${JSON.stringify(parts.flatMap(({ own }) => own.follow ?? []))};
 <script>
 window.__timelines = window.__timelines || {};
 const tl = gsap.timeline({ paused: true });
-${parts.map(({ scene, code, own }) => `// ${scene.id}\n${own.calls}\n${origins(code.js)}${unspoilt(code.js)}`).join('\n')}
+${parts.map(({ scene, code, own, change }) => `// ${scene.id}\n${own.calls}\n${origins(code.js)}${early(code.js, scene.start, change?.lands)}${unspoilt(code.js)}`).join('\n')}
 ${pulse(shots)}
 const formed = followPoints(tl, follows, ${String(FPS)});
 // The names are measured in their own type, which loads once something is laid out in it.
@@ -488,7 +531,10 @@ document.fonts.ready.then(() => {
     // Only a browser knows how wide a text is.
     window.__places = placeNames(tl, ${JSON.stringify(timed)}, ${JSON.stringify(frame)}, formed, window.__places);
   } finally {
-    window.__timelines["main"] = tl;
+${
+  // Last, so that the names were placed with every scene where it stands.
+  changes.map((one) => `    ${one}\n`).join('')
+}    window.__timelines["main"] = tl;
   }
 });
 </script>
@@ -499,9 +545,13 @@ document.fonts.ready.then(() => {
 
 /** Joins the stage and the run's saved scenes into index.html and returns it. */
 export function joinPage(dir: string, script: Script, look: Look, stage: Stage): string {
-  const parts = broughtBy(script, look, stage).map(({ scene, own }) => {
-    const file = path.join(dir, 'scenes', `${scene.id}.json`);
-    return { scene, own, code: sceneCode.parse(JSON.parse(readFileSync(file, 'utf8'))) };
+  const parts = broughtBy(script, look, stage).map((one, i, all): Part => {
+    const { id } = one.scene;
+    const file = path.join(dir, 'scenes', `${id}.json`);
+    const code = sceneCode.parse(JSON.parse(readFileSync(file, 'utf8')));
+    if (!one.scene.in && !one.change && !all[i + 1]?.change) return { ...one, code };
+    const place = placeOf(stage, one.scene);
+    return { ...one, code, place: renamed(place.svg, place.id, `place-${id}`) };
   });
   const page = pageOf(script.title, look, stage.backdrop, parts);
   writeFileSync(path.join(dir, 'index.html'), page);
