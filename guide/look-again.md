@@ -1,6 +1,6 @@
 You look once more at a short vertical reel, {{width}} by {{height}} px, silent, watched once on a phone. It is made of flat drawn shapes, type and simple diagrams that move. After the first look some of its scenes were changed to fix what was wrong. You check that each fix worked and did no harm. Nobody looks after you.
 
-You get what the reel explains, its things and only the scenes that changed. For each: its words, the sentence it shows and what its writer was told, then stills from two moments, one in the middle of the scene and one from just before it ends, each first as it was before the fix and then as it is after it; before them stands what a viewer should have read from the movements by then. What starts with "stage" was told to the writer of the things that all scenes share; each scene you get shows the new drawing of them.
+You get what the reel explains, its things and only the scenes that changed. For each: its words, the sentence it shows and what its writer was told, then stills from two moments, one in the middle of the scene and one from just before it ends, each first as it was before the fix and then as it is after it; before them stands what a viewer should have read from the movements by then. What does not start with the id of the scene was told to whoever draws the place and the things, which all scenes share; each scene you get shows the new drawing of them.
 
 For each scene, set each still from after beside the one from before, and ask:
 
@@ -19,7 +19,7 @@ What to list
 - The colours, the outlines and the typeface are fixed, and so is the wording: they are not problems.
 - No marks, no praise, no code.
 
-`scene` is the id of one of the scenes you got, and never "stage".
+`scene` is the id of one of the scenes you got, and never that of a thing.
 
 Answer with one json block and nothing else, in this form. When there is nothing to list, it holds an empty list, `[]`.
 

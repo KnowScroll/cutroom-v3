@@ -2,6 +2,7 @@
 // says so for certain. What is not certain is not refused.
 import {
   attribute,
+  boundsOf,
   edgesOf,
   distance,
   inside,
@@ -12,7 +13,7 @@ import {
   type Line,
   type Point,
 } from './outline.ts';
-import { readLook, type Stage } from './page.ts';
+import { readLook, type Drawing, type Stage } from './page.ts';
 import { FRAME, show, VIEW_BOX } from './frame.ts';
 import {
   onceOf,
@@ -26,7 +27,6 @@ import {
   type Values,
 } from './refusals.ts';
 import type { ScriptScene } from './script.ts';
-import { rangeOf, type Sides } from './states.ts';
 
 const classesOf = (tag: Tag) => (attribute(tag, 'class') ?? '').split(/\s+/);
 /** The element and all that holds it, from the inside out. */
@@ -99,12 +99,12 @@ interface Shape {
   sure: boolean;
 }
 
-const { line: LINE, palette: PALETTE, motion: MOTION } = readLook();
+const { line: LINE, motion: MOTION, drawing: DRAWING } = readLook();
 const SHAPES = new Set(['path', 'line', 'polyline', 'polygon', 'circle', 'ellipse', 'rect']);
 const UNDRAWN = new Set(['defs', 'clipPath', 'mask', 'marker', 'pattern', 'symbol']);
 
-/** Reads a piece of markup with the rules and tweens that reach it. */
-function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
+/** Reads a piece of markup with the rules and tweens that reach it; `step` is that of `spaced`. */
+function reader(html: string, rules: Rule[] = [], tweens: Tween[] = [], step?: number) {
   const { tags } = readMarkup(html);
   const inTime = tweens.toSorted((a, b) => a.at - b.at);
 
@@ -153,6 +153,11 @@ function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
         given(one, REPAINTS).length === 0 &&
         endOpacity(one) === 1,
     );
+  /** A point in the numbers that a tag is moved in, in px of the frame. */
+  const onFrame = (tag: Tag, point: Point): Point =>
+    chain(tag)
+      .slice(1)
+      .reduce((at, one) => transformed(at, attribute(one, 'transform') ?? '') ?? at, point);
   const offRest = (tag: Tag) =>
     Object.entries(REST).flatMap(([key, rest]) => {
       const end = last(tag, [key], rest);
@@ -175,7 +180,7 @@ function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
       lines = moved?.map((line) => line.filter((point) => point !== undefined));
     }
     return lines?.flat().every((point) => point.every(Number.isFinite))
-      ? lines.map((line) => spaced(line))
+      ? lines.map((line) => spaced(line, step))
       : undefined;
   }
 
@@ -184,7 +189,7 @@ function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
     /** Of the nearest element that says it; the page's classes for lines say `ofLines`. */
     const inherited = (property: string, ofLines?: string) => {
       for (const one of all) {
-        const isLine = classesOf(one).some((name) => name === 'arrow' || name === 'thick');
+        const isLine = classesOf(one).some((name) => /^(arrow|thick|fine)$/.test(name));
         const found = styled(one, property) ?? ((isLine && ofLines) || attribute(one, property));
         if (found && found !== 'inherit') return found;
       }
@@ -195,6 +200,7 @@ function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
     if (has('thick')) [stroke, width] = ['var(--follow)', LINE.thick];
     else if (has('arrow')) [stroke, width] = ['var(--ink)', LINE.arrow];
     else if (has('ink')) [stroke, width] = ['var(--ink)', LINE.outline];
+    else if (has('fine')) [stroke, width] = ['var(--ink)', LINE.fine];
     const lines = placed(tag);
     const points = (lines ?? []).flat().map((point) => point.map(Math.round).join());
     return {
@@ -221,13 +227,15 @@ function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
     const painted = ['background', 'background-color'].some((name) => is(name, /^var\([^()]*\)$/));
     return !tag.parent && whole && painted && solid(tag);
   });
-  return { tags, shapes, sheets, styled, tweensOn, given, opacity, endOpacity, offRest };
+  return {
+    ...{ tags, shapes, sheets, styled, tweensOn, given, opacity, endOpacity, offRest, onFrame },
+  };
 }
 type Reader = ReturnType<typeof reader>;
 
 /** A drawing is the inside of an svg of the page. */
-const drawing = (svg: string, tweens: Tween[] = []) =>
-  reader(`<svg viewBox="${VIEW_BOX}">${svg}</svg>`, [], tweens);
+const drawing = (svg: string, tweens: Tween[] = [], step?: number) =>
+  reader(`<svg viewBox="${VIEW_BOX}">${svg}</svg>`, [], tweens, step);
 
 /** The colour that a point of a shape lies on; undefined when that is not certain. */
 function under(point: Point, width: number, layers: Shape[]): string | undefined {
@@ -247,7 +255,7 @@ function under(point: Point, width: number, layers: Shape[]): string | undefined
 
 const share = (points: Line, test: (point: Point) => boolean) =>
   points.filter(test).length / Math.max(1, points.length);
-const listed = (names: string[]) =>
+export const listed = (names: string[]) =>
   names.length > 6 ? `${names.slice(0, 6).join(', ')} and more` : names.join(', ');
 
 /** The shape of the stage that a scene's shape draws once more, in the same place and colour. */
@@ -399,10 +407,10 @@ function inPieces(own: Reader): string[] {
 function boxOf(on: Reader, tag: Tag) {
   const parts = on.shapes.filter((one) => chain(one.tag).includes(tag));
   const points = parts.flatMap(({ lines }) => lines?.flat() ?? []);
-  if (points.length === 0 || parts.some(({ lines }) => !lines)) return undefined;
-  const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
-  const [left, top] = [Math.min(...xs), Math.min(...ys)];
-  return { points, left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+  const bounds = boundsOf([points]);
+  if (!bounds || parts.some(({ lines }) => !lines)) return undefined;
+  const [left, top, right, bottom] = bounds;
+  return { points, left, top, width: right - left, height: bottom - top };
 }
 
 /** How far the end of a thing is from the point that a tween turns it around; NaN when not certain. */
@@ -411,20 +419,25 @@ function reachOf(on: Reader, tag: Tag, tween: Tween): number {
   if (!box) return NaN;
   const said = (key: string) =>
     [...valuesIn(tween, [key]), ...on.given(tag, [key])].find((one) => typeof one === 'string');
-  const ofFrame = said('svgOrigin');
+  const asDrawn = said('svgOrigin');
   // Without one GSAP turns an svg thing around the corner of its box.
-  const [x = NaN, y = NaN] = (ofFrame ?? said('transformOrigin') ?? '0% 0%')
+  const [x = NaN, y = NaN] = (asDrawn ?? said('transformOrigin') ?? '0% 0%')
     .trim()
     .split(/\s+/)
     .map((one, i) => {
-      if (ofFrame) return amount(one);
+      if (asDrawn) return amount(one);
       const [from, size] = i === 0 ? [box.left, box.width] : [box.top, box.height];
       if (one === 'center') return from + size / 2;
       // In px it is often a point of the frame, which is told as a fault of its own.
       return one.endsWith('%') ? from + (amount(one) / 100) * size : NaN;
     });
-  return Math.max(...box.points.map((point) => Math.hypot(point[0] - x, point[1] - y)));
+  const middle = asDrawn ? on.onFrame(tag, [x, y]) : ([x, y] as const);
+  return Math.max(
+    ...box.points.map((point) => Math.hypot(point[0] - middle[0], point[1] - middle[1])),
+  );
 }
+
+const subtract = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
 
 /** Where a tween has a thing, step by step. */
 interface Place {
@@ -483,7 +496,9 @@ function tooFast(own: Reader, stage: Reader): string[] {
 
       const sum = (of: (a: Place, b: Place) => number) =>
         places.slice(1).reduce((all, to, i) => all + of(places[i] ?? to, to), 0);
-      const way = sum((a, b) => Math.hypot(b.x - a.x, b.y - a.y));
+      const way = sum((a, b) =>
+        Math.hypot(...subtract(on.onFrame(tag, [b.x, b.y]), on.onFrame(tag, [a.x, a.y]))),
+      );
       const angle = sum((a, b) => Math.abs(b.rotation - a.rotation));
       const swept = angle > 0 ? ((angle * Math.PI) / 180) * reachOf(on, tag, tween) : 0;
       const { path, turn } = MOTION.fastest;
@@ -513,7 +528,7 @@ function wrongTurns(on: Reader): string[] {
     const { width, height } = boxOf(on, tag) ?? { width: Infinity, height: Infinity };
     return px && (Number(x) > width + 1 || Number(y) > height + 1)
       ? [
-          `${nameOf(tag)}: transformOrigin "${px.trim()}" counts from the corner of the thing itself. For that point of the frame write svgOrigin: "${String(x)} ${String(y)}"`,
+          `${nameOf(tag)}: transformOrigin "${px.trim()}" counts from the corner of the thing itself. For that point write svgOrigin: "${String(x)} ${String(y)}"`,
         ]
       : [];
   });
@@ -622,78 +637,51 @@ function painted({ lines = [], fill, width }: Shape): number {
     : Math.abs(sum((a, b) => a[0] * b[1] - b[0] * a[1])) / 2;
 }
 
-/** The colour that paints the most of a thing. */
-function mainColour(svg: string): string | undefined {
-  const all = new Map<string, number>();
-  for (const shape of drawing(svg).shapes) {
-    const colour = shape.fill === 'none' ? shape.stroke : shape.fill;
-    all.set(colour, (all.get(colour) ?? 0) + painted(shape));
-  }
-  return [...all].sort((a, b) => b[1] - a[1])[0]?.[0];
-}
+/** The box around each shape of a drawing, in its own numbers; none when its place is not known. */
+export const boundsIn = (svg: string) =>
+  // Only the points as written: the way to a stray one would be cut into millions.
+  drawing(svg, [], Infinity).shapes.map(({ tag, lines = [] }) => ({
+    name: nameOf(tag),
+    bounds: boundsOf(lines),
+  }));
 
-/** The colours for a second thing and those after it, in the order the stage's guide gives them. */
-const SECOND = ['other', 'hero2', 'strong'].map((name) => `var(--${name})`);
-
-/**
- * Things of a stage in one colour while another is left; ink and paper are for all of them. Only for
- * its first drawing: later the scenes are written on its colours.
- */
-export function colourFindings({ backdrop, things }: Stage): string[] {
-  const drawn = [backdrop, ...things.map(({ svg }) => svg)].join();
-  const left = SECOND.filter((colour) => !drawn.includes(colour));
-  if (left.length === 0) return [];
-  const names = Object.keys(PALETTE).filter((name) => !/^(ink|paper)$/.test(name));
-  return names.flatMap((name) => {
-    const colour = `var(--${name})`;
-    const same = things.filter(({ svg }) => mainColour(svg) === colour).map(({ id }) => id);
-    return same.length > 1
-      ? [
-          `${listed(same)}: all in ${colour}, while nothing has ${left.join(' or ')}. Those that a viewer has to tell apart or compare take a colour each; what belongs together may share one, and a colour that the script names stays`,
-        ]
-      : [];
+/** Joints that are further than `most` from their own part, or from all else it could be fixed to. */
+export function looseJoints({ id: name, svg, joints = {} }: Drawing, most: number): string[] {
+  const { tags, shapes } = drawing(svg);
+  return Object.entries(joints).flatMap(([id, joint]) => {
+    const part = tags.find((tag) => attribute(tag, 'id') === id);
+    if (!part) return [];
+    const isNear = ({ lines = [], width }: Shape) =>
+      inside(joint, lines) || distance(joint, lines) <= most + width / 2;
+    const own = shapes.filter(({ tag }) => chain(tag).includes(part));
+    const others = shapes.filter(({ tag }) => !chain(tag).includes(part));
+    const at = joint.map((one) => show(one, 0)).join(' ');
+    if (!own.some(isNear)) {
+      return [`${name}: "${id}" is not at its joint, ${at}: its end has to lie on that point`];
+    }
+    return others.length === 0 || others.some(isNear)
+      ? []
+      : [`${name}: "${id}" hangs in the air: nothing else is at its joint, ${at}`];
   });
 }
 
-/** Objects of a stage that are not drawn in the boxes that the script has for them. */
-export function boxFindings({ things }: Stage, boxes: Map<string, Sides>): string[] {
-  return things.flatMap(({ id, svg }) => {
-    const [box, on] = [boxes.get(id), drawing(svg)];
-    const whole = on.tags[0];
-    const drawn = whole && boxOf(on, whole);
-    if (!box || !drawn) return [];
-    const { left, top, width, height } = drawn;
-    const is: Sides = { left, right: left + width, top, bottom: top + height };
-    // A tenth of its longer side is what an eye forgives.
-    const most = 0.1 * Math.max(box.right - box.left, box.bottom - box.top);
-    const sides = ['left', 'right', 'top', 'bottom'] as const;
-    if (sides.every((side) => Math.abs(is[side] - box[side]) <= most)) return [];
-    return [
-      `${id}: it is drawn over ${rangeOf(is)}, and its place is ${rangeOf(box)}: fill that and no more`,
-    ];
-  });
-}
-
-/** Lines of a stage that nobody can see or tell apart. */
+/** Lines of a stage that nobody can see. */
 export function drawingFindings({ backdrop, things }: Stage): string[] {
-  const how = 'draw the stage in a position where every part has a length and a place of its own';
-  const lines = [{ id: 'backdrop', svg: backdrop }, ...things].flatMap(({ id, svg }) =>
+  return [{ id: 'backdrop', svg: backdrop }, ...things].flatMap(({ id, svg }) =>
     drawing(svg)
       .shapes.filter(({ fill, run }) => fill === 'none' && run !== '')
-      .map((shape) => ({ id, shape, name: nameOf(shape.tag) })),
+      .flatMap((shape) => {
+        const name = nameOf(shape.tag);
+        if (shape.stroke === 'none' || shape.width === 0) {
+          return [
+            `${id}: ${name} has no fill and no line, so nobody can see it: give it the class of a line, or take it out`,
+          ];
+        }
+        return new Set(shape.run.split(' ')).size === 1
+          ? [`${id}: ${name} has no length, so nobody can see it`]
+          : [];
+      }),
   );
-  return lines.flatMap(({ id, shape, name }, i) => {
-    if (shape.stroke === 'none' || shape.width === 0) {
-      return [
-        `${id}: ${name} has no fill and no line, so nobody can see it: leave stroke-width out`,
-      ];
-    }
-    if (new Set(shape.run.split(' ')).size === 1) {
-      return [`${id}: ${name} has no length, so nobody can see it: ${how}`];
-    }
-    const twin = lines.slice(0, i).find((one) => one.id !== id && one.shape.run === shape.run);
-    return twin ? [`${id}: ${name} lies exactly on ${twin.name} of ${twin.id}: ${how}`] : [];
-  });
 }
 
 const paint = ({ fill, stroke }: Shape) =>
@@ -704,31 +692,27 @@ const paint = ({ fill, stroke }: Shape) =>
 /** The colours of a drawing's first shape. */
 export const paintOf = (svg: string) => drawing(svg).shapes.slice(0, 1).map(paint).join('');
 
-/** The parts of a scene's stage told in lines. Given as markup, a writer copies them into its html. */
-export function partsOf(stage: string): string[] {
-  const { tags, shapes } = drawing(stage);
+/** What of an object can move by itself, told in lines: where it lies and what it turns around. */
+export function partsOf({ svg, joints = {} }: Drawing): string[] {
+  const { tags, shapes } = drawing(svg);
   return tags.slice(1).flatMap((tag) => {
     const id = attribute(tag, 'id');
-    const indent = '  '.repeat(
-      chain(tag)
-        .slice(1)
-        .filter((one) => attribute(one, 'id')).length,
-    );
-    const shape = shapes.find((one) => one.tag === tag);
-    if (!shape) {
-      const parts = shapes.filter((one) => chain(one.tag).includes(tag));
-      return id ? [`${indent}#${id}: ${edgesOf(parts.flatMap(({ lines = [] }) => lines))}`] : [];
-    }
-    const numbers = tag.attributes
-      .filter(([key]) => /^(d|points|[cr]?[xy][12]?|r|width|height|transform)$/.test(key))
-      .map(([key, value]) => `${key} ${value}`)
-      .join(', ');
-    const where = numbers.length > 80 ? edgesOf(shape.lines ?? []) : numbers;
-    return [`${indent}${id ? `#${id}` : 'without an id'}: ${tag.name}, ${where}; ${paint(shape)}`];
+    if (!id) return [];
+    const depth = chain(tag)
+      .slice(1)
+      .filter((one) => attribute(one, 'id')).length;
+    const own = shapes.filter((one) => chain(one.tag).includes(tag));
+    const joint = joints[id]?.map((one) => show(one, 1)).join(' ');
+    const turns = joint === undefined ? '' : `, turns around "${joint}"`;
+    return `${'  '.repeat(depth)}#${id}: ${edgesOf(own.flatMap(({ lines = [] }) => lines))}${turns}`;
   });
 }
 
-/** The colours of a drawing and their places, back to front. */
+/** The large areas of the place with their colours, back to front. */
 export const groundsOf = (svg: string): string[] => [
-  ...new Set(drawing(svg).shapes.map((shape) => `${paint(shape)}: ${edgesOf(shape.lines ?? [])}`)),
+  ...new Set(
+    drawing(svg)
+      .shapes.filter((one) => painted(one) > DRAWING.ground * FRAME.width * FRAME.height)
+      .map((shape) => `${paint(shape)}: ${edgesOf(shape.lines ?? [])}`),
+  ),
 ];

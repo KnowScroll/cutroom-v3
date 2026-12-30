@@ -9,7 +9,7 @@ The page
 
 The things of the script
 
-- The place and the things are on the page already, in px of the frame like your own svg, and each stands where the script has it at the scene's first second. What you draw lies on top and hides them: bring no ground, panel or grid of your own.
+- The place and the things are on the page already, and each stands where the script has it at the scene's first second. What you draw lies on top and hides them: bring no ground, panel or grid of your own.
 - The script has all that is seen. Draw something yourself only where one of its movements needs it, and nothing that says something new: most scenes have no svg at all.
 - The calls of each step are given, with the numbers of the script in them. Write every one of them as it stands; only its ease may be another. Make no other call on a thing, `"#{{id}}-thing"` or `"#{{id}}-thing-shape"`, never style it in the css, and never draw it again, under any id.
 - The page moves what hangs on a point that travels, hides what comes later, lays copies ready, and writes the names and the formula. Make no call and no text for any of these.

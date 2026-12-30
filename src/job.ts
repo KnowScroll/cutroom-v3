@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import type { Config, Level, Writer } from './config.ts';
+import type { Look } from './page.ts';
 
 export interface CallEntry {
   step: string;
@@ -48,8 +49,15 @@ export interface PartLog {
   end: 'as written' | 'fixed' | 'changed after the look' | 'plain card';
 }
 
+/** What the look at the drawings took of one, "none" or the letter of a try, and what it noted. */
+export interface PickEntry {
+  id: string;
+  take: string;
+  change: string[];
+}
+
 export interface LookFinding {
-  /** A scene's id, or "stage" for what the scenes share. */
+  /** A scene's id, or that of a thing or "backdrop", which the scenes share. */
   scene: string;
   problem: string;
 }
@@ -63,7 +71,7 @@ export interface RunLog {
   /** Version A, "scenes", or version B, "reel". */
   writer: Writer;
   /** What the run was set to. No key and no path of a key file is among them. */
-  settings?: Pick<Config, 'steps' | 'reel'>;
+  settings?: Pick<Config, 'steps' | 'reel'> & Partial<Pick<Look, 'drawing'>>;
   started: string;
   /** From the start to the last thing written here. */
   seconds: number;
@@ -75,6 +83,8 @@ export interface RunLog {
   checks: CheckEntry[];
   /** By scene id; "stage" is there only when it went back to its writer. */
   scenes: Record<string, PartLog>;
+  /** null when nobody chose between the drawings. */
+  picks: PickEntry[] | null;
   /** null when there was no answer that could be read. */
   look: LookFinding[] | null;
   /** The same for the look at what the fixes changed; null too when they changed nothing. */
@@ -105,6 +115,7 @@ export interface Run {
   addCheck: (entry: CheckEntry, refused?: string) => void;
   addTry: (id: string, entry: TryEntry) => void;
   setEnd: (id: string, end: PartLog['end']) => void;
+  setPicks: (picks: PickEntry[]) => void;
   setLook: (findings: LookFinding[], which: 'look' | 'secondLook') => void;
   setVideo: (file: string) => void;
   addNote: (note: string) => void;
@@ -157,6 +168,7 @@ export function createRun(options: {
     calls: [],
     checks: [],
     scenes: {},
+    picks: null,
     look: null,
     secondLook: null,
     video: null,
@@ -206,6 +218,10 @@ export function createRun(options: {
     },
     setEnd(id, end) {
       part(id).end = end;
+      save();
+    },
+    setPicks(picks) {
+      log.picks = picks;
       save();
     },
     setLook(findings, which) {

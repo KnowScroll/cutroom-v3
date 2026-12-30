@@ -1,0 +1,646 @@
+// What stays on screen: every object and the place behind them is drawn by calls of its own. One
+// says what it is to look like, several draw it at the same time, code refuses what cannot be used,
+// one look at all of them takes the better one of each, and what is wrong with it goes back once.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+import { askJson, gaveUp } from './ask.ts';
+import { boxesOf, originalsOf } from './follow.ts';
+import { FRAME, show } from './frame.ts';
+import { guide } from './guide.ts';
+import type { PickEntry, Run } from './job.ts';
+import type { ContentBlock, Message, Model, ModelRequest } from './model.ts';
+import { renamed, type Drawing, type Look, type Stage, type View } from './page.ts';
+import { coloursOf, strokesOf } from './paint.ts';
+import { boundsOf } from './outline.ts';
+import { boundsIn, drawingFindings, listed, looseJoints } from './picture.ts';
+import { readMarkup, valuesOf } from './refusals.ts';
+import { explained, values } from './scene.ts';
+import type { Place, Script } from './script.ts';
+import { pictureTries } from './sketch.ts';
+import { boxOf, rangeOf, sizeOf, statesOf, type SceneStates } from './states.ts';
+
+/** The place behind every scene; no thing of a script has that name. */
+export const BACKDROP = 'backdrop';
+
+/** What is drawn by one hand: a file, with the box it fills. */
+export interface Subject {
+  id: string;
+  /** What the script says of it. */
+  look: string;
+  /** Of its viewBox, whose numbers are px at its largest. */
+  size: Place;
+  /** What none of its parts may be called: the page has that id, or one that begins with it. */
+  taken: string[];
+}
+
+/** The place and the objects of a script. All else is made of points, and the page draws that. */
+export function subjectsOf(script: Script): Subject[] {
+  const boxes = boxesOf(script, statesOf(script));
+  const place = { id: BACKDROP, look: script.place, size: [FRAME.width, FRAME.height] as Place };
+  const objects = script.things.flatMap(({ id, look }): Omit<Subject, 'taken'>[] => {
+    const box = boxes.get(id);
+    return box
+      ? [{ id, look, size: box.size.map((one) => Math.max(1, Math.round(one))) as Place }]
+      : [];
+  });
+  const all = [place, ...objects];
+  const originals = originalsOf(script);
+  const names = [...script.things.map(({ id }) => id), ...originals.keys()];
+  return all.map((one) => {
+    // The page has its parts under the name of each that shows it: "pot-lid" is one of a "pot" too.
+    const shows = names.filter((name) => {
+      const other = all.find(({ id }) => id === (originals.get(name) ?? name));
+      return other && drawnFor(other, all) === drawnFor(one, all);
+    });
+    const taken = [one.id, ...shows].flatMap((name) =>
+      names
+        .filter((other) => other.startsWith(`${name}-`))
+        .map((other) => one.id + other.slice(name.length)),
+    );
+    return { ...one, taken: [...new Set(taken)] };
+  });
+}
+
+type Seen = Pick<Subject, 'look' | 'size'>;
+const looksLike = (a: Seen, b: Seen) => a.look === b.look && String(a.size) === String(b.size);
+/** The first of those that look the same and are as large: one drawing is for all of them. */
+export const drawnFor = <T extends Seen>(subject: T, all: T[]): T =>
+  all.find((one) => looksLike(one, subject)) ?? subject;
+
+/** A drawing under the name of another thing. */
+export const named = ({ id, svg, joints = {}, ...rest }: Drawing, to: string): Drawing => ({
+  ...rest,
+  id: to,
+  svg: renamed(svg, id, to),
+  joints: Object.fromEntries(
+    Object.entries(joints).map(([part, at]) => [part.replace(id, to), at]),
+  ),
+});
+
+/** The numbers of a file; (0, 0) is its top left. */
+const viewBox = ({ size }: Subject) => `0 0 ${size.map((one) => show(one)).join(' ')}`;
+
+const SHAPES = /^(?:g|path|circle|ellipse|rect|line|polygon|polyline)$/;
+/** Of the svg's own tag: what says how the shapes in it are painted. */
+const PAINTS = /^(?:fill|stroke|opacity|color)(?:-[a-z]+)*$/;
+
+/** Every line of a drawing is 100 long, so a scene can draw it with one dash of 100. */
+const measured = (svg: string) =>
+  svg.replace(
+    /<(?:path|line|polyline|polygon|circle|ellipse|rect)\b(?![^>]*(?:pathLength|dasharray))/g,
+    '$& pathLength="100"',
+  );
+
+/** An answer that holds a drawing, or why it cannot be used. */
+interface Attempt {
+  drawing?: Drawing;
+  /** What is wrong with it: why it is refused, or, of one that can be used, what could be better. */
+  faults: string[];
+}
+
+/** The svg of this name in an answer; one that has no name is the one that was asked for. */
+function fileIn(text: string, id: string): { tag: string; inside: string } | undefined {
+  const files = [
+    ...text.matchAll(/(?:file:\s*([\w-]+)\.svg\s*-->\s*)?(<svg\b[^>]*>)([\s\S]*?)<\/svg>/g),
+  ];
+  const own = files.find(([, name]) => name === id) ?? (files.length === 1 ? files[0] : undefined);
+  const [, , tag, inside] = own ?? [];
+  if (tag === undefined || inside === undefined) return undefined;
+  const bare = inside.replace(/<!--[\s\S]*?-->|<(title|desc)\b[\s\S]*?<\/\1>/g, '').trim();
+  return { tag, inside: bare };
+}
+
+/**
+ * The part of a drawing that is laid into its box: all that is drawn, with the box's proportions, as
+ * large as it goes. What is empty beside it is shared out as it was drawn, so what stands on the
+ * bottom edge goes on standing there.
+ */
+function viewOf([left, top, width, height]: View, [wide, high]: Place) {
+  const enlarged = Math.min(wide / width, high / height);
+  const [across, down] = [wide / enlarged, high / enlarged];
+  const from = (start: number, length: number, all: number, size: number) => {
+    const [before, after] = [Math.max(0, start), Math.max(0, all - start - length)];
+    return start - (size - length) * (before + after > 0 ? before / (before + after) : 0.5);
+  };
+  const view: View = [from(left, width, wide, across), from(top, height, high, down), across, down];
+  const empty = (Math.max(across - width, down - height) * enlarged) / 2;
+  return { view, enlarged, empty };
+}
+
+/** Reads the drawing in an answer and says what is wrong with it. No answer can end the run. */
+export function readDrawing(text: string, subject: Subject, { drawing: may }: Look): Attempt {
+  try {
+    return read(text, subject, may);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return { faults: [`${subject.id}: it cannot be read: ${why}`] };
+  }
+}
+
+function read(text: string, subject: Subject, may: Look['drawing']): Attempt {
+  const { id, size, taken } = subject;
+  const file = fileIn(text, id);
+  if (!file) return { faults: [`${id}: the answer has no <svg> for ${id}.svg`] };
+
+  const joints: Record<string, Place> = {};
+  const unjointed = file.inside.replace(/<\w+\b[^<>]*>/g, (tag) => {
+    const [, x, y] = /\sdata-joint\s*=\s*["']\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*["']/.exec(tag) ?? [];
+    const name = /\sid\s*=\s*["']([^"']*)["']/.exec(tag)?.[1];
+    if (x && y && name) joints[name] = [Number(x), Number(y)];
+    return tag.replace(/\sdata-joint\s*=\s*(?:"[^"]*"|'[^']*')/, '');
+  });
+  const paints = [...file.tag.matchAll(/\s([\w-]+)\s*=\s*("[^"]*"|'[^']*')/g)]
+    .filter(([, name = '']) => PAINTS.test(name))
+    .map(([all]) => all);
+  const bare = paints.length > 0 ? `<g${paints.join('')}>${unjointed}</g>` : unjointed;
+  const svg = measured(bare);
+
+  const { tags, findings } = readMarkup(`<svg>${svg}</svg>`);
+  const refused = [...findings];
+  const odd = new Set(tags.slice(1).flatMap(({ name }) => (SHAPES.test(name) ? [] : [name])));
+  if (odd.size > 0) refused.push(`<${[...odd].join('>, <')}> is not one of the plain shapes`);
+  const ids = valuesOf(tags, 'id');
+  for (const [i, one] of ids.entries()) {
+    if (!one.startsWith(`${id}-`) || !/^[\w-]+$/.test(one)) {
+      refused.push(`the id "${one}" does not start with "${id}-"`);
+    } else if (ids.indexOf(one) < i) refused.push(`two parts have the id "${one}"`);
+    else if (taken.some((other) => one === other || one.startsWith(`${other}-`))) {
+      refused.push(`the id "${one}" is taken by another thing: give this part another name`);
+    }
+  }
+  if (svg.includes('url(')) refused.push('url(...) leads to nothing: a colour is var(--name)');
+
+  const longer = Math.max(...size);
+  const shapes = boundsIn(bare);
+  const unread = shapes.flatMap(({ name, bounds }) => (bounds ? [] : [name]));
+  if (unread.length > 0) {
+    refused.push(
+      `${listed(unread)} cannot be measured: a path begins with M and has only M L H V C Q A Z, a transform is rotate(degrees x y) or translate(x y), and every number is plain, without a unit or a %`,
+    );
+  }
+  const far = shapes.flatMap(({ name, bounds: [left, top, right, bottom] = [0, 0, 0, 0] }) =>
+    Math.max(-left, -top, right - size[0], bottom - size[1]) > may.far * longer ? [name] : [],
+  );
+  if (far.length > 0) {
+    refused.push(
+      `${listed(far)} reaches far outside the viewBox, ${viewBox(subject)}: is there a space missing between two numbers?`,
+    );
+  }
+  const corners = shapes.map(({ bounds: [left, top, right, bottom] = [0, 0, 0, 0] }): Place[] => [
+    [left, top],
+    [right, bottom],
+  ]);
+  const extent = boundsOf(corners);
+  if (!extent) refused.push('nothing is drawn in it');
+  if (refused.length > 0 || !extent) {
+    return { faults: [...new Set(refused)].map((one) => `${id}: ${one}`) };
+  }
+
+  const [left, top, right, bottom] = extent;
+  const over = `x ${show(left, 0)} to ${show(right, 0)}, y ${show(top, 0)} to ${show(bottom, 0)}`;
+  const seen = (stage: Partial<Stage>) => drawingFindings({ backdrop: '', things: [], ...stage });
+  if (id === BACKDROP) {
+    const isWhole = left <= 1 && top <= 1 && right >= size[0] - 1 && bottom >= size[1] - 1;
+    const gap = `${id}: it covers only ${over}: it has to reach every edge of its viewBox`;
+    return {
+      drawing: { id, svg },
+      faults: [...(isWhole ? [] : [gap]), ...seen({ backdrop: bare })],
+    };
+  }
+  const { view, enlarged, empty } = viewOf([left, top, right - left, bottom - top], size);
+  const filled = `${id}: it is drawn over ${over}, and its viewBox is ${viewBox(subject)}: fill that from edge to edge and no more`;
+  if (enlarged > may.enlarge || enlarged < 1 / may.enlarge) return { faults: [filled] };
+  const drawing: Drawing = { id, svg, view, joints };
+  return {
+    drawing,
+    faults: [
+      ...(empty > may.gap * longer ? [filled] : []),
+      ...looseJoints(drawing, may.joint * longer),
+      ...seen({ things: [{ id, svg: bare }] }),
+    ],
+  };
+}
+
+/** A drawing as a file again, for the hand that made it. */
+function fileOf(subject: Subject, { svg, joints = {} }: Drawing): string {
+  const jointed = svg
+    .replaceAll(' pathLength="100"', '')
+    .replace(/\sid="([^"]*)"/g, (all, id: string) =>
+      joints[id] ? `${all} data-joint="${joints[id].join(' ')}"` : all,
+    );
+  return `<!-- file: ${subject.id}.svg -->\n<svg viewBox="${viewBox(subject)}">\n${jointed}\n</svg>`;
+}
+
+/** For the hand that names the parts. */
+const takenTold = ({ taken }: Subject) =>
+  taken.length > 0
+    ? `Ids that are taken, so none of yours is one of them or begins with one: ${taken.join(', ')}.`
+    : '';
+
+/** What each of these calls needs. */
+interface Hand {
+  model: Model;
+  run: Run;
+  look: Look;
+}
+
+/** One call for one drawing. One that failed for good is an answer that cannot be used. */
+async function drawnBy(
+  { model, run, look }: Hand,
+  subject: Subject,
+  step: ModelRequest['step'],
+  { system, asked }: { system: string; asked: string },
+): Promise<Attempt> {
+  const messages: Message[] = [{ role: 'user', content: asked }];
+  let text: string;
+  try {
+    ({ text } = await model({ step, system, messages }));
+  } catch (e) {
+    if (!gaveUp(e)) throw e;
+    return { faults: [`${subject.id}: ${e.message}`] };
+  }
+  const made = readDrawing(text, subject, look);
+  const { faults } = made;
+  run.addCheck(
+    { step, seconds: 0, ok: faults.length === 0, findings: faults },
+    made.drawing ? undefined : text,
+  );
+  if (made.drawing)
+    keep(
+      run,
+      `${step.replace(/^draw /, '').replaceAll(' ', '-')}.svg`,
+      fileOf(subject, made.drawing),
+    );
+  return made;
+}
+
+/** What a run was told and drew on the way to its stage, for a person to read. */
+function keep(run: Run, name: string, data: string | Buffer): void {
+  mkdirSync(path.join(run.dir, 'drawings'), { recursive: true });
+  writeFileSync(path.join(run.dir, 'drawings', name), data);
+}
+
+/** Has a drawing that is nearly right changed where the notes say, and nowhere else. */
+export const mend = (hand: Hand, subject: Subject, drawing: Drawing, notes: string[]) =>
+  drawnBy(hand, subject, `draw ${subject.id} mended`, {
+    system: guide('draw-fix', values(hand.look)),
+    asked: [
+      notes.map((one, i) => `${String(i + 1)}. ${one}`).join('\n'),
+      takenTold(subject),
+      fileOf(subject, drawing),
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  });
+
+/** What becomes of a thing, scene by scene: from that is known which of its parts have to move. */
+function doneWith(id: string, script: Script, states: SceneStates[]): string {
+  const lines = states.flatMap(({ scene, moments }) => {
+    const seen = moments.filter(({ state }) => state.seen.has(id));
+    if (seen.length === 0) return [];
+    const steps = scene.steps.filter(({ what }) => [what].flat().includes(id));
+    const [first] = seen;
+    const at = first ? ` It stands at ${rangeOf(boxOf(first.state, [id]))} of the frame.` : '';
+    return [
+      `${scene.id}, "${scene.text}".${at} ${steps.map(({ reads }) => reads).join('; ')}`.trim(),
+    ];
+  });
+  return lines.length > 0 ? lines.join('\n') : 'no scene shows it';
+}
+
+/** What every description is told, and what it is asked for one drawing. */
+function questionsFor(script: Script, look: Look): (subject: Subject) => string {
+  const states = statesOf(script);
+  const colours = coloursOf(script, look);
+  const all = [
+    explained(script),
+    `The place behind every scene: ${script.place}`,
+    `The things, back to front:\n${script.things.map((one) => `${one.id}: ${one.look}`).join('\n')}`,
+  ].join('\n\n');
+  const boxes = states.flatMap(({ moments }) =>
+    moments
+      .slice(-1)
+      .flatMap(({ state }) => [...state.seen].map((id) => rangeOf(boxOf(state, [id])))),
+  );
+  return (subject) => {
+    const { id, look: says } = subject;
+    const asked = `Describe ${id}.svg, viewBox ${viewBox(subject)}: ${says}`;
+    return id === BACKDROP
+      ? `${all}\n\n${asked}\n\nIt is the place behind every scene. The things stand on it at: ${[...new Set(boxes)].join('; ')}. Begin with the line on the medium.`
+      : `${all}\n\n${asked}\n\nIts main colour is ${colours.get(says) ?? 'hero'}. What becomes of it:\n${doneWith(id, script, states)}`;
+  };
+}
+
+const picks = z.array(
+  z.object({ id: z.string(), take: z.string(), change: z.array(z.string().min(1)).default([]) }),
+);
+
+const letterOf = (i: number) => String.fromCharCode(97 + i);
+const NONE = 'none';
+
+/** One look at all tries beside what was asked, and at the first of each in its place. */
+async function choose(options: {
+  model: Model;
+  run: Run;
+  script: Script;
+  look: Look;
+  /** With what has no choice in it, such as drawings that were there before. */
+  stage: Stage;
+  shown: { subject: Subject; tries: Attempt[] }[];
+  chrome?: string | undefined;
+}): Promise<PickEntry[] | undefined> {
+  const { model, run, script, shown } = options;
+  const rows = shown.map(({ subject: { id, size }, tries }) => ({
+    size,
+    drawings: tries.flatMap(({ drawing }, i) =>
+      drawing ? [{ name: letterOf(i), id, svg: drawing.svg }] : [],
+    ),
+  }));
+  const { sheets, stills } = await run.timed('picture the tries', () =>
+    pictureTries({ ...options, rows }),
+  );
+  const image = (data: string): ContentBlock => ({
+    type: 'image',
+    source: { type: 'base64', media_type: 'image/jpeg', data },
+  });
+  const content = shown.flatMap(({ subject: { id, look: says } }, i): ContentBlock[] => {
+    const [names, sheet] = [rows[i]?.drawings.map(({ name }) => name) ?? [], sheets[i]];
+    if (sheet === undefined) return [];
+    keep(run, `${id}.jpg`, Buffer.from(sheet, 'base64'));
+    return [
+      { type: 'text', text: `${id}: ${says}\nFrom the left: ${names.join(', ')}` },
+      image(sheet),
+    ];
+  });
+  for (const [i, still] of stills.entries()) {
+    keep(run, `stage-${String(i + 1)}.jpg`, Buffer.from(still, 'base64'));
+    content.push({ type: 'text', text: 'The first of each, in their places:' }, image(still));
+  }
+  try {
+    return await askJson({
+      model,
+      request: {
+        step: 'look drawings',
+        system: guide('look-drawings', { ...FRAME }),
+        messages: [
+          { role: 'user', content: [{ type: 'text', text: explained(script) }, ...content] },
+        ],
+      },
+      schema: picks,
+      check: (answer) =>
+        shown.flatMap(({ subject: { id } }, i) => {
+          const own = answer.filter((one) => one.id === id);
+          const can = [...(rows[i]?.drawings.map(({ name }) => name) ?? []), NONE];
+          if (own.length !== 1) return [`"${id}" has to be in the list once`];
+          return own.flatMap(({ take, change }) => {
+            if (!can.includes(take)) return [`${id}: "take" is one of ${can.join(', ')}`];
+            const isTold = take !== NONE || change.length > 0;
+            return isTold ? [] : [`${id}: say in "change" what is wrong with all of them`];
+          });
+        }),
+      onCheck: run.addCheck,
+    });
+  } catch (e) {
+    if (!gaveUp(e)) throw e;
+    run.addNote(`nobody chose between the drawings: ${e.message}`);
+    return undefined;
+  }
+}
+
+/** What stands for something that nobody could draw. */
+function plainDrawing({ id, size }: Subject, colour: string, look: Look): Drawing {
+  const [wide, high] = size;
+  const box = `width="${show(wide)}" height="${show(high)}"`;
+  if (id === BACKDROP) return { id, svg: `<rect ${box} fill="var(--plain-1)"/>` };
+  const round = show(Math.min(look.radius, wide / 2, high / 2));
+  const svg = `<rect class="ink" ${box} rx="${round}" fill="var(--${colour})"/>`;
+  return { id, svg: measured(svg), view: [0, 0, wide, high] };
+}
+
+/** The stage of a script with these drawings; what is made of points has its paint from its look. */
+function stageWith(script: Script, look: Look, drawings: Map<string, Drawing>): Stage {
+  const colours = coloursOf(script, look);
+  const penned = new Set(
+    script.scenes.flatMap(({ steps }) =>
+      steps.flatMap((one) => (one.do === 'draw' ? one.what : [])),
+    ),
+  );
+  const states = statesOf(script);
+  const things = script.things.flatMap((thing): Drawing[] => {
+    const { id, kind, look: says } = thing;
+    const made = drawings.get(id);
+    if (made) return [made];
+    const first = states
+      .flatMap(({ moments }) => moments.map(({ state }) => state))
+      .find(({ seen }) => seen.has(id));
+    const paint = strokesOf(thing, colours.get(says) ?? 'ink', look, {
+      wide: first && kind === 'circle' ? sizeOf(first, id)[0] : 0,
+      isPenned: penned.has(id),
+    });
+    return [{ id, svg: `<path id="${id}-shape" ${paint}/>` }];
+  });
+  return { backdrop: drawings.get(BACKDROP)?.svg ?? '', things };
+}
+
+const place = z.tuple([z.number(), z.number()]);
+const saved = z.object({
+  medium: z.string().optional(),
+  drawings: z.array(
+    z.object({
+      id: z.string(),
+      look: z.string(),
+      size: place,
+      /** Nobody could draw it: a plain shape stands for it. */
+      plain: z.boolean().optional(),
+      file: z.string(),
+    }),
+  ),
+});
+type Saved = z.infer<typeof saved>;
+
+/** Writes the drawings of a run as drawings.json, each a whole file with what it was asked to be. */
+export function saveStage(dir: string, script: Script, stage: Stage): void {
+  const { backdrop, things, medium, plain = [] } = stage;
+  const drawings = subjectsOf(script).flatMap((subject): Saved['drawings'] => {
+    const { id } = subject;
+    const own = id === BACKDROP ? { id, svg: backdrop } : things.find((one) => one.id === id);
+    const isPlain = plain.includes(id) ? { plain: true } : {};
+    const { look, size } = subject;
+    return own ? [{ id, look, size, ...isPlain, file: fileOf(subject, own) }] : [];
+  });
+  const all: Saved = { medium, drawings };
+  writeFileSync(path.join(dir, 'drawings.json'), `${JSON.stringify(all, null, 2)}\n`);
+}
+
+/** Reads a drawings.json that is there already. */
+export function readDrawings(file: string): Saved {
+  if (!existsSync(file)) throw new Error(`there is no ${file}`);
+  return saved.parse(JSON.parse(readFileSync(file, 'utf8')));
+}
+
+/**
+ * Draws the place and every object of the script. All descriptions are asked for at once, and the
+ * tries of a drawing as soon as its own is there and the line on the medium, which is in that of the
+ * place. Then come one look at them all and, at once again, what goes back. What `given` has for the
+ * same look and size is taken over. The run fails only when there is nothing at all to be seen.
+ */
+export async function drawStage(options: {
+  model: Model;
+  run: Run;
+  script: Script;
+  look: Look;
+  given?: Saved | undefined;
+  /** For tests only: a script that stands in for Chrome. */
+  chrome?: string | undefined;
+}): Promise<{ stage: Stage; returned: Map<string, number> }> {
+  const { model, run, script, look, given } = options;
+  const [count, returns] = [model.tries?.('draw') ?? 1, model.returns?.('draw') ?? 1];
+  const subjects = subjectsOf(script);
+  const colours = coloursOf(script, look);
+  /** Of those that look the same, the first. */
+  const drawings = new Map<string, Drawing>();
+  const firsts = subjects.filter((one) => drawnFor(one, subjects) === one);
+  for (const subject of firsts) {
+    const same = (given?.drawings ?? []).filter((one) => !one.plain && looksLike(one, subject));
+    const before = same.find(({ id }) => id === subject.id) ?? same[0];
+    const file = before && renamed(before.file, before.id, subject.id);
+    const { drawing } = file ? readDrawing(file, subject, look) : {};
+    if (drawing) drawings.set(subject.id, drawing);
+  }
+  const open = firsts.filter(({ id }) => !drawings.has(id));
+  /** With the drawings of those that look like one that is drawn. */
+  const forAll = (made: Map<string, Drawing>) =>
+    new Map(
+      subjects.flatMap((one): [string, Drawing][] => {
+        const own = made.get(drawnFor(one, subjects).id);
+        return own ? [[one.id, named(own, one.id)]] : [];
+      }),
+    );
+  if (given) {
+    run.addNote(`drawings taken over: ${[...forAll(drawings).keys()].join(', ') || 'none'}`);
+  }
+
+  const question = questionsFor(script, look);
+  const describe = async (subject: Subject): Promise<string> => {
+    const { id } = subject;
+    try {
+      const { text } = await model({
+        step: `describe ${id}`,
+        system: guide('describe', values(look)),
+        messages: [{ role: 'user', content: question(subject) }],
+      });
+      keep(run, `${id}.txt`, text);
+      return text.trim();
+    } catch (e) {
+      if (!gaveUp(e)) throw e;
+      run.addNote(
+        `${id} was drawn from the script's own words, without a description: ${e.message}`,
+      );
+      return subject.look;
+    }
+  };
+  const told = new Map(open.map((subject) => [subject.id, describe(subject)]));
+  const mediumIn = (text: string) => /^\W*Medium\W*:\W*(.+)$/im.exec(text)?.[1]?.trim();
+  // New drawings are made to look like those that were taken over; without any, like the new place.
+  const before = drawings.size > 0 ? given?.medium : undefined;
+  const medium = before
+    ? Promise.resolve(before)
+    : (told.get(BACKDROP) ?? Promise.resolve('')).then(mediumIn);
+  const requestFor = async (subject: Subject) => {
+    const [about, made] = await Promise.all([told.get(subject.id), medium]);
+    return [
+      made && `The medium of the whole film: ${made}`,
+      `File ${subject.id}.svg, viewBox ${viewBox(subject)}.`,
+      takenTold(subject),
+      about?.replace(/^\W*Medium\W*:.*\n+/im, ''),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  };
+  const system = guide('draw', values(look));
+  const drawn = await Promise.all(
+    open.map(async (subject) => {
+      const asked = await requestFor(subject);
+      const tries = await Promise.all(
+        Array.from({ length: count }, (_, i) =>
+          drawnBy(options, subject, `draw ${subject.id} ${letterOf(i)}`, { system, asked }),
+        ),
+      );
+      return { subject, asked, tries };
+    }),
+  );
+
+  const usable = ({ tries }: { tries: Attempt[] }) =>
+    tries.filter(({ drawing }) => drawing).toSorted((a, b) => a.faults.length - b.faults.length)[0];
+  const shown = drawn.filter(usable);
+  const first = new Map(drawings);
+  for (const one of drawn) {
+    const drawing = one.tries.find((attempt) => attempt.drawing)?.drawing;
+    if (drawing) first.set(one.subject.id, drawing);
+  }
+  const chosen =
+    shown.length > 0
+      ? await choose({ ...options, stage: stageWith(script, look, forAll(first)), shown })
+      : [];
+  if (chosen) run.setPicks(chosen);
+
+  const returned = new Map<string, number>();
+  const failed = new Map<string, string[]>();
+  await Promise.all(
+    drawn.map(async (one) => {
+      const { subject, asked, tries } = one;
+      const { id } = subject;
+      const pick = chosen?.find((found) => found.id === id);
+      let best = pick ? tries[pick.take.charCodeAt(0) - 97] : usable(one);
+      if (pick?.take === NONE) best = undefined;
+      const faults = best ? best.faults : tries.flatMap((attempt) => attempt.faults);
+      let notes = [...(pick?.change ?? []), ...faults];
+      let times = 0;
+      for (; times < returns && (!best || notes.length > 0); times += 1) {
+        const made = best?.drawing
+          ? await mend(options, subject, best.drawing, notes)
+          : await drawnBy(options, subject, `draw ${id} simpler`, {
+              system,
+              asked: `${asked}\n\n${guide('draw-simpler', { wrong: notes.join('\n') })}`,
+            });
+        // Nobody looks at it again: it stays unless code finds more in it than in the one before.
+        const isBetter = made.drawing && made.faults.length <= (best?.faults.length ?? Infinity);
+        if (isBetter) best = made;
+        notes = isBetter ? made.faults : [...notes, ...made.faults];
+      }
+      returned.set(id, times);
+      if (!best && pick) {
+        best = usable(one);
+        run.addNote(
+          `${id} is a drawing that the look would not take, for no simpler one could be used:\n${notes.join('\n')}`,
+        );
+      }
+      if (best?.drawing) drawings.set(id, best.drawing);
+      else {
+        failed.set(id, notes);
+        drawings.set(id, plainDrawing(subject, colours.get(subject.look) ?? 'hero', look));
+        run.addNote(`${id} is a plain shape, for nobody could draw it:\n${notes.join('\n')}`);
+      }
+    }),
+  );
+  // What is made of points the page draws, whoever failed.
+  if (failed.size === drawings.size && script.things.every(({ kind }) => kind === 'object')) {
+    throw new Error(`nothing could be drawn:\n${[...failed.values()].flat().join('\n')}`);
+  }
+  const stage: Stage = {
+    ...stageWith(script, look, forAll(drawings)),
+    medium: await medium,
+    plain: subjects.filter((one) => failed.has(drawnFor(one, subjects).id)).map(({ id }) => id),
+  };
+  saveStage(run.dir, script, stage);
+  return { stage, returned };
+}
+
+/** The drawing that a finding is about, by the name it begins with or an id in it. */
+export const drawingIn = (finding: string, ids: string[]): string | undefined =>
+  ids
+    .toSorted((a, b) => b.length - a.length)
+    .find(
+      (id) => finding.startsWith(`${id}: `) || new RegExp(`#${id}(?![a-z\\d_])`, 'i').test(finding),
+    );

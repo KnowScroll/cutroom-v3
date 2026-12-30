@@ -1,9 +1,8 @@
 // What model-written page code may hold. Each reader knows only the forms listed here and refuses
 // the rest with its exact text. So what is accepted is read by a browser the same way as here, and
 // a new way to load a file or to move without the timeline is refused without being listed.
-import { FRAME, show, VIEW_BOX } from './frame.ts';
+import { show } from './frame.ts';
 import { colours, readLook } from './page.ts';
-import type { Thing } from './script.ts';
 
 const set = (words: string) => new Set(words.split(/\s+/));
 
@@ -159,7 +158,7 @@ export function readMarkup(html: string): { tags: Tag[]; findings: string[] } {
   return { tags, findings };
 }
 
-const valuesOf = (tags: Tag[], attribute: string) =>
+export const valuesOf = (tags: Tag[], attribute: string) =>
   tags.flatMap(({ attributes }) =>
     attributes.flatMap(([key, value]) => (key === attribute ? [value] : [])),
   );
@@ -541,75 +540,4 @@ export function sceneFindings(
     }
   }
   return [...new Set(found)].map((finding) => `${scene.id}: ${finding}`);
-}
-
-/** The drawings of a stage answer: the inside of each svg, by its id. */
-export function drawingsOf(html: string): { id: string; svg: string }[] {
-  return [...html.matchAll(DRAWING)].map(([, tag = '', svg = '']) => ({
-    id: valuesOf(readMarkup(tag).tags, 'id')[0] ?? '',
-    svg: svg.trim(),
-  }));
-}
-
-const DRAWING = /(<svg\b[^>]*>)([\s\S]*?)<\/svg>/g;
-
-/** What is wrong with a stage answer. `things` are the script's; the backdrop is asked for as well. */
-export function stageFindings(html: string, things: Pick<Thing, 'id' | 'kind'>[]): string[] {
-  const wanted = ['backdrop', ...things.map(({ id }) => id)];
-  const { findings } = readMarkup(html);
-  const drawings = [...html.matchAll(DRAWING)];
-  const ids = drawingsOf(html).map(({ id }) => id);
-  for (const id of wanted) {
-    if (ids.filter((one) => one === id).length !== 1) {
-      findings.push(`there must be one <svg id="${id}">`);
-    }
-  }
-  const rest = html.replace(DRAWING, '').trim();
-  if (rest !== '')
-    findings.push(`"${rest.slice(0, 60)}" is outside the drawings and would be lost`);
-
-  const seen = new Set(ids);
-  for (const [, tag = '', svg = ''] of drawings) {
-    const attributes = readMarkup(tag).tags[0]?.attributes ?? [];
-    const id = attributes.find(([key]) => key === 'id')?.[1] ?? '';
-    if (!wanted.includes(id)) {
-      findings.push(`<svg id="${id}"> is not in the script`);
-      continue;
-    }
-    for (const [key, value] of attributes) {
-      // The page writes the svg's own tag.
-      const same =
-        key === 'id' ||
-        key === 'xmlns' ||
-        (key === 'viewBox' &&
-          value
-            .trim()
-            .split(/[\s,]+/)
-            .join(' ') === VIEW_BOX) ||
-        ((key === 'width' || key === 'height') && Number.parseFloat(value) === FRAME[key]);
-      if (same) continue;
-      findings.push(
-        /^(viewBox|width|height)$/.test(key)
-          ? `${id}: ${key}="${value}" is not the frame: draw it in viewBox="${VIEW_BOX}"`
-          : `${id}: ${key}="${value}" on the <svg> would be lost: put it on a <g> inside`,
-      );
-    }
-    if (svg.includes('<svg')) findings.push(`${id}: there is an <svg> inside its <svg>`);
-    const [, ...parts] = readMarkup(`<svg>${svg}</svg>`).tags;
-    const kind = things.find((one) => one.id === id)?.kind;
-    if (kind && kind !== 'object' && valuesOf(parts, 'id').join() !== `${id}-shape`) {
-      findings.push(
-        `${id} is made of points: draw it as <path id="${id}-shape" ... /> and no more`,
-      );
-    } else if (kind && kind !== 'object' && parts.length > 1) {
-      findings.push(`${id} is one shape through its points: take out all but "${id}-shape"`);
-    }
-    for (const part of valuesOf(parts, 'id')) {
-      if (!part.startsWith(`${id}-`) || !/^[\w-]+$/.test(part)) {
-        findings.push(`${id}: the id "${part}" must start with "${id}-"`);
-      } else if (seen.has(part)) findings.push(`${id}: two shapes have the id "${part}"`);
-      seen.add(part);
-    }
-  }
-  return [...new Set(findings)];
 }

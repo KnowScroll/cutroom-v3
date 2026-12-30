@@ -46,11 +46,15 @@ void test('a file changes one step, its calls go by it, and the other steps stay
   const { choose: was, ...rest } = loadConfig({}).steps;
   assert.deepEqual(changed, { ...was, ...choose });
   assert.deepEqual(others, rest);
-  assert.deepEqual(config.notes, [`thinking "medium" runs as "high" on ${COMMANDCODE}`]);
+  assert.deepEqual(config.notes, [
+    'thinking "low" runs as "on" on MiniMax-M3',
+    `thinking "medium" runs as "high" on ${COMMANDCODE}`,
+  ]);
   const claude = settings({ steps: { plan: { thinkingLimit: 100 } } });
   assert.deepEqual(loadConfig({ CUTROOM_LLM_MODEL: 'claude-sonnet-5-6' }, claude).notes, [
     'thinking "off" runs as "low" on claude-sonnet-5-6',
     'thinkingLimit does nothing for the plan step: claude-sonnet-5-6 sends no thinking to count',
+    'thinkingLimit does nothing for the describe step: claude-sonnet-5-6 sends no thinking to count',
   ]);
 
   const model = createModels(config, undefined, undefined, server.url);
@@ -66,17 +70,17 @@ void test('a file changes one step, its calls go by it, and the other steps stay
 void test('a variable wins over the file', () => {
   const file = settings({
     all: { model: COMMANDCODE },
-    steps: { stage: { model: COMMANDCODE, thinking: 'high' } },
+    steps: { scene: { model: COMMANDCODE, thinking: 'high' } },
     reel: { writer: 'reel', concurrency: 2 },
   });
   const variables = {
     CUTROOM_LLM_MODEL: 'MiniMax-M3',
-    CUTROOM_THINKING: 'stage=low',
+    CUTROOM_THINKING: 'scene=low',
     CUTROOM_WRITER: 'scenes',
     CUTROOM_CONCURRENCY: '3',
   };
   const config = loadConfig(variables, file);
-  const { model, thinking } = config.steps.stage;
+  const { model, thinking } = config.steps.scene;
   assert.deepEqual([model, thinking], ['MiniMax-M3', 'low']);
   assert.deepEqual([config.reel.writer, config.reel.concurrency], ['scenes', 3]);
 });
@@ -94,7 +98,6 @@ void test('an unknown option or a bad value is refused with its name', () => {
     ['\uFEFF{"reel":{"seconds":200}}', /at reel\.seconds/],
     [{ all: { model: 'gpt-9' } }, /all\.model: unknown model "gpt-9"/],
     [{ steps: { scene: { tries: 2 } } }, /tries is 2 for the scene step/],
-    [{ steps: { draw: { returns: 3 } } }, /steps\.draw\.returns cannot be set/],
     [{ all: { model: COMMANDCODE, maxTokens: 70_000 } }, /writes at most 65536/],
     ['MINIMAX_API_KEY=made-up-secret', /^Error: Bad settings in .*\nit is not valid JSON$/],
   ];

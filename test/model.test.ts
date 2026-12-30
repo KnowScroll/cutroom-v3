@@ -150,19 +150,18 @@ void test('a model name gives its address, key name and auth header; an unknown 
 
 void test('CUTROOM_THINKING gives each step its level; an unknown step or level is refused', () => {
   const off = {
-    ...{ plan: 'off', picture: 'off', describe: 'low', draw: 'off', choose: 'off', stage: 'off' },
+    ...{ plan: 'off', picture: 'off', describe: 'low', draw: 'off', choose: 'off' },
     ...{ scene: 'off', fix: 'off', look: 'off' },
   };
   const all = {
     ...{ plan: 'high', picture: 'high', describe: 'high', draw: 'high' },
-    ...{ choose: 'high', stage: 'high' },
-    ...{ scene: 'high', fix: 'high' },
+    ...{ choose: 'high', scene: 'high', fix: 'high' },
   };
   const forms: [string | undefined, object][] = [
     [undefined, off],
     ['', off],
-    ['stage, scene', { ...off, stage: 'medium', scene: 'medium' }],
-    ['stage=high,scene=low,fix=on', { ...off, stage: 'high', scene: 'low', fix: 'medium' }],
+    ['draw, scene', { ...off, draw: 'medium', scene: 'medium' }],
+    ['draw=high,scene=low,fix=on', { ...off, draw: 'high', scene: 'low', fix: 'medium' }],
     ['all=high,look=off', { ...all, look: 'off' }],
     // The picture of a script thinks as its story does, unless it is named, before or after it.
     ['plan', { ...off, plan: 'medium', picture: 'medium' }],
@@ -173,8 +172,7 @@ void test('CUTROOM_THINKING gives each step its level; an unknown step or level 
     const got = Object.entries(steps).map(([step, { thinking }]) => [step, thinking]);
     assert.deepEqual(Object.fromEntries(got), levels);
   }
-  assert.throws(() => loadConfig({ CUTROOM_THINKING: 'draw=high' }), /cannot set draw/);
-  for (const form of ['stages', 'stage=max', 'stage=', 'stage,']) {
+  for (const form of ['scenes', 'scene=max', 'scene=', 'scene,']) {
     assert.throws(
       () => loadConfig({ CUTROOM_THINKING: form }),
       /is no step and no step=level\. Steps: all, plan, .*, look\. Levels: off, on, .*\n.*CUTROOM_THINKING/,

@@ -10,17 +10,11 @@ export const STEPS = [
   'describe',
   'draw',
   'choose',
-  'stage',
   'scene',
   'fix',
   'look',
 ] as const;
 export type Step = (typeof STEPS)[number];
-/**
- * Nothing asks for these yet (#47): their defaults are here already, and a file that sets them
- * otherwise is refused. Taking a step off this list is what makes its settings count.
- */
-const UNUSED: readonly Step[] = ['describe', 'draw'];
 
 const LEVEL = ['off', 'low', 'medium', 'high'] as const;
 export type Level = (typeof LEVEL)[number];
@@ -56,7 +50,7 @@ export interface ReelSettings {
   writer: Writer;
   /** Whether the model looks again at what the fixes after the first look changed. */
   secondLook: boolean;
-  /** How often a scene or the stage goes back, by what found something wrong with it. */
+  /** How often a scene goes back, by what found something wrong with it. */
   fixes: { check: number; look: number; secondLook: number };
   /** For writer "reel". null: WHOLE_REEL_TOKENS, or the model's most when that is less. */
   wholeReelMaxTokens: number | null;
@@ -87,9 +81,9 @@ export const DEFAULTS: {
     picture: { returns: 2 },
     // The limit is a guess, about 5,000 tokens.
     describe: { thinking: 'low', thinkingLimit: 20_000 },
-    draw: { tries: 2 },
+    // The largest of 55 drawings that were looked at has 7 KB, about 3,000: this stops a runaway.
+    draw: { tries: 2, maxTokens: 16_000 },
     choose: {},
-    stage: {},
     scene: {},
     fix: {},
     look: {},
@@ -238,9 +232,6 @@ export interface Config {
   notes: string[];
 }
 
-/** The steps that call a model. */
-export const usedSteps = (): Step[] => STEPS.filter((step) => !UNUSED.includes(step));
-
 function stepsOf(file: File, env: Variables): Record<Step, StepSettings> {
   const own = (step: Step) => file.steps?.[step] ?? {};
   // Where nothing is said of `picture` it thinks as `plan` does, in the file and in the variable.
@@ -258,31 +249,10 @@ function stepsOf(file: File, env: Variables): Record<Step, StepSettings> {
     StepSettings
   >;
 
-  for (const step of UNUSED) {
-    const asIs: StepSettings = { ...DEFAULTS.all, ...DEFAULTS.steps[step] };
-    // The schema's names are the settings' names.
-    const set = Object.entries(own(step)).find(
-      ([name, value]) => value !== asIs[name as keyof StepSettings],
-    );
-    if (set) {
-      throw new Error(
-        `Bad settings: steps.${step}.${set[0]} cannot be set, since nothing asks for the ${step} step yet`,
-      );
-    }
-  }
-
   const pictureSaid =
     own('picture').thinking !== undefined ||
     env.CUTROOM_THINKING.some(({ name }) => name === 'picture');
   for (const { name, level } of env.CUTROOM_THINKING) {
-    if (name !== 'all' && UNUSED.includes(name)) {
-      const { thinking: asIs } = { ...DEFAULTS.all, ...DEFAULTS.steps[name] };
-      if (level !== asIs) {
-        throw new Error(
-          `Bad settings: CUTROOM_THINKING cannot set ${name}, since nothing asks for the ${name} step yet`,
-        );
-      }
-    }
     let named: readonly Step[] = name === 'all' ? STEPS : [name];
     if (name === 'plan' && !pictureSaid) named = ['plan', 'picture'];
     for (const step of named) steps[step].thinking = level;
@@ -298,7 +268,7 @@ function stepsOf(file: File, env: Variables): Record<Step, StepSettings> {
  */
 function check(steps: Record<Step, StepSettings>, env: Variables): string[] {
   const notes = new Set<string>();
-  for (const step of usedSteps()) {
+  for (const step of STEPS) {
     const { model, tries, maxTokens, thinking: level, thinkingLimit } = steps[step];
     let from = `steps.${step}.model`;
     if (env.CUTROOM_LLM_MODEL !== undefined) from = 'CUTROOM_LLM_MODEL';
@@ -310,7 +280,7 @@ function check(steps: Record<Step, StepSettings>, env: Variables): string[] {
         `the look step needs a model that reads pictures and "${model}" cannot: set CUTROOM_LOOK_MODEL or steps.look.model to one of ${able.join(', ')}`,
       );
     }
-    if (tries > 1) {
+    if (tries > 1 && step !== 'draw') {
       throw new Error(
         `Bad settings: tries is ${String(tries)} for the ${step} step, which asks for one version only so far: set it to 1`,
       );

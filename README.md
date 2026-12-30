@@ -16,10 +16,11 @@ read from the file that `CUTROOM_ENV_FILE` names: `MINIMAX_API_KEY`; `OPENROUTER
 `/`; `ANTHROPIC_API_KEY` for `claude-`; `COMMANDCODE_API_KEY` for `commandcode:`, as in
 `commandcode:deepseek/deepseek-v4.1-flash`.
 
-The model does not think before it answers. `CUTROOM_THINKING` turns that on for the steps it names,
-read from left to right: `stage,scene`, `stage=high,scene=low`, `all`, `all,look=off`. The steps are
-`plan`, `picture` (the second call of a script; unless it is named it thinks as `plan` does), `choose`,
-`stage`, `scene`, `fix` (a stage or a scene sent back) and `look`; the levels are `off`, `low`,
+The model does not think before it answers, but for the step `describe`. `CUTROOM_THINKING` turns that
+on for the steps it names, read from left to right: `plan,scene`, `plan=high,scene=low`, `all`,
+`all,look=off`. The steps are `plan`, `picture` (the second call of a script; unless it is named it
+thinks as `plan` does), `describe` (says how each thing is to be drawn), `draw` (also a drawing sent
+back), `choose`, `scene`, `fix` (a scene sent back) and `look`; the levels are `off`, `low`,
 `medium`, `high` and `on`, which is `medium`. MiniMax-M3 has no levels, only on and off.
 `log.json` keeps the level asked for in each call. A call whose thinking reaches the token limit is
 made once more without thinking, with a note in `log.json`.
@@ -28,8 +29,11 @@ The other choices are in one JSON file, named by `--settings <file>` or `CUTROOM
 [settings/default.json](settings/default.json) shows every option with its default, and design §9 says
 what each does. A `CUTROOM_` variable wins over the file.
 
-`CUTROOM_WRITER=reel` has one call draw the shared stage and write all scenes, instead of a call for
-each (`scenes`, the default); only a scene with something wrong is written again. It thinks when `scene`
+`script "<brief>" --draw` stops after the drawings, so that they can be judged before any reel is made:
+`script.html` shows them in every scene. `make --plan <plan.json> --drawings <drawings.json>` goes on
+with both.
+
+`CUTROOM_WRITER=reel` has one call write all scenes, instead of a call for each (`scenes`, the default); only a scene with something wrong is written again. It thinks when `scene`
 does, and `log.json` says which of the two made a reel. `--plan <plan.json>` makes a reel from the plan of
 another run, so that both can be compared on the same one.
 

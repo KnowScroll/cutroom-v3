@@ -300,62 +300,56 @@ void test('two tries for each scene, all of a round together; the best stays, or
   assert.match(notes[0] ?? '', /^s2 is a plain card: .*2 tries:\ns2: error text_box_overflow/);
 });
 
-void test('a finding on the shared stage goes to its writer, and the scenes stay as they are', async (t) => {
-  const answers = ['<circle id="thing-other" r="300"/>', drawing('thing-mark')];
+/** An answer that holds the drawing of the thing. */
+const drawn = (inside: string) =>
+  `\`\`\`svg\n<!-- file: thing.svg -->\n<svg viewBox="0 0 600 600">${inside}</svg>\n\`\`\``;
+
+void test('a finding on a drawing goes back once with that drawing, and the scenes stay as they are', async (t) => {
+  const answer = drawn(drawing('thing-mark'));
   const { page, requests, read, saved } = await setUp(
     t,
-    'stage',
+    'drawing',
     {},
-    () =>
-      `\`\`\`html\n<svg id="backdrop"></svg><svg id="thing">${answers.shift() ?? ''}</svg>\n\`\`\``,
+    () => answer,
     'thing-overflow',
   );
   const before = saved();
   await page.fix();
 
-  assert.equal(requests.length, 2);
-  // Found in all four scenes, told once, by the name its writer gave it.
+  // Found in all four scenes, told once, by the name its maker gave it.
   assert.equal(requests[0]?.match(/text_box_overflow on #thing-overflow/g)?.length, 1);
-  // The first new drawing has lost a part that the scenes move.
-  assert.match(requests[1] ?? '', /the html has no \\"#s1-thing-body\\"/);
-  assert.deepEqual(saved(), before);
+  assert.match(requests[0], /file: thing\.svg/);
   assert.match(read('index.html'), /id="s4-thing-mark"/);
+  await page.fix([{ scene: 'thing', problem: 'the thing leans' }]);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(saved(), before);
 });
 
-void test('a stage that a scene lies over is a problem of that scene too', async (t) => {
+void test('a drawing that a scene lies over is a problem of that scene too', async (t) => {
   const { options, page, requests, log } = await setUp(t, 'hidden', {}, (id) =>
-    id
-      ? answerOf(sceneOf(id))
-      : `\`\`\`html\n<svg id="backdrop"></svg><svg id="thing">${drawing('thing-mark')}</svg>\n\`\`\``,
+    id ? answerOf(sceneOf(id)) : drawn(drawing('thing-mark')),
   );
   const code = sceneOf('s3');
   options.scenes.set('s3', { ...code, html: `${sheet}${code.html}` });
-  await page.fix([{ scene: 'stage', problem: 'the thing is missing from a scene' }]);
+  await page.fix([{ scene: 'thing', problem: 'the thing is missing from a scene' }]);
 
   assert.equal(requests.length, 2);
-  assert.match(requests[0] ?? '', /stage: the thing is missing from a scene/);
+  assert.match(requests[0] ?? '', /thing: the thing is missing from a scene/);
   assert.match(requests[1] ?? '', /Scene s3,.*s3: the thing is missing from a scene/s);
   assert.equal(log().scenes['s3']?.end, 'changed after the look');
   assert.deepEqual(page.picture(), []);
 });
 
-void test('a stage drawn again that spoils the scenes loses to the one before', async (t) => {
-  const { page, requests, read, saved, log } = await setUp(
-    t,
-    'spoilt',
-    {},
-    () =>
-      `\`\`\`html\n<svg id="backdrop"></svg><svg id="thing">${drawing('thing-dark')}</svg>\n\`\`\``,
-  );
-  const before = saved();
-  await page.fix([{ scene: 'stage', problem: 'the thing is too low' }]);
+void test('a new drawing that spoils the scenes, or lacks a part they move, loses to the one before', async (t) => {
+  for (const answer of [drawing('thing-dark'), '<circle id="thing-other" r="300"/>']) {
+    const { page, read, saved, log } = await setUp(t, 'spoilt', {}, () => drawn(answer));
+    const before = saved();
+    await page.fix([{ scene: 'thing', problem: 'the thing is too low' }]);
 
-  assert.equal(requests.length, 2);
-  // Its writer is told what the new one did to the scenes.
-  assert.match(requests[1] ?? '', /s1: error contrast_aa_failure on #s1-words/);
-  assert.match(read('index.html'), /id="s4-thing-mark"/);
-  assert.deepEqual(saved(), before);
-  assert.equal(log().scenes['stage']?.end, 'as written');
+    assert.match(read('index.html'), /id="s4-thing-mark"/);
+    assert.deepEqual(saved(), before);
+    assert.equal(log().scenes['stage']?.end, 'as written');
+  }
 });
 
 void test('every scene of a long reel is measured', async () => {
@@ -393,7 +387,7 @@ void test('a look answer that is no list is refused, and the run goes on with th
 void test('what the fixes changed is looked at once more, and what they made worse goes back once', async (t) => {
   const listed = (...scenes: string[]) =>
     JSON.stringify(scenes.map((scene) => ({ scene, problem: `a part of ${scene} is gone` })));
-  const looks = [listed('s1', 's3'), listed('s3', 'stage'), listed('s3'), listed()];
+  const looks = [listed('s1', 's3'), listed('s3', 'thing'), listed('s3'), listed()];
   // Neither try at s1 can be used, so it stays as it was; the last one at s3 is worse than the first.
   const fixes: Record<string, string[]> = {
     s1: ['overflow', 'overflow'],
@@ -427,7 +421,7 @@ void test('what the fixes changed is looked at once more, and what they made wor
     ],
   );
   // The look's own answer is asked for again when it names what it was not shown.
-  assert.match(requests[about.lastIndexOf('look')] ?? '', /\\"stage\\" is not one of s3/);
+  assert.match(requests[about.lastIndexOf('look')] ?? '', /\\"thing\\" is not one of s3/);
 
   assert.equal((JSON.parse(saved()[2] ?? '') as SceneCode).html, sceneOf('s3', 'crossing').html);
   const { look, secondLook, steps, scenes } = log();

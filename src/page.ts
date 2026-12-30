@@ -1,14 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { followed, followPoints, type Follow, type Shown } from './follow.ts';
+import { boxesOf, followed, followPoints, type Box, type Follow, type Shown } from './follow.ts';
 import { placeNames, placesFor } from './names.ts';
 import { FPS, FRAME, show, VIEW_BOX } from './frame.ts';
 import { fadeOf, faintIn } from './moves.ts';
 import { readTweens } from './refusals.ts';
 import { linesOf, roomOf, roomShape } from './room.ts';
-import type { Script, ScriptScene, Step } from './script.ts';
-import { thingsIn, type SceneStates, type Sides } from './states.ts';
+import type { Place, Script, ScriptScene, Step } from './script.ts';
+import { statesOf, thingsIn, type SceneStates, type Sides } from './states.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
 const letters = z.object({ size: z.number(), weight: z.number() });
@@ -23,6 +23,8 @@ const lookShape = z.object({
     ink: colour,
     paper: colour,
   }),
+  /** For light and shade: "light" and "dark" of a colour of the palette, where it has them. */
+  tones: z.record(z.string(), z.record(z.string(), colour)),
   grounds: z.record(z.string(), z.array(colour)),
   type: z.object({ family: z.string(), headline: letters, label: letters, formula: letters }),
   /** Widths in px. */
@@ -31,9 +33,32 @@ const lookShape = z.object({
     arrow: z.number(),
     thick: z.number(),
     panel: z.number(),
+    /** Inside a drawing, such as a fold or a mouth. */
+    fine: z.number(),
     background: z.number(),
   }),
   backgroundOpacity: z.number(),
+  drawing: z.object({
+    /** How many times as large, or as small, code may make a drawing so that it fills its box. */
+    enlarge: z.number(),
+    /** Of the longer side of its box: what may stay empty on each side, as beside a slim figure. */
+    gap: z.number(),
+    /** Of the same side: how far a joint may be from the parts that meet in it. */
+    joint: z.number(),
+    /** Of the longer side of its viewBox: what lies further outside is a slip of the pen. */
+    far: z.number(),
+    /** In px: a circle narrower than this is a filled dot; in a larger one things may lie. */
+    dot: z.number(),
+    /** Of the frame: what of the place is large enough to be told as a ground. */
+    ground: z.number(),
+    /** How much nearer a tone has to be to stand for a colour word: "blue" is no dark tone. */
+    tone: z.number(),
+    /** Of the frame: how large the stills are that a model is shown, about 700 tokens at a half. */
+    still: z.number(),
+    /** In px, width and height of each try on the sheets a model chooses from, and their scale. */
+    cell: z.tuple([z.number(), z.number()]),
+    sheet: z.number(),
+  }),
   radius: z.number(),
   room: roomShape,
   motion: z.object({
@@ -56,12 +81,32 @@ export function readLook(): Look {
   return lookShape.parse(JSON.parse(readFileSync(file, 'utf8')));
 }
 
-/** The shared stage as it was drawn, the inside of one svg per drawing, all in px of the frame. */
+/** Left, top, width and height. */
+export type View = [number, number, number, number];
+
+/** A drawing: the inside of its svg. */
+export interface Drawing {
+  id: string;
+  svg: string;
+  /**
+   * Of an object, which is drawn in numbers of its own: the part of the drawing that fills the box
+   * the script has for it. Without one it is drawn in px of the frame.
+   */
+  view?: View | undefined;
+  /** Where its parts turn, by their ids, in the same numbers. */
+  joints?: Record<string, Place> | undefined;
+}
+
+/** What stays on screen: the drawings that all scenes share. */
 export interface Stage {
-  /** The place behind every scene. */
+  /** The place behind every scene, in px of the frame. */
   backdrop: string;
   /** The things of the script, back to front. */
-  things: { id: string; svg: string }[];
+  things: Drawing[];
+  /** What the whole film looks made of, in one line: every drawing call was told it. */
+  medium?: string | undefined;
+  /** The ids of those that nobody could draw: a plain shape stands for each. */
+  plain?: string[] | undefined;
 }
 
 const sceneCode = z.object({
@@ -84,7 +129,13 @@ export function saveScene(dir: string, code: SceneCode): void {
 /** The colours a model may use, by the variable that holds each. */
 export function colours(look: Look): { palette: [string, string][]; grounds: [string, string][] } {
   return {
-    palette: Object.entries(look.palette).map(([name, value]) => [`--${name}`, value]),
+    palette: Object.entries(look.palette).flatMap(([name, value]): [string, string][] => [
+      [`--${name}`, value],
+      ...Object.entries(look.tones[name] ?? {}).map(([tone, is]): [string, string] => [
+        `--${name}-${tone}`,
+        is,
+      ]),
+    ]),
     grounds: Object.entries(look.grounds).flatMap(([name, values]) =>
       values.map((value, i): [string, string] => [`--${name}-${String(i + 1)}`, value]),
     ),
@@ -95,12 +146,26 @@ export function colours(look: Look): { palette: [string, string][]; grounds: [st
 export const renamed = (svg: string, from: string, to: string) =>
   svg.replace(new RegExp(`((?<![\\w-])id\\s*=\\s*["']?|#)${from}-`, 'g'), `$1${to}-`);
 
+/** A drawing with numbers of its own laid into the box that its thing is drawn in. */
+export function fitted({ svg, view }: Drawing, box: Box | undefined): string {
+  if (!view || !box) return svg;
+  const [left, top, width, height] = view;
+  const [x, y] = [box.middle[0] - box.size[0] / 2, box.middle[1] - box.size[1] / 2];
+  const [wide, high] = [box.size[0] / width, box.size[1] / height];
+  const numbers = [wide, 0, 0, high, x - wide * left, y - high * top].map((one) => show(one, 5));
+  return `<g class="drawing" transform="matrix(${numbers.join(' ')})">${svg}</g>`;
+}
+
 const VALUE = `\\s*=\\s*(?:"[^"]*"|'[^']*')`;
 /** What says how a shape runs. */
 const RUN = `d|points|x|y|[xy][12]|[cr][xy]|r|width|height|pathLength`;
 
 /** Gives the one element that a thing of points is made of its path, whatever shape it was drawn as. */
-function shaped(svg: string, id: string, { kind, times, d = '', comes }: Shown): string {
+export function shaped(
+  svg: string,
+  id: string,
+  { kind, times, d = '', comes }: Pick<Shown, 'kind' | 'times' | 'd' | 'comes'>,
+): string {
   const isOpen = kind === 'line' || kind === 'curve' || kind === 'angle';
   const isDrawn = comes?.do === 'draw';
   const own = new RegExp(
@@ -144,6 +209,7 @@ function broughtTo(
   states: SceneStates,
   { things, follow }: { things: Shown[]; follow: Follow | undefined },
   stage: Stage,
+  boxes: Map<string, Box>,
   { motion }: Look,
 ): Brought {
   const { scene } = states;
@@ -156,9 +222,9 @@ function broughtTo(
 
   const drawn = things.map((one) => {
     const { id, kind, drawing, comes, transform, carried } = one;
-    const svg = stage.things.find((other) => other.id === drawing)?.svg ?? '';
+    const made = stage.things.find((other) => other.id === drawing) ?? { id: drawing, svg: '' };
     const isHidden = comes && (comes.do !== 'draw' || kind === 'object');
-    const own = renamed(svg, drawing, idOf(id));
+    const own = renamed(fitted(made, boxes.get(drawing)), drawing, idOf(id));
     const inside = kind === 'object' ? own : shaped(own, idOf(id), one);
     const whole = `<g id="${idOf(id)}"${isHidden ? ' opacity="0"' : ''}><g transform="${transform}">${inside}</g></g>`;
     return carried ? `<g>${whole}</g>` : whole;
@@ -196,11 +262,13 @@ function broughtTo(
   return { stage: drawn.join('\n'), names: names.join(''), calls: calls.join('\n'), follow };
 }
 
-const broughtBy = (script: Script, look: Look, stage: Stage) =>
-  followed(script, look).map(({ states, ...one }) => ({
+function broughtBy(script: Script, look: Look, stage: Stage) {
+  const boxes = boxesOf(script, statesOf(script));
+  return followed(script, look).map(({ states, ...one }) => ({
     scene: states.scene,
-    own: broughtTo(states, one, stage, look),
+    own: broughtTo(states, one, stage, boxes, look),
   }));
+}
 
 /** What each scene has on the page before its writer adds anything, by its id. */
 export const stagesOf = (script: Script, look: Look, stage: Stage): Map<string, string> =>
@@ -233,7 +301,8 @@ export function wordsClass(text: string, look: Look): string {
 const ARROW_HEAD =
   '<defs><marker id="arrow-head" orient="auto" overflow="visible"><path d="M-3 -1.5L0 0L-3 1.5Z" fill="context-stroke" stroke="context-stroke" stroke-linejoin="round"/></marker></defs>';
 
-function style(look: Look): string {
+/** The rules of every page: the colours by their names and the classes. */
+export function style(look: Look): string {
   const { type, line } = look;
   const { palette, grounds } = colours(look);
   const variables = [...palette, ...grounds].map(([name, value]) => `${name}: ${value};`);
@@ -247,7 +316,9 @@ function style(look: Look): string {
   // Chrome counts the dashes of a line that keeps its width on the screen, not along `pathLength`,
   // so a scaled one would be drawn in part: dashed lines are left out. So are arrows: the head of
   // one scaled to almost nothing would stay at full size.
-  const undashed = ':where(:not(.draw, [stroke-dasharray], [style*="stroke-dasharray"]))';
+  // And so are the lines inside a drawing: they grow and shrink with it.
+  const undashed =
+    ':where(:not(.draw, .drawing *, [stroke-dasharray], [style*="stroke-dasharray"]))';
   return `:root { ${variables.join(' ')} }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #root { width: ${px(FRAME.width)}; height: ${px(FRAME.height)}; overflow: hidden; }
@@ -258,8 +329,10 @@ svg { display: block; overflow: visible; }
 .words { ${board} }
 .words span { display: inline-block; }
 .tag, .formula { ${board} }
-.ink, .arrow, .thick { stroke-linejoin: round; stroke-linecap: round; }
-.ink${without('stroke')}, .arrow${without('stroke')} { stroke: var(--ink); }
+.ink, .arrow, .thick, .fine { stroke-linejoin: round; stroke-linecap: round; }
+.ink${without('stroke')}, .arrow${without('stroke')}, .fine${without('stroke')} { stroke: var(--ink); }
+.fine { fill: none; }
+.fine${without('stroke-width')} { stroke-width: ${px(line.fine)}; }
 .ink${without('stroke-width')} { stroke-width: ${px(line.outline)}; }
 .arrow${without('stroke-width')} { stroke-width: ${px(line.arrow)}; }
 .ink[fill="none"]${undashed}, .thick${undashed} { vector-effect: non-scaling-stroke; }

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   DEFAULTS,
   readApiKey,
-  usedSteps,
+  STEPS,
   type Config,
   type Level,
   type Step,
@@ -58,6 +58,8 @@ export class ModelError extends Error {
 export type Model = ((request: ModelRequest) => Promise<ModelResult>) & {
   /** How often an answer to this step goes back. */
   returns?: (step: ModelRequest['step']) => number;
+  /** How many answers to this step are asked for at the same time. */
+  tries?: (step: ModelRequest['step']) => number;
 };
 
 /** The type of a step's name says that its first word is a step. */
@@ -393,6 +395,7 @@ export function createModel(options: {
       return callWithRetries(request, 'off');
     });
   model.returns = (step) => settingsOf(step).returns;
+  model.tries = (step) => settingsOf(step).tries;
   return model;
 }
 
@@ -425,7 +428,7 @@ export function createModels(
     });
   };
   // All at once, so that a missing key stops the run before it starts.
-  const names = new Set(usedSteps().map((step) => config.steps[step].model));
+  const names = new Set(STEPS.map((step) => config.steps[step].model));
   const clients = new Map([...names].map((name) => [name, client(name)]));
   const models: Model = (request) => {
     const name = config.steps[stepOf(request.step)].model;
@@ -434,5 +437,6 @@ export function createModels(
     return one(request);
   };
   models.returns = (step) => config.steps[stepOf(step)].returns;
+  models.tries = (step) => config.steps[stepOf(step)].tries;
   return models;
 }

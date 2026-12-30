@@ -2,10 +2,22 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { inChrome, type OpenPage } from './chrome.ts';
+import { boxesOf, originalsOf, standsAs } from './follow.ts';
 import { FRAME, show } from './frame.ts';
-import { pageOf, plain, wordsClass, type Look } from './page.ts';
+import {
+  fitted,
+  pageOf,
+  plain,
+  renamed,
+  shaped,
+  style,
+  wordsClass,
+  type Look,
+  type Stage,
+} from './page.ts';
+import { coloursOf, strokesOf } from './paint.ts';
 import type { Finding } from './script-check.ts';
-import type { Script, ScriptScene, Step } from './script.ts';
+import type { Place, Script, ScriptScene, Step } from './script.ts';
 import {
   after,
   boxOf,
@@ -29,35 +41,6 @@ const WIDTH = 1400;
 const LEAST_TEXT = 240;
 const SAYS = 'font-size: 36px; line-height: 1.05; text-align: center; color: var(--ink)';
 
-const COLOURS = ['strong', 'other', 'hero', 'follow', 'hero2'] as const;
-/** What a colour word means, so that the nearest of these can stand for it. */
-const MEANT = new Map([
-  ['red', '#e02020'],
-  ['orange', '#ff8c00'],
-  ['amber', '#ffbf00'],
-  ['gold', '#ffc800'],
-  ['yellow', '#ffe000'],
-  ['green', '#209040'],
-  ['blue', '#2060e0'],
-  ['violet', '#8020c0'],
-  ['purple', '#8020c0'],
-  ['pink', '#ff69b4'],
-  ['brown', '#8b4513'],
-]);
-const COLOUR_WORD = new RegExp(`\\b(${[...MEANT.keys()].join('|')})\\b`, 'i');
-const lightOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-
-/** The colour of the palette that a thing is said to have, else one that tells it from the others. */
-function colourOf(says: string, nth: number, { palette }: Look): string {
-  const meant = MEANT.get(COLOUR_WORD.exec(says)?.[1]?.toLowerCase() ?? '');
-  if (!meant) return COLOURS[nth % COLOURS.length] ?? 'strong';
-  const off = (name: (typeof COLOURS)[number]) => {
-    const has = lightOf(palette[name]);
-    return Math.hypot(...lightOf(meant).map((one, i) => one - (has[i] ?? 0)));
-  };
-  return COLOURS.toSorted((a, b) => off(a) - off(b))[0] ?? 'strong';
-}
-
 /** One picture of the script: a moment of a scene. */
 interface Moment {
   scene: ScriptScene;
@@ -67,57 +50,53 @@ interface Moment {
   caption: string;
 }
 
-/** A thing in flat colours: how it looks in the end is its builder's work. */
-function shapeOf(state: State, id: string, colour: string): string {
-  const { kind, look } = standing(state, id).thing;
-  const ink = (fill: string) => `class="ink" fill="${fill}"`;
-  const how = () => {
-    switch (kind) {
-      case 'line':
-      case 'curve':
-        return /\bthin\b/.test(look) ? ink('none') : `class="thick" stroke="var(--${colour})"`;
-      // With no colour named any would mislead; what is behind it has to be seen.
-      case 'shape':
-        return COLOUR_WORD.test(look)
-          ? `${ink(`var(--${colour})`)} fill-opacity="0.6"`
-          : `${ink('var(--ink)')} fill-opacity="0.1"`;
-      case 'angle':
-      case 'object':
-        return ink('none');
-      // A small one is a dot, and what lies in a large one has to be seen.
-      case 'circle':
-        return ink(sizeOf(state, id)[0] < 60 ? `var(--${colour})` : 'none');
+/** Draws one thing as it stands in a state; `faded` is an attribute for all of it. */
+type Hand = (state: State, id: string, faded: string) => string;
+
+/** With a stage the objects are as they are drawn there, else an outline with their look in it. */
+function handOf(script: Script, look: Look, stage?: Stage): Hand {
+  const colours = coloursOf(script, look);
+  const originals = originalsOf(script);
+  const boxes = boxesOf(script, statesOf(script));
+  return (state, id, faded) => {
+    const { thing } = standing(state, id);
+    const own = `ID-${id}`;
+    if (thing.kind !== 'object') {
+      const [wide] = sizeOf(state, id);
+      const { kind, times = 1 } = thing;
+      const paint = strokesOf(thing, colours.get(thing.look) ?? 'ink', look, { wide });
+      // Among outlines, what is behind it has to be seen.
+      const through = kind === 'shape' && !stage ? ' fill-opacity="0.6"' : '';
+      const path = `<path id="${own}-shape" ${paint}${through}${faded}/>`;
+      return shaped(path, own, { kind, times, d: formOf(state, id), comes: undefined });
     }
+    const original = originals.get(id) ?? id;
+    const [made, box] = [stage?.things.find((one) => one.id === original), boxes.get(original)];
+    if (made) {
+      const inside = renamed(fitted(made, box), original, own);
+      return `<g id="${own}-shape"${faded}><g transform="${standsAs(state, id, box)}">${inside}</g></g>`;
+    }
+    // At the top of its box: so two of them with one middle can both be read.
+    const { left, right, top } = boxOf(state, [id]);
+    const wide = Math.max(LEAST_TEXT, right - left - 20);
+    return `<path id="${own}-shape" class="ink" fill="none" d="${formOf(state, id)}"${faded}/><foreignObject x="${show((left + right - wide) / 2)}" y="${show(top + 8)}" width="${show(wide)}" height="1" overflow="visible"${faded}><p style="${SAYS}">${plain(thing.look)}</p></foreignObject>`;
   };
-  return `${how()} d="${formOf(state, id)}"`;
 }
 
 function drawing(
   state: State,
-  colours: Map<string, string>,
-  { of, faded: rest }: { of?: string[] | undefined; faded: number } = { faded: 1 },
+  hand: Hand,
+  { of, faded }: { of?: string[] | undefined; faded: number } = { faded: 1 },
 ): string {
   return [...state.things.keys()]
     .filter((id) => state.seen.has(id))
-    .map((id) => {
-      const faded = of && !of.includes(id) ? ` opacity="${String(rest)}"` : '';
-      const colour = colours.get(standing(state, id).thing.look) ?? 'strong';
-      const path = `<path id="ID-${id}-shape" ${shapeOf(state, id, colour)}${faded}/>`;
-      const { kind, look: says } = standing(state, id).thing;
-      if (kind !== 'object') return path;
-      // At the top of its box: so two of them with one middle can both be read.
-      const { left, right, top } = boxOf(state, [id]);
-      const wide = Math.max(LEAST_TEXT, right - left - 20);
-      return `${path}<foreignObject x="${show((left + right - wide) / 2)}" y="${show(top + 8)}" width="${show(wide)}" height="1" overflow="visible"${faded}><p style="${SAYS}">${plain(says)}</p></foreignObject>`;
-    })
+    .map((id) => hand(state, id, of && !of.includes(id) ? ` opacity="${String(faded)}"` : ''))
     .join('');
 }
 
 /** Every scene at its start and after each of its steps, worked out from the script alone. */
-function momentsOf(script: Script, look: Look): Moment[] {
-  const colours = new Map(
-    script.things.map((thing, i) => [thing.look, colourOf(thing.look, i, look)]),
-  );
+function momentsOf(script: Script, look: Look, stage?: Stage): Moment[] {
+  const hand = handOf(script, look, stage);
   return statesOf(script).flatMap((one) => {
     const { scene, moments } = one;
     const found: Moment[] = [];
@@ -125,7 +104,7 @@ function momentsOf(script: Script, look: Look): Moment[] {
       const names = scene.names.filter(({ of }) => state.seen.has(of));
       found.push({
         scene,
-        drawing: drawing(state, colours, { of: pointed, faded: look.motion.faded }),
+        drawing: drawing(state, hand, { of: pointed, faded: look.motion.faded }),
         names,
         caption,
       });
@@ -137,7 +116,7 @@ function momentsOf(script: Script, look: Look): Moment[] {
         const before = stateAt(one, step.at);
         const pointed = step.do === 'point-out' ? thingsIn(step) : undefined;
         // Where a step ends as it began, only its middle shows what it does.
-        const same = drawing(after(before, step), colours) === drawing(before, colours);
+        const same = drawing(after(before, step), hand) === drawing(before, hand);
         if (step.seconds > 0 && same) {
           add(after(before, step, 0.5), `<b>In the middle of the next:</b>`, pointed);
         }
@@ -169,11 +148,21 @@ function roomLine({ room }: Look): string {
   return `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-dasharray="14 12" opacity="0.5"/>`;
 }
 
+/** Each scene at the last moment at which most of its things are seen. */
+function fullest(script: Script, look: Look, stage: Stage) {
+  const hand = handOf(script, look, stage);
+  return statesOf(script).map(({ scene, moments }) => {
+    const { state } = moments.reduce((a, b) => (b.state.seen.size >= a.state.seen.size ? b : a));
+    const names = scene.names.filter(({ of }) => state.seen.has(of));
+    return { scene, drawing: drawing(state, hand), names, caption: '', seen: state.seen };
+  });
+}
+
 /** A page of the reel's own kind in which each moment is a scene of one second that stands still. */
-function sketchPage(title: string, moments: Moment[], look: Look): string {
-  const backdrop = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
+function sketchPage(title: string, moments: Moment[], look: Look, backdrop: string): string {
   const parts = moments.map(({ scene: { text, formula }, drawing, names }, i) => {
     const id = `s${String(i + 1)}`;
+    const words = `<p id="${id}-words" class="${wordsClass(text, look)}">${plain(text)}</p>`;
     const tags = names.map(
       (name, k) =>
         `<p id="name-${id}-${String(k)}" class="tag" data-part="${id}-${name.of}-shape">${plain(name.text)}</p>`,
@@ -186,11 +175,7 @@ function sketchPage(title: string, moments: Moment[], look: Look): string {
         calls: '',
         follow: undefined,
       },
-      code: {
-        html: `<p id="${id}-words" class="${wordsClass(text, look)}">${plain(text)}</p>`,
-        css: '',
-        js: '',
-      },
+      code: { html: text && words, css: '', js: '' },
     };
   });
   return pageOf(title, look, backdrop, parts);
@@ -208,7 +193,19 @@ figure { width: 300px; margin: 0; }
 img { display: block; width: 300px; border: 1px solid #999; }
 figcaption { margin-top: 6px; font-size: 17px; }`;
 
-function htmlOf(script: Script, moments: Moment[], pictures: string[], findings: Finding[]) {
+function htmlOf(
+  script: Script,
+  moments: Moment[],
+  pictures: string[],
+  findings: Finding[],
+  stage?: Stage,
+) {
+  const about = stage
+    ? 'The script with its things as they are drawn for the reel: what is seen, where and when. How they move comes later.'
+    : 'A sketch of the script: what is seen, where and when. How things are drawn comes later. The dashed line holds what the apps leave free of their own buttons and texts.';
+  const undrawn = (stage?.plain ?? []).map(
+    (id) => `<p class="wrong">Nobody could draw "${plain(id)}": a plain shape stands for it.</p>`,
+  );
   const wrong = (id?: string) =>
     findings
       .filter(({ scene }) => scene === id)
@@ -245,8 +242,9 @@ ${STYLE}
 </head>
 <body>
 <h1>${plain(script.title)}</h1>
-<p>A sketch of the script: what is seen, where and when. How things are drawn comes later. The dashed line holds what the apps leave free of their own buttons and texts.</p>
+<p>${about}</p>
 <p>Behind every scene: ${plain(script.place)}</p>
+${undrawn.join('\n')}
 ${wrong()}
 ${scenes.join('\n')}
 </body>
@@ -254,62 +252,168 @@ ${scenes.join('\n')}
 `;
 }
 
-/** The whole page as one picture. */
-async function pictureOf({ page }: OpenPage, html: string): Promise<Buffer> {
-  await page.setViewport({ width: WIDTH, height: 900, deviceScaleFactor: 1 });
+/** Shows a page of our own, no reel, and gives a way to take pictures of parts of it. */
+async function showOwn({ page }: OpenPage, html: string, width: number) {
+  await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
   await page.setContent(html, { waitUntil: 'domcontentloaded' });
   const height = await page.evaluate(async () => {
     await Promise.all([...document.images].map((one) => one.decode()));
     return document.documentElement.scrollHeight;
   });
   const client = await page.createCDPSession();
-  const { data } = await client.send('Page.captureScreenshot', {
-    format: 'png',
-    captureBeyondViewport: true,
-    clip: { x: 0, y: 0, width: WIDTH, height, scale: 0.75 },
+  return async (format: 'png' | 'jpeg', scale: number, top = 0, high = height) => {
+    const { data } = await client.send('Page.captureScreenshot', {
+      format,
+      captureBeyondViewport: true,
+      clip: { x: 0, y: top, width, height: high, scale },
+    });
+    return data;
+  };
+}
+
+/** Opens a page of the reel's kind, apart from the run folder, where it would be taken for a reel's. */
+async function withPage<T>(
+  html: string,
+  { scale, chrome }: { scale: number; chrome?: string | undefined },
+  work: (opened: OpenPage) => Promise<T>,
+): Promise<T> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-sketch-'));
+  try {
+    writeFileSync(path.join(dir, 'index.html'), html);
+    return await inChrome({ dir, limit: LIMIT, chrome }, async (open) => work(await open(scale)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The pictures of a page of moments, one after another: JPEG in base64. */
+async function picturesOf(opened: OpenPage, moments: Moment[]): Promise<string[]> {
+  const pictures: string[] = [];
+  for (const i of moments.keys()) {
+    await opened.goTo(i + 0.5);
+    pictures.push(await opened.picture('jpeg'));
+  }
+  return pictures;
+}
+
+/** A still of every scene at its fullest, on the finished stage, by the scene's id. */
+export async function pictureScenes(options: {
+  script: Script;
+  look: Look;
+  stage: Stage;
+  chrome?: string | undefined;
+}): Promise<Map<string, string>> {
+  const { script, look, stage, chrome } = options;
+  const moments = fullest(script, look, stage);
+  const page = sketchPage(script.title, moments, look, stage.backdrop);
+  const pictures = await withPage(page, { scale: look.drawing.still, chrome }, (opened) =>
+    picturesOf(opened, moments),
+  );
+  return new Map(moments.map(({ scene }, i) => [scene.id, pictures[i] ?? '']));
+}
+
+/** In px, on the sheet: how high the letter above a drawing is. */
+const LETTER = 50;
+
+/** The tries of one drawing beside each other, each as large as its cell allows. */
+interface Row {
+  size: Place;
+  drawings: { name: string; svg: string }[];
+}
+
+function sheetPage(rows: Row[], look: Look): string {
+  const [width, height] = look.drawing.cell;
+  const cells = rows.map(({ size: [wide, high], drawings }) => {
+    const scale = Math.min((width - 40) / wide, (height - LETTER - 20) / high);
+    // Of the place the frame shows no more than this; of a thing it shows what lies outside too.
+    const cut = wide === FRAME.width ? ' style="overflow: hidden"' : '';
+    const size = `width="${show(wide * scale)}" height="${show(high * scale)}"${cut}`;
+    const all = drawings.map(
+      ({ name, svg }) =>
+        `<div><b>${name}</b><svg viewBox="0 0 ${show(wide)} ${show(high)}" ${size}><g class="drawing">${svg}</g></svg></div>`,
+    );
+    return `<section>${all.join('')}</section>`;
   });
-  return Buffer.from(data, 'base64');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Drawings</title><style>
+${style(look)}
+html, body { width: auto; height: auto; overflow: visible; background: var(--plain-1); }
+section { display: flex; height: ${String(height)}px; overflow: hidden; }
+section div { width: ${String(width)}px; padding: 0 20px; }
+section b { display: block; height: ${String(LETTER)}px; font: 700 36px/50px sans-serif; }
+</style></head><body>${cells.join('')}</body></html>`;
 }
 
 /**
- * Draws the script without a model and before anything is built: script.html, which needs nothing
- * beside it, script.png, the same as one picture, and sketch/, one picture for each moment.
+ * In one start of Chrome: a sheet for each row of tries, and stills of this stage, without words and
+ * names, in which every object is seen that a scene shows.
+ */
+export async function pictureTries(options: {
+  script: Script;
+  look: Look;
+  stage: Stage;
+  rows: Row[];
+  chrome?: string | undefined;
+}): Promise<{ sheets: string[]; stills: string[] }> {
+  const { script, look, stage, rows, chrome } = options;
+  const objects = script.things.filter(({ kind }) => kind === 'object');
+  const left = new Set(objects.map(({ id }) => id));
+  const moments = fullest(script, look, stage)
+    .toSorted((a, b) => b.seen.size - a.seen.size)
+    .filter(({ seen }, i) => {
+      const isNew = [...left].some((id) => seen.has(id));
+      for (const id of seen) left.delete(id);
+      return isNew || i === 0;
+    })
+    .map((one): Moment => {
+      return { ...one, names: [], scene: { ...one.scene, text: '', formula: undefined } };
+    });
+  const page = sketchPage(script.title, moments, look, stage.backdrop);
+  const { still, sheet, cell } = look.drawing;
+  return withPage(page, { scale: still, chrome }, async (opened) => {
+    const stills = await picturesOf(opened, moments);
+    const most = Math.max(...rows.map(({ drawings }) => drawings.length));
+    const picture = await showOwn(opened, sheetPage(rows, look), most * cell[0]);
+    const sheets: string[] = [];
+    for (const i of rows.keys()) {
+      sheets.push(await picture('jpeg', sheet, i * cell[1], cell[1]));
+    }
+    return { sheets, stills };
+  });
+}
+
+/**
+ * Draws the script without a model and before any scene is built: script.html, which needs nothing
+ * beside it, script.png, the same as one picture, and sketch/, one picture for each moment. With a
+ * stage its things are as they are drawn there, else in outlines.
  */
 export async function sketchScript(options: {
   dir: string;
   script: Script;
   look: Look;
   findings: Finding[];
+  stage?: Stage | undefined;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string | undefined;
 }): Promise<{ page: string; pictures: number }> {
-  const { dir, script, look, findings, chrome } = options;
-  const moments = momentsOf(script, look);
-  // Apart from the run folder, where its index.html would be taken for a reel's.
-  const own = mkdtempSync(path.join(tmpdir(), 'cutroom-sketch-'));
+  const { dir, script, look, findings, stage, chrome } = options;
+  const moments = momentsOf(script, look, stage);
   const page = path.join(dir, 'script.html');
-  try {
-    writeFileSync(path.join(own, 'index.html'), sketchPage(script.title, moments, look));
-    mkdirSync(path.join(dir, 'sketch'));
-    await inChrome({ dir: own, limit: LIMIT, chrome }, async (open) => {
-      const opened = await open(SCALE);
-      const pictures: string[] = [];
-      const count = new Map<string, number>();
-      for (const [i, { scene }] of moments.entries()) {
-        await opened.goTo(i + 0.5);
-        const picture = await opened.picture('jpeg');
-        pictures.push(picture);
-        const nth = (count.get(scene.id) ?? 0) + 1;
-        count.set(scene.id, nth);
-        const file = `${scene.id}-${String(nth)}.jpg`;
-        writeFileSync(path.join(dir, 'sketch', file), Buffer.from(picture, 'base64'));
-      }
-      const html = htmlOf(script, moments, pictures, findings);
-      writeFileSync(page, html);
-      writeFileSync(path.join(dir, 'script.png'), await pictureOf(opened, html));
-    });
-  } finally {
-    rmSync(own, { recursive: true, force: true });
-  }
+  const ground = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
+  const own = sketchPage(script.title, moments, look, stage?.backdrop ?? ground);
+  mkdirSync(path.join(dir, 'sketch'));
+  await withPage(own, { scale: SCALE, chrome }, async (opened) => {
+    const pictures = await picturesOf(opened, moments);
+    const count = new Map<string, number>();
+    for (const [i, { scene }] of moments.entries()) {
+      const nth = (count.get(scene.id) ?? 0) + 1;
+      count.set(scene.id, nth);
+      const file = `${scene.id}-${String(nth)}.jpg`;
+      writeFileSync(path.join(dir, 'sketch', file), Buffer.from(pictures[i] ?? '', 'base64'));
+    }
+    const html = htmlOf(script, moments, pictures, findings, stage);
+    writeFileSync(page, html);
+    const picture = await showOwn(opened, html, WIDTH);
+    writeFileSync(path.join(dir, 'script.png'), Buffer.from(await picture('png', 0.75), 'base64'));
+  });
   return { page, pictures: moments.length };
 }

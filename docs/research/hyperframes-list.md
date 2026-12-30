@@ -1,7 +1,7 @@
 # What HyperFrames says, and what we take of it
 
 This is the list of HyperFrames' instructions at commit `427caa5`, with a few rows from its older tag `v0.8.34`, set against this project at `73e097a`.
-**TAKEN**: we carry it and nothing of ours works against it; **IN NAME ONLY**: a text of ours claims it, but no prompt or code carries it, or another line contradicts it; **STARTED** and **PLANNED**: an open issue already named it when the list was made; **LEFT OUT**: none of these.
+**TAKEN**: we carry it and nothing of ours works against it; **IN NAME ONLY**: a text of ours claims it, but no prompt or code carries it, or another line contradicts it; **STARTED** and **PLANNED**: an open issue already named it when the list was made, or a part of it is here since; **LEFT OUT**: none of these.
 Worth is how much a row would do for our reels, and "now" says what happens to it: done, an issue, a row of `docs/plan.md`, not for us with the reason, or open (nothing covers it yet).
 **The rule:** whoever leaves something of HyperFrames out, or takes out something we had from it, changes its row here in the same pull request, and the reason stands in the row; "the owner is told" means in the report of the work that drops it. A row that says "left out" with worth HIGH has an issue.
 A row that still says open is covered by nothing yet and is not decided.
@@ -12,20 +12,20 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 85 | 33 | 39 | 13 | 0 |
-| STARTED | 7 | 6 | 1 | 0 | 0 |
+| TAKEN | 86 | 34 | 39 | 13 | 0 |
+| STARTED | 11 | 9 | 2 | 0 | 0 |
 | PLANNED | 4 | 0 | 3 | 1 | 0 |
-| IN NAME ONLY | 40 | 22 | 16 | 2 | 0 |
-| LEFT OUT | 167 | 52 | 54 | 28 | 33 |
+| IN NAME ONLY | 38 | 21 | 15 | 2 | 0 |
+| LEFT OUT | 164 | 49 | 54 | 28 | 33 |
 | all | 303 | 113 | 113 | 44 | 33 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 85 | 33 | 39 | 13 | 0 |
+| done | 86 | 34 | 39 | 13 | 0 |
 | #37 | 7 | 2 | 4 | 1 | 0 |
-| #47 | 38 | 23 | 15 | 0 | 0 |
+| #47 | 37 | 22 | 15 | 0 | 0 |
 | #50 | 59 | 31 | 27 | 1 | 0 |
 | #51 | 17 | 7 | 10 | 0 | 0 |
 | #52 | 12 | 6 | 4 | 1 | 1 |
@@ -109,13 +109,13 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
 | S44 | Every adjective becomes a number | spec:3-5,30-39 | TAKEN | MEDIUM |  | done |
-| S45 | A look that turns the story's things into abstract shapes has failed | spec:7 | LEFT OUT | HIGH | none given | #47 |
+| S45 | A look that turns the story's things into abstract shapes has failed | spec:7 | STARTED | HIGH | objects are asked for as the thing itself (`guide/describe.md`); which things a story shows is open | #47 |
 | S46 | GOAL: what the viewer feels at the end | spec:12 | LEFT OUT | MEDIUM | never tried with a cheap model | #47 |
 | S47 | TIME and SHOTS: one line a shot, one hero move, what is read and when | spec:14,24, storyboard-format:41 | TAKEN | HIGH |  | done |
 | S48 | SHOTS: how a shot hands off to the next | spec:25 | IN NAME ONLY | MEDIUM |  | #50 |
 | S49 | LOOK: ground texture with its amount; the medium with numbers; light, shadow, grain | spec:15-18 | IN NAME ONLY | HIGH | against the flat ink look | #53 |
 | S50 | LOOK: display face and body face, tracking | spec:16 | LEFT OUT | LOW | owner, run 17: Nunito | not for us: owner, run 17, on Nunito |
-| S51 | OBJECTS drawn with the material and details that make them read without a label | spec:19-21 | STARTED | HIGH | none given | #47 |
+| S51 | OBJECTS drawn with the material and details that make them read without a label | spec:19-21 | TAKEN | HIGH | a description and drawings for each thing (`guide/describe.md`, `guide/draw.md`) | done |
 | S52 | MOTION line: eases by role, durations | spec:22 | TAKEN | MEDIUM |  | done |
 | S53 | A BANNED line for each film | spec:26 | LEFT OUT | MEDIUM | none given | #53 |
 | S54 | QA: the frames to check and what each must show | spec:27 | TAKEN | MEDIUM |  | done |
@@ -130,7 +130,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S63a | Banned: dark void, neon, HUD, KPI cards, three cards, docked logo | spec:54,60-62 | TAKEN | MEDIUM |  | done |
 | S63b | Banned: glow, bloom, particles, gradients, glass | spec:55-56 | IN NAME ONLY | LOW | the old reason, that code refuses them, is not true | open |
 | S64 | Banned: cream ground, pill chips, everything centred | spec:57-58 | IN NAME ONLY | MEDIUM | our page draws all three; the owner liked run 17 | #53 |
-| S65 | A look is the rules of one medium: its parts and what each may carry | spec:66-74, look:47 | IN NAME ONLY | HIGH | choosing a look is not a step of ours | #53 |
+| S65 | A look is the rules of one medium: its parts and what each may carry | spec:66-74, look:47 | STARTED | HIGH | one line on the medium of each film for all its drawings; choosing a look is not a step of ours | #53 |
 | S66 | Motion comes from the medium: ink is printed, paper cut, chalk drawn | spec:76 | LEFT OUT | HIGH | same | #53 |
 
 ## Look and presets
@@ -161,7 +161,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S83 | Acting: anticipation, squash, new face, settle; hold the reaction | character:7,8,14 | STARTED | HIGH | none given | #50 |
 | S84 | Idle breath and blink are life in a character | character:8 | LEFT OUT | HIGH | sound for diagrams, wrong for a cast | #37 |
 | S85 | Parts are offset, head leads; feet on the ground, eyes on what they look at | character:9-10 | LEFT OUT | MEDIUM | none given | #50 |
-| S86 | A rig is parameters over time; moods as keyed states | character:18 | IN NAME ONLY | MEDIUM | for the stick figure look (plan 18) | #47 |
+| S86 | A rig is parameters over time; moods as keyed states | character:18 | STARTED | MEDIUM | the parts of a figure and their joints are drawn; its moods are open | #47 |
 | S87 | Outlines redrawn 12 times a second | character:19 | LEFT OUT | MEDIUM | none given | #53 |
 | S88 | A number is earned by a scene, made physical, biggest on screen; counts up, then holds | data:5-6, film:45, story:42 | LEFT OUT | HIGH | "for later" | #50 |
 | S89 | Charts in reading order: axis, reference line, data, one note | data:11 | LEFT OUT | HIGH | "for later" | #55 |
@@ -199,7 +199,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S111 | Song structure, lyrics | music:5-16 | LEFT OUT | does not apply | no track | not for us: no track |
 | S112 | A physical medium carries a film further than effects | music:20 | LEFT OUT | HIGH | none given; counted with S65 | #53 |
 | S113 | 3D: simulate once, one hero, light with numbers | 3d:5-21 | LEFT OUT | does not apply | D1 | not for us: no 3D now (D1) |
-| S114 | Stills of each shot before anything is animated | storyboard:9-12 | TAKEN | HIGH | as sketches; real drawings in #47 | done |
+| S114 | Stills of each shot before anything is animated | storyboard:9-12 | TAKEN | HIGH | as sketches, and with the real drawings (`script --draw`) | done |
 | S115 | The board page, notes on frames, approval | storyboard:13-36 | LEFT OUT | does not apply | needs a person | not for us: needs a person |
 | S116 | Plan fields `message`, `arc`, `audience` | storyboard-format:15-17 | LEFT OUT | MEDIUM | none given | #47 |
 | S117 | Plan fields `reads`, `duration`, a line a frame | storyboard-format:24-41 | TAKEN | HIGH |  | done |
@@ -425,10 +425,10 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | - | - | - | - | - | - | - |
 | H1 | A mood changes through a take | character:7 | LEFT OUT | HIGH | was: diagram parts only; void since #47 | #50 |
 | H2 | Squash, stretch, overshoot, follow-through | character:8 | LEFT OUT | HIGH | same | #50 |
-| H3 | Never all parts at once by one amount; head leads | character:9 | LEFT OUT | HIGH | same | #50 |
+| H3 | Never all parts at once by one amount; head leads | character:9 | STARTED | HIGH | one line in `guide/moves.md`, no recipe | #50 |
 | H4 | Feet on the ground, hands on props, eyes on the thing | character:10 | STARTED | MEDIUM | contact is asked of stills only | #47 |
 | H5 | Play the action fast, then hold the reaction | character:14 | LEFT OUT | MEDIUM | none | #50 |
-| H6 | A rig: arm, eye and mouth states as keyed values | character:18 | LEFT OUT | HIGH | none | #47 |
+| H6 | A rig: arm, eye and mouth states as keyed values | character:18 | STARTED | HIGH | head, arms, eyes and mouth are groups with joints; their states are open | #47 |
 | H7 | Line boil | character:19 | LEFT OUT | LOW | steady ink is our look | #53 |
 
 ## I. The older HyperFrames: movement

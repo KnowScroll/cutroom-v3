@@ -4,44 +4,50 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { choosePieces } from './catalog.ts';
 import { loadConfig, secondsSchema, type Config } from './config.ts';
+import { drawStage, readDrawings } from './draw.ts';
 import { lookAndFix, pageFixer } from './fix.ts';
 import { createRun, openRun, secondsSince, slugify, type Run } from './job.ts';
+import { resolveLlm } from './llm.ts';
 import { createModels } from './model.ts';
 import { readLook, type Look } from './page.ts';
 import { writeReel } from './reel.ts';
 import { renderVideo } from './render.ts';
-import { drawStage, writeScenes } from './scene.ts';
+import { writeScenes } from './scene.ts';
 import { findingsOf } from './script-check.ts';
 import { makeScript, readScript, saveScript, type Script } from './script.ts';
-import { sketchScript } from './sketch.ts';
+import { pictureScenes, sketchScript } from './sketch.ts';
 
 const usage = `cutroom: turn a request into a vertical reel
 
 Usage:
   node src/cli.ts make "<brief>" [--name <slug>] [--seconds 20] [--settings <file>]
-  node src/cli.ts make --plan <plan.json> [--name <slug>]
-  node src/cli.ts script "<brief>" [--name <slug>] [--seconds 20] [--settings <file>]
-  node src/cli.ts script --plan <plan.json>
+  node src/cli.ts make --plan <plan.json> [--drawings <drawings.json>] [--name <slug>]
+  node src/cli.ts script "<brief>" [--draw] [--name <slug>] [--seconds 20] [--settings <file>]
+  node src/cli.ts script --plan <plan.json> [--draw] [--drawings <drawings.json>]
   node src/cli.ts render <run folder>
   node src/cli.ts [--help]
 
-make writes the script of the reel, picks a catalogue piece for each scene, draws the shared stage,
-writes the scenes and joins them into index.html, in a run folder under var/runs/. It checks that
-page, has a model look at it, and sends what is wrong back to the writer of that scene. The model
-looks once more at the scenes that this changed, and what a fix made worse goes back once. Then it
-renders the page to out.mp4 and checks the video.
+make writes the script of the reel, picks a catalogue piece for each scene, draws the place and each
+object, writes the scenes and joins them into index.html, in a run folder under var/runs/. It checks
+that page, has a model look at it, and sends what is wrong back to the writer of that scene. The
+model looks once more at the scenes that this changed, and what a fix made worse goes back once. Then
+it renders the page to out.mp4 and checks the video.
 
 The settings, such as the model and the thinking of each step, the length of the reel and how often
 an answer goes back, come from the JSON file that --settings or CUTROOM_SETTINGS names; what it does
 not say has its default. settings/default.json shows all of them. A CUTROOM_ variable wins over it.
 
-CUTROOM_WRITER=reel has one model call draw the stage and write all scenes; the default, scenes, is
-a call for each. Either way only what is wrong is written again. --plan takes a script that is there
-instead of making one.
+CUTROOM_WRITER=reel has one model call write all scenes; the default, scenes, is a call for each.
+Either way only what is wrong is written again. --plan takes a script that is there instead of making
+one.
 
 script makes only the script of a reel, in two calls: the story, then its picture. It checks it and
-draws every moment of it into script.html, script.png and sketch/. With --plan it checks and draws a
-script that is there and calls no model.
+shows every moment of it in script.html, script.png and sketch/, in outlines. With --draw it goes on
+to the drawings and shows them there instead. With --plan it takes a script that is there; without
+--draw it then calls no model.
+
+Drawings are kept in drawings.json, beside the script they are for. --drawings takes over those that
+were made for a thing of the same look and size, and only the others are drawn.
 
 render makes the video of a run again from its index.html. It calls no model.
 `;
@@ -63,6 +69,8 @@ function readArgs(args: string[]) {
         seconds: { type: 'string' },
         settings: { type: 'string' },
         plan: { type: 'string' },
+        draw: { type: 'boolean', default: false },
+        drawings: { type: 'string' },
       },
     });
   } catch (e) {
@@ -94,7 +102,7 @@ const modelsFor = (config: Config, run: () => Run) =>
 
 /** Reads the settings and `--plan`, and says what the reel is about, before there is a run folder. */
 function asked(args: string[]) {
-  const { name, brief, seconds, plan, settings } = readArgs(args);
+  const { name, brief, seconds, plan, settings, draw, drawings } = readArgs(args);
   const config = loadConfig(process.env, settings);
   const given = plan === undefined ? undefined : readScript(plan);
   const about = brief || (given?.title ?? '');
@@ -104,6 +112,8 @@ function asked(args: string[]) {
   return {
     ...{ given, plan, brief: about, seconds: reel.seconds, slug: slugOf(name ?? about) },
     config: { ...config, reel },
+    draw: draw || drawings !== undefined,
+    drawings: drawings === undefined ? undefined : readDrawings(drawings),
   };
 }
 
@@ -115,7 +125,7 @@ function noted(run: Run, { notes }: Config): void {
   }
 }
 
-const settingsOf = ({ steps, reel }: Config) => ({ steps, reel });
+const settingsOf = ({ steps, reel }: Config, { drawing }: Look) => ({ steps, reel, drawing });
 
 /** The script of a run, made or given, with what the checks still find in it: that stops nothing. */
 async function scriptFor(
@@ -137,30 +147,45 @@ async function scriptFor(
   return { script, findings };
 }
 
+/** Draws what the script needs and says how that went. */
+async function drawAll(options: Parameters<typeof drawStage>[0]) {
+  const made = await drawStage(options);
+  const { things, plain = [] } = made.stage;
+  say(`drawings.json: the place and ${String(things.length)} things`);
+  if (plain.length > 0) say(`nobody could draw ${plain.join(', ')}: a plain shape stands for each`);
+  return made;
+}
+
 async function script(args: string[]): Promise<void> {
   const { slug, config, ...what } = asked(args);
-  const { brief, seconds } = what;
+  const { brief, seconds, draw, drawings } = what;
   const look = readLook();
   // Before the run folder: a missing key leaves nothing behind.
-  const models = what.given ? undefined : modelsFor(config, () => run);
+  const model = what.given && !draw ? undefined : modelsFor(config, () => run);
   const run = createRun({
     kind: 'script',
     varDir: config.varDir,
     slug,
     brief,
     secondsAsked: seconds,
-    model: models ? config.model : 'none',
-    settings: settingsOf(config),
+    model: model ? config.model : 'none',
+    settings: settingsOf(config, look),
   });
   say(run.dir);
   noted(run, config);
 
   const { script: made, findings } = await scriptFor(run, look, what, () => {
-    if (!models) throw new Error('a given script needs no model');
-    return makeScript({ model: models, run, brief, seconds, look, scenes: config.reel });
+    if (!model) throw new Error('a given script needs no model');
+    return makeScript({ model, run, brief, seconds, look, scenes: config.reel });
   });
+  const drawn =
+    model && draw
+      ? await run.timed('drawings', () =>
+          drawAll({ model, run, script: made, look, given: drawings }),
+        )
+      : undefined;
   const { page, pictures } = await run.timed('sketch', () =>
-    sketchScript({ dir: run.dir, script: made, look, findings }),
+    sketchScript({ dir: run.dir, script: made, look, findings, stage: drawn?.stage }),
   );
   say(`sketch/: ${String(pictures)} pictures`);
   say(page);
@@ -168,7 +193,7 @@ async function script(args: string[]): Promise<void> {
 
 async function make(args: string[]): Promise<void> {
   const { slug, config, ...what } = asked(args);
-  const { brief, seconds } = what;
+  const { brief, seconds, drawings: given } = what;
   const look = readLook();
   // Before the run folder: a missing key or a bad model name leaves nothing behind.
   const model = modelsFor(config, () => run);
@@ -179,7 +204,7 @@ async function make(args: string[]): Promise<void> {
     secondsAsked: seconds,
     model: config.model,
     writer: config.reel.writer,
-    settings: settingsOf(config),
+    settings: settingsOf(config, look),
   });
   say(run.dir);
   noted(run, config);
@@ -187,35 +212,26 @@ async function make(args: string[]): Promise<void> {
   const { script } = await scriptFor(run, look, what, () =>
     makeScript({ model, run, brief, seconds, look, scenes: config.reel }),
   );
-  const choose = () => choosePieces({ model, run, script });
-  /** Version A of design §3. */
-  const sceneByScene = async () => {
-    // Both need only the script, so drawing the stage costs a call but little waiting.
-    const [stage, pieces] = await run.timed('stage and pieces', () =>
-      Promise.all([drawStage({ model, run, script, look }), choose()]),
-    );
-    const written = await run.timed('scenes', () =>
-      writeScenes({ model, run, script, look, stage, pieces }),
-    );
-    return { stage, pieces, ...written };
-  };
-  /** Version B. */
-  const inOneCall = async () => {
-    const pieces = await run.timed('pieces', choose);
-    const written = await run.timed('reel', () =>
-      writeReel({ model, run, script, look, pieces, maxTokens: config.reel.wholeReelMaxTokens }),
-    );
-    return { pieces, ...written };
-  };
-  const { pieces, ...written } = await (config.reel.writer === 'reel'
-    ? inOneCall()
-    : sceneByScene());
-  const { stage, scenes, cards } = written;
-  say(`stage.json: ${String(stage.things.length)} shared things`);
+  // Both need only the script, so choosing the pieces costs a call and no waiting.
+  const [{ stage, returned }, pieces] = await run.timed('drawings and pieces', () =>
+    Promise.all([
+      drawAll({ model, run, script, look, given }),
+      choosePieces({ model, run, script }),
+    ]),
+  );
+  const stills = resolveLlm(config.steps.scene.model).images
+    ? await run.timed('picture the stage', () => pictureScenes({ script, look, stage }))
+    : undefined;
+  const { writer, wholeReelMaxTokens: maxTokens, fixes, secondLook } = config.reel;
+  const from = { model, run, script, look, stage, pieces, stills };
+  /** Version B of design §3, else version A. */
+  const { scenes, cards } = await run.timed(writer, () =>
+    writer === 'reel' ? writeReel({ ...from, maxTokens }) : writeScenes(from),
+  );
   say(`pieces.json: a piece for ${String(pieces.size)} of the scenes`);
   say(`scenes/: ${String(scenes.size - cards.size)} of ${String(scenes.size)} scenes written`);
 
-  const { fixes, secondLook } = config.reel;
+  const written = { stage, returned, scenes, cards };
   const page = pageFixer({ model, run, script, look, fixes, ...written });
   await run.timed('check and fix', () => page.fix());
   await lookAndFix({ model, page, run, script, say, secondLook });

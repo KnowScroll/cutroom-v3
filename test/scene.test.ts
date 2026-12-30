@@ -7,8 +7,8 @@ import { after, test, type TestContext } from 'node:test';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { joinPage, readLook, type SceneCode, type Stage } from '../src/page.ts';
-import { colourFindings, drawingFindings, pictureFindings } from '../src/picture.ts';
-import { drawStage, writeScene, writeScenes } from '../src/scene.ts';
+import { pictureFindings } from '../src/picture.ts';
+import { writeScene, writeScenes } from '../src/scene.ts';
 import { statesOf } from '../src/states.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
 import { scriptOf, turn } from './fixtures/script.ts';
@@ -136,7 +136,7 @@ void test('a scene refused twice, or whose call fails for good, becomes a plain 
   assert.match(log.notes.join('\n'), /s5 is a plain card: .*HTTP 400/);
 });
 
-void test('what a scene or the stage may not hold is refused with the exact finding', async (t) => {
+void test('what a scene may not hold is refused with the exact finding', async (t) => {
   const good = sceneOf(1);
   const calls =
     's2: the js holds only tl.set, tl.to, tl.from and tl.fromTo calls with plain values: no second timeline, variables, loops, functions, sums or comments. Not allowed: ';
@@ -145,8 +145,8 @@ void test('what a scene or the stage may not hold is refused with the exact find
   const css =
     'it holds only rules like .name { opacity: 1; }, no comments, no @ and no rule inside another';
   const typed = 'write a colour as var(--name), never typed';
-  // What a scene has other than the good one, or a whole stage; then its finding.
-  const refused: [Partial<SceneCode> | string, string][] = [
+  // What a scene has other than the good one, then its finding.
+  const refused: [Partial<SceneCode>, string][] = [
     [{ html: '<p id="s3-words">Words</p>' }, 's2: the id "s3-words" does not start with "s2-"'],
     [
       { html: `<div>${good.html}</div>` },
@@ -243,16 +243,9 @@ void test('what a scene or the stage may not hold is refused with the exact find
       { css: '.s2-dot { font-family: "Baloo 2"; }' },
       's2: font-family may not be set: the page has one typeface',
     ],
-    [
-      '<svg id="backdrop"></svg><svg id="thing" viewBox="0 0 100 100"></svg>',
-      'thing: viewBox="0 0 100 100" is not the frame: draw it in viewBox="0 0 1080 1920"',
-    ],
   ];
   const answers = refused.flatMap(([change]) => {
-    const answer =
-      typeof change === 'string'
-        ? `\`\`\`html\n${change}\n\`\`\``
-        : answerOf({ ...good, ...change });
+    const answer = answerOf({ ...good, ...change });
     return [answer, answer];
   });
   const { options } = await setUp(t, 'refused', (res) => {
@@ -260,10 +253,8 @@ void test('what a scene or the stage may not hold is refused with the exact find
   });
   const [, one] = states;
   assert.ok(one);
-  for (const [change, finding] of refused) {
-    const asked =
-      typeof change === 'string' ? drawStage(options) : writeScene({ ...options, states: one });
-    await assert.rejects(asked, (e: Error) => {
+  for (const [, finding] of refused) {
+    await assert.rejects(writeScene({ ...options, states: one }), (e: Error) => {
       assert.ok(
         e.message.split('\n').some((line) => line.startsWith(finding)),
         e.message,
@@ -440,25 +431,6 @@ void test('a movement too fast to follow is found by its way on the frame, an en
   assert.deepEqual(found(`${hidden}\ntl.from("#s2-arm-line", { y: 1000 }, 4);`), []);
 });
 
-void test('two things of a stage in one colour are found while another colour is left', () => {
-  const leg = (id: string, fill: string, y: number) => ({
-    id,
-    svg: `<rect id="${id}-bar" class="ink" fill="var(--${fill})" x="90" y="${String(y)}" width="400" height="12"/>`,
-  });
-  const found = (...things: Stage['things']) => colourFindings({ backdrop: '', things });
-  assert.match(
-    found(leg('one', 'other', 700), leg('two', 'other', 900)).join(),
-    /^one, two: all in var\(--other\), while nothing has var\(--hero2\) or var\(--strong\)\./,
-  );
-  assert.deepEqual(found(leg('one', 'other', 700), leg('two', 'strong', 900)), []);
-  assert.deepEqual(found(leg('one', 'ink', 700), leg('two', 'ink', 900)), []);
-  // The writer of a stage that is fixed is told only these.
-  const both = [leg('one', 'other', 700), leg('two', 'other', 900)];
-  assert.deepEqual(drawingFindings({ backdrop: '', things: both }), []);
-  const rest = ['hero2', 'strong'].map((one, i) => leg(one, one, 1000 + i * 90));
-  assert.deepEqual(found(leg('one', 'other', 700), leg('two', 'other', 900), ...rest), []);
-});
-
 void test('a scene with a fault in its picture goes back once, and the answer with fewer faults is used; all are kept', async (t) => {
   const requests: string[] = [];
   const words = '<p id="s2-words" class="words">Words</p>\n';
@@ -488,19 +460,4 @@ void test('a scene with a fault in its picture goes back once, and the answer wi
   const fixed = await writeScene({ ...options, states: one, fix: { code: made, findings } });
   assert.equal(requests.length, 4);
   assert.equal(fixed.html, twoNew);
-});
-
-void test('a stage inside a page of its own is read, and a line nobody can see goes back', async (t) => {
-  const answerWith = (d: string) =>
-    `<html>\n<svg id="backdrop"></svg>\n<svg id="thing"><path id="thing-line" class="arrow" d="${d}"/></svg>\n</html>`;
-  const answers = [answerWith('M540 900H540'), answerWith('M540 900H700')];
-  const requests: string[] = [];
-  const { options } = await setUp(t, 'stage', (res, body) => {
-    requests.push(body);
-    sendAnswer(res, answers.shift() ?? '');
-  });
-  const { things } = await drawStage(options);
-  assert.match(requests[1] ?? '', /thing-line\\" has no length, so nobody can see it/);
-  // Its lines are 100 long for the scene that draws them.
-  assert.match(things[0]?.svg ?? '', /<path pathLength="100" id="thing-line"/);
 });

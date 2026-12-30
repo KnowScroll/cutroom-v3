@@ -76,7 +76,7 @@ const boxIn = (state: State, id: string) => {
   const [middle = [0, 0]] = pointsOf(state, id);
   return { middle, size: sizeOf(state, id) };
 };
-type Box = ReturnType<typeof boxIn>;
+export type Box = ReturnType<typeof boxIn>;
 
 /**
  * The box that each object is drawn in: where it is at its largest while it is seen, for its size may
@@ -238,6 +238,19 @@ function sceneOf(
   };
 }
 
+/** How a thing stands in a state, as the transform of its drawing in this box. */
+export const standsAs = (state: State, id: string, drawn: Box | undefined): string =>
+  transformOf(standing(state, id).pose, boxIn(laidOut(state), id), drawn);
+
+/** Whose drawing each copy shows. */
+export function originalsOf(script: Script): Map<string, string> {
+  const originals = new Map<string, string>();
+  for (const step of script.scenes.flatMap(({ steps }) => steps)) {
+    if (step.do === 'copy') originals.set(step.as, originals.get(step.what) ?? step.what);
+  }
+  return originals;
+}
+
 type Followed = ReturnType<typeof sceneOf>[];
 /** It takes a tenth of a second, and a run asks for the same script again and again. */
 const known = new WeakMap<Script, Followed>();
@@ -247,10 +260,7 @@ export function followed(script: Script, look: Look): Followed {
   const before = known.get(script);
   if (before) return before;
   const states = statesOf(script);
-  const drawings = new Map<string, string>();
-  for (const step of script.scenes.flatMap(({ steps }) => steps)) {
-    if (step.do === 'copy') drawings.set(step.as, drawings.get(step.what) ?? step.what);
-  }
+  const drawings = originalsOf(script);
   const boxes = boxesOf(script, states);
   const ease = easeOf(look.motion.travel.ease);
   const all = states.map((one) => sceneOf(one, drawings, boxes, ease));

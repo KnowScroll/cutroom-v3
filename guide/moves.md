@@ -34,7 +34,7 @@ The point goes its way, and each line, shape, angle and name that hangs on it is
 
 ## parts
 
-A part inside an object may move while a step moves or shows that object, when the object works that way in life: what is round turns while it rolls. It says nothing new and is over when the step is. It ends as it is drawn, for the next scene shows it so: whole turns, or a swing and back. Its target is the part's own id in the list, and its numbers are px as drawn, wherever the object stands by then.
+A part inside an object may move while a step moves or shows that object, when the object works that way in life: what is round turns while it rolls. It says nothing new and is over when the step is. It ends as it is drawn, for the next scene shows it so: whole turns, or a swing and back. Its target is the part's own id in the list, and its numbers are px as drawn, as the list has them, wherever the object stands by then. Where the list says what a part turns around, that is its `svgOrigin`. Parts of one figure never move all at once and by the same amount: the head leads, the arms follow.
 
-- What turns or swings around a point: `tl.to("#thing-part", { rotation: 360, svgOrigin: "540 1080", duration: 1 }, 2);`, or `keyframes: [{ rotation: -40, duration: 0.5 }, { rotation: 0, duration: 0.5 }]` in place of `rotation` and `duration`. Around its own middle: `transformOrigin: "50% 50%"` in place of `svgOrigin`.
+- What turns or swings around a point: `tl.to("#thing-part", { rotation: 360, svgOrigin: "150 210", duration: 1 }, 2);`, or `keyframes: [{ rotation: -40, duration: 0.5 }, { rotation: 0, duration: 0.5 }]` in place of `rotation` and `duration`. Around its own middle: `transformOrigin: "50% 50%"` in place of `svgOrigin`.
 - To draw a line of it: `tl.fromTo("#thing-line", { strokeDasharray: "100 120", strokeDashoffset: 110 }, { strokeDashoffset: 0, duration: 1 }, 2);`.

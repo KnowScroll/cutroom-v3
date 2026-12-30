@@ -19,10 +19,10 @@
       "thinkingLimit": 20000
     },
     "draw": {
-      "tries": 2
+      "tries": 2,
+      "maxTokens": 16000
     },
     "choose": {},
-    "stage": {},
     "scene": {},
     "fix": {},
     "look": {}

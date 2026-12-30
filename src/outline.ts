@@ -55,7 +55,27 @@ function arc(from: Point, radii: Point, large: boolean, sweep: boolean, to: Poin
   });
 }
 
+const NUMBER = /\s*,?\s*([-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?)/iy;
+/** The two flags of an arc may stand without anything between them. */
+const FLAG = /\s*,?\s*([01])/y;
+
+/** A list of numbers; undefined when anything else is in it, for a browser stops there. */
+function numbersIn(text: string, isArc = false): number[] | undefined {
+  const all: number[] = [];
+  let at = 0;
+  for (;;) {
+    const form = isArc && (all.length % 7 === 3 || all.length % 7 === 4) ? FLAG : NUMBER;
+    form.lastIndex = at;
+    const [, found] = form.exec(text) ?? [];
+    if (found === undefined) break;
+    all.push(Number(found));
+    at = form.lastIndex;
+  }
+  return text.slice(at).trim() === '' && !/^\s*,/.test(text) ? all : undefined;
+}
+
 function pathLines(d: string): Line[] | undefined {
+  if (!/^\s*m/i.test(d)) return undefined;
   const lines: Line[] = [];
   let line: Line = [];
   let at: Point = [0, 0];
@@ -63,10 +83,9 @@ function pathLines(d: string): Line[] | undefined {
   for (const [, letter = '', rest = ''] of d.matchAll(/([a-df-z])([^a-df-z]*)/gi)) {
     const kind = letter.toUpperCase();
     const size = SIZES[kind];
-    const n = (rest.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) ?? []).map(Number);
-    if (size === undefined || (size === 0 ? n.length > 0 : n.length === 0 || n.length % size > 0)) {
-      return undefined;
-    }
+    const n = numbersIn(rest, kind === 'A');
+    if (size === undefined || !n) return undefined;
+    if (size === 0 ? n.length > 0 : n.length === 0 || n.length % size > 0) return undefined;
     if (kind === 'Z') {
       at = line[0] ?? at;
       line.push(at);
@@ -100,7 +119,9 @@ function pathLines(d: string): Line[] | undefined {
 export function outlineOf(tag: Tag): Line[] | undefined {
   const n = (name: string) => {
     const value = attribute(tag, name) ?? '0';
-    return /^\s*-?[\d.]+(?:px)?\s*$/.test(value) ? Number.parseFloat(value) : NaN;
+    const isRead = /^\s*-?(?:\d+(?:\.\d+)?|\.\d+)(?:px)?\s*$/.test(value);
+    const isLess = value.trim().startsWith('-') && /^(?:r|rx|ry|width|height)$/.test(name);
+    return isRead && !isLess ? Number.parseFloat(value) : NaN;
   };
   const round = (rx: number, ry: number): Line[] => [
     Array.from({ length: 33 }, (_, i): Point => {
@@ -108,7 +129,7 @@ export function outlineOf(tag: Tag): Line[] | undefined {
       return [n('cx') + rx * Math.cos(turn), n('cy') + ry * Math.sin(turn)];
     }),
   ];
-  const numbers = (attribute(tag, 'points') ?? '').match(/-?[\d.]+/g)?.map(Number) ?? [];
+  const numbers = numbersIn(attribute(tag, 'points') ?? '') ?? [NaN];
   const corners = numbers.flatMap((x, i): Line =>
     i % 2 === 0 ? [[x, numbers[i + 1] ?? NaN]] : [],
   );
@@ -146,22 +167,29 @@ export function outlineOf(tag: Tag): Line[] | undefined {
   }
 }
 
+/** How many numbers each form of a transform may have. */
+const TRANSFORMS = new Map([
+  ['translate', [1, 2]],
+  ['rotate', [1, 3]],
+  ['matrix', [6]],
+]);
+
 /** The point after a transform attribute; undefined for a form that is not read here. */
 export function transformed(point: Point, transform: string): Point | undefined {
   let [x, y] = point;
-  const all = [...transform.matchAll(/(\w+)\(([^)]*)\)/g)];
-  if (all.length === 0) return undefined;
-  for (const [, name, inside = ''] of all.reverse()) {
-    const numbers = inside.split(/[\s,]+/).flatMap((one) => (one ? [Number(one)] : []));
+  const FORM = /(\w+)\s*\(([^)]*)\)/g;
+  const all = [...transform.matchAll(FORM)];
+  if (all.length === 0 || /[^\s,]/.test(transform.replace(FORM, ''))) return undefined;
+  for (const [, name = '', inside = ''] of all.reverse()) {
+    const numbers = numbersIn(inside);
+    if (!numbers || !TRANSFORMS.get(name)?.includes(numbers.length)) return undefined;
     const [a = 0, b, c = 0, d = 0, e = 0, f = 0] = numbers;
     if (name === 'translate') [x, y] = [x + a, y + (b ?? 0)];
     else if (name === 'rotate') {
       const [cos, sin] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
       const [dx, dy] = [x - (b ?? 0), y - c];
       [x, y] = [(b ?? 0) + dx * cos - dy * sin, c + dx * sin + dy * cos];
-    } else if (name === 'matrix') {
-      [x, y] = [a * x + c * y + e, (b ?? 0) * x + d * y + f];
-    } else return undefined;
+    } else [x, y] = [a * x + c * y + e, (b ?? 0) * x + d * y + f];
   }
   return [x, y];
 }
@@ -210,11 +238,20 @@ export const distance = ([x, y]: Point, lines: Line[]) =>
     Infinity,
   );
 
-/** The box around these lines; empty when they have no point. */
+/** The box around these lines: left, top, right, bottom. A drawing has more points than a call takes. */
+export function boundsOf(lines: Line[]): [number, number, number, number] | undefined {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of lines.flat()) {
+    [left, right] = [Math.min(left, x), Math.max(right, x)];
+    [top, bottom] = [Math.min(top, y), Math.max(bottom, y)];
+  }
+  return left <= right ? [left, top, right, bottom] : undefined;
+}
+
+/** The same in words; empty when they have no point. */
 export function edgesOf(lines: Line[]): string {
-  const points = lines.flat();
-  if (points.length === 0) return '';
-  const range = (all: number[]) =>
-    `${String(Math.round(Math.min(...all)))} to ${String(Math.round(Math.max(...all)))}`;
-  return `x ${range(points.map(([x]) => x))}, y ${range(points.map(([, y]) => y))}`;
+  const bounds = boundsOf(lines);
+  if (!bounds) return '';
+  const [left, top, right, bottom] = bounds.map((one) => String(Math.round(one)));
+  return `x ${String(left)} to ${String(right)}, y ${String(top)} to ${String(bottom)}`;
 }

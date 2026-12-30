@@ -8,6 +8,15 @@
     "ink": "#1d1a4a",
     "paper": "#fffaf0"
   },
+  "tones": {
+    "hero": { "light": "#7f86e4", "dark": "#2a2f8f" },
+    "hero2": { "light": "#9db4fa", "dark": "#3d58c2" },
+    "follow": { "light": "#ffe08a", "dark": "#d6981a" },
+    "other": { "light": "#74c4b3", "dark": "#0d5d50" },
+    "strong": { "light": "#ea7d66", "dark": "#8f2114" },
+    "ink": { "light": "#4b4783" },
+    "paper": { "dark": "#e4d7be" }
+  },
   "grounds": {
     "open": ["#fff1cf", "#ffd9a6", "#f0a27e", "#8fc27c"],
     "room": ["#fff6df", "#ffb7a8", "#f58e80"],
@@ -24,8 +33,20 @@
     "label": { "size": 56, "weight": 800 },
     "formula": { "size": 64, "weight": 900 }
   },
-  "line": { "outline": 7, "arrow": 8, "thick": 14, "panel": 5, "background": 4 },
+  "line": { "outline": 7, "arrow": 8, "thick": 14, "panel": 5, "fine": 5, "background": 4 },
   "backgroundOpacity": 0.55,
+  "drawing": {
+    "enlarge": 1.5,
+    "gap": 0.25,
+    "joint": 0.06,
+    "far": 1,
+    "dot": 60,
+    "ground": 0.02,
+    "tone": 25,
+    "still": 0.5,
+    "cell": [600, 640],
+    "sheet": 0.75
+  },
   "radius": 26,
   "room": {
     "clear": [

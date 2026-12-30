@@ -1,12 +1,14 @@
-import { gaveUp } from './ask.ts';
+import { gaveUp, RefusedError } from './ask.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
 import { DEFAULTS, type ReelSettings } from './config.ts';
+import { BACKDROP, drawingIn, drawnFor, mend, named, saveStage, subjectsOf } from './draw.ts';
 import { secondsSince, type LookFinding, type Run, type TryEntry } from './job.ts';
 import { lookAtPage, SCRIPT, type Changed } from './look.ts';
 import type { Model } from './model.ts';
 import { joinPage, saveScene, stagesOf, type Look, type SceneCode, type Stage } from './page.ts';
 import { drawingFindings, hidesStage, pictureFindings } from './picture.ts';
-import { drawStage, plainCard, saveStage, useCard, writeScene } from './scene.ts';
+import { sceneFindings } from './refusals.ts';
+import { plainCard, useCard, writeScene } from './scene.ts';
 import type { Script } from './script.ts';
 import { statesOf } from './states.ts';
 
@@ -53,6 +55,8 @@ export function pageFixer(options: {
   script: Script;
   look: Look;
   stage: Stage;
+  /** How often each drawing has gone back; the fixer keeps this up to date. */
+  returned?: Map<string, number>;
   /** The scenes as they were written; the fixer keeps this up to date. */
   scenes: Map<string, SceneCode>;
   /** The scenes that are plain cards: they are not sent back. */
@@ -72,7 +76,7 @@ export function pageFixer(options: {
   picture: () => string[];
 } {
   const { run, script, look, scenes, cards, chrome } = options;
-  const { fixes = DEFAULTS.reel.fixes } = options;
+  const { fixes = DEFAULTS.reel.fixes, returned = new Map<string, number>() } = options;
   const most: Record<TryEntry['after'], number> = {
     check: fixes.check,
     look: fixes.look,
@@ -80,6 +84,10 @@ export function pageFixer(options: {
   };
   let { stage } = options;
   const states = statesOf(script);
+  const subjects = subjectsOf(script);
+  const drawings = subjects.map(({ id }) => id);
+  /** Whose drawing each shows: that of the first of those that look the same. */
+  const first = new Map(subjects.map((one) => [one.id, drawnFor(one, subjects).id]));
   /** What is on the page before a scene draws anything. */
   const shared = (id: string, one = stage) => ({
     stage: stagesOf(script, look, one).get(id) ?? '',
@@ -171,12 +179,14 @@ export function pageFixer(options: {
     };
 
     const all = parts.map((part) => {
-      const seen = problems.filter(({ scene }) => scene === part.id);
+      const isOwn = (scene: string) =>
+        part.id === STAGE ? drawings.includes(scene) : scene === part.id;
+      const seen = problems.filter(({ scene }) => isOwn(scene));
       const now = versionOf(
         part,
         part.code,
         found,
-        seen.map(({ problem }) => `${part.id}: ${problem}`),
+        seen.map(({ scene, problem }) => `${scene}: ${problem}`),
       );
       return { part, first: now, now, best: now, told: new Set<string>() };
     });
@@ -222,36 +232,110 @@ export function pageFixer(options: {
   }
 
   /**
-   * What is wrong with the stage may be that a scene lies over it, so the writer of that scene gets
-   * it too. When no scene leaves it in sight, its own writer can do nothing about it.
+   * What is wrong with a drawing may be that a scene lies over it, so the writer of that scene gets
+   * it too. When no scene leaves the stage in sight, drawing it again mends nothing.
    */
   function sentTo(problems: LookFinding[]): LookFinding[] {
     const showing = [...scenes].filter(([id]) => shared(id).stage !== '');
     const hiding = showing.filter(([id, code]) => hidesStage(code, shared(id)));
     const inSight = hiding.length < showing.length || showing.length === 0;
     return problems.flatMap((one) =>
-      one.scene === STAGE
+      drawings.includes(one.scene)
         ? [...(inSight ? [one] : []), ...hiding.map(([scene]) => ({ ...one, scene }))]
         : [one],
     );
+  }
+
+  /**
+   * Each drawing that is named goes back to be changed there and nowhere else, as often as one may,
+   * and is then that of all that look the same. What a new one breaks in a scene names none: that is
+   * told to those that went back just before.
+   */
+  async function redraw(code: Stage, findings: string[], before: string[]): Promise<string[]> {
+    const notes = new Map<string, string[]>();
+    for (const finding of findings) {
+      const about = drawingIn(finding, drawings);
+      const own = about && first.get(about);
+      // Its hand knows only the name of the first.
+      const told = own
+        ? finding.replaceAll(new RegExp(`(?<![\\w-])${about}(?!\\w)`, 'g'), own)
+        : finding;
+      for (const id of own ? [own] : before) {
+        notes.set(id, [...new Set([...(notes.get(id) ?? []), told])]);
+      }
+    }
+    const drawingOf = (id: string) =>
+      id === BACKDROP ? { id, svg: code.backdrop } : code.things.find((one) => one.id === id);
+    const open = subjects.flatMap((subject) => {
+      const [drawing, told] = [drawingOf(subject.id), notes.get(subject.id)];
+      const isOver = (returned.get(subject.id) ?? 0) >= (options.model.returns?.('draw') ?? 1);
+      return drawing && told && !isOver ? [{ subject, drawing, told }] : [];
+    });
+    const refused: string[] = [];
+    const made: string[] = [];
+    let next = code;
+    const answers = await Promise.all(
+      open.map(({ subject, drawing, told }) => mend(options, subject, drawing, told)),
+    );
+    for (const [i, { drawing, faults }] of answers.entries()) {
+      const id = open[i]?.subject.id ?? '';
+      returned.set(id, (returned.get(id) ?? 0) + 1);
+      if (!drawing) {
+        refused.push(...faults);
+        continue;
+      }
+      const one =
+        id === BACKDROP
+          ? { ...next, backdrop: drawing.svg }
+          : {
+              ...next,
+              things: next.things.map((thing) =>
+                first.get(thing.id) === id ? named(drawing, thing.id) : thing,
+              ),
+            };
+      const stages = stagesOf(script, look, one);
+      // The scenes are written on the parts of the one before.
+      const lost = script.scenes.flatMap((scene) => {
+        const written = scenes.get(scene.id);
+        return written ? sceneFindings(scene, written, stages.get(scene.id) ?? '') : [];
+      });
+      if (lost.length > 0) refused.push(...lost.map((finding) => `${id}: ${finding}`));
+      else {
+        next = one;
+        made.push(id);
+      }
+    }
+    if (made.length === 0) {
+      const gone = [...notes.keys()].join(', ');
+      throw new RefusedError(
+        refused.join('\n') ||
+          (gone
+            ? `${gone} went back as often as a drawing may`
+            : 'it names no drawing, so none could go back'),
+      );
+    }
+    stage = next;
+    saveStage(run.dir, script, stage);
+    return made;
   }
 
   async function fix(seen?: LookFinding[], last = false): Promise<Changed[]> {
     const problems = seen && sentTo(seen);
     const after = !problems ? 'check' : last ? 'second look' : 'look';
     const before = { stage, scenes: new Map(scenes) };
+    let redrawn: string[] = [];
     const drawing: Part<Stage> = {
       id: STAGE,
       code: stage,
       picture: drawingFindings,
       hides: () => false,
       async rewrite(code, findings) {
-        stage = await drawStage({ ...options, fix: { stage: code, findings, scenes } });
+        redrawn = await redraw(code, findings, redrawn);
         return stage;
       },
       use(code) {
         stage = code;
-        saveStage(run.dir, code);
+        saveStage(run.dir, script, code);
       },
       giveUp(findings) {
         // What it broke in a scene, that scene's writer is told next.
@@ -303,10 +387,10 @@ export function pageFixer(options: {
     const drawn = (code?: SceneCode) => JSON.stringify([code?.html, code?.css, code?.js]);
     return script.scenes.flatMap(({ id }) => {
       if (cards.has(id)) return [];
-      const redrawn = under(id, stage) !== under(id, before.stage);
+      const isRedrawn = under(id, stage) !== under(id, before.stage);
       const rewritten = drawn(scenes.get(id)) !== drawn(before.scenes.get(id));
-      if (!redrawn && !rewritten) return [];
-      const sent = [...(redrawn ? [STAGE] : []), ...(rewritten ? [id] : [])];
+      if (!isRedrawn && !rewritten) return [];
+      const sent = [...(isRedrawn ? [STAGE] : []), ...(rewritten ? [id] : [])];
       return [{ scene: id, sent: sent.flatMap((one) => told.get(one) ?? []) }];
     });
   }
@@ -335,12 +419,15 @@ export async function lookAndFix(options: {
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string;
 }): Promise<void> {
-  const { page, run, say } = options;
+  const { page, run, script, say } = options;
   const first = await run.timed('look', () => lookAtPage(options));
   say(`look: ${String(first.problems.length)} problems`);
-  // No writer of a scene can mend these, and the reel does not wait for another script.
+  // No writer of a scene can mend these, and the reel does not wait for another script. What is made
+  // of points the page draws, as the script says.
+  const byPage = script.things.filter(({ kind }) => kind !== 'object').map(({ id }) => id);
   for (const { scene, problem } of first.problems) {
     if (scene === SCRIPT) say(`what the script itself does not show: ${problem}`);
+    if (byPage.includes(scene)) say(`what nobody is asked to change, ${scene}: ${problem}`);
   }
   const changed = await run.timed('fix what the look found', () => page.fix(first.problems));
   if (changed.length === 0 || options.secondLook === false) return;
