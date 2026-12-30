@@ -75,7 +75,7 @@ Implementation details (the coder may change them, the rules above stay):
 
 ### The script (D24)
 
-`node src/cli.ts script "<brief>"` finds a story, makes its script, checks it, draws it and stops. `make` builds diagrams only so far: it goes straight to their two calls, without the sketch (a start of the browser that nobody waits for), and goes on; `make --plan <plan.json>` takes one that is there and refuses a story with figures.
+`node src/cli.ts script "<brief>"` finds a story, makes its script, checks it, draws it and stops. `make` does the same without the sketch (a start of the browser that nobody waits for) and goes on to the video; `make --plan <plan.json>` takes one that is there, of either kind.
 
 A script is of one of two kinds. A **story with figures** has people, animals or things that act in places. A **drawing**, one diagram that grows, is only for what explains itself by its exact lines and sizes: geometry, a measure, a machine. The story below is found for both; `reel.story.kind` names one kind, and `drawing` skips the search.
 
@@ -91,7 +91,7 @@ A script is of one of two kinds. A **story with figures** has people, animals or
 - `src/tale-check.ts` has the checks on names, the seconds and the ways. The seconds come from the words to be read and from how much changes, counted from when the picture stands (`landsAt`). Whether a `way` can be taken is asked in `src/ways.ts`, for both kinds of script. A `way` from picture to picture that is missing or cannot be done is worth no call: somebody who is in both pictures is carried over, else the new one slides in, with a note in the log.
 - A mood is a state and never nothing: one file has all of them, each part that differs once for each, or in the simpler form the whole drawing (below, "The drawings"). `Standing.mood` of the script says which one is seen.
 - The ground of each place begins `over` px above the highest feet of all who stand there (`groundOf`), and its description says that number: so nobody hangs in the air.
-- Not there yet: the reel itself (#50).
+- From here on a story is built like a drawing. The look is told the places, whom each figure stands for and its moods.
 
 #### A drawing
 

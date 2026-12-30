@@ -3,23 +3,23 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { scriptOf } from './acts.ts';
 import { choosePieces } from './catalog.ts';
 import { loadConfig, secondsSchema, type Config } from './config.ts';
 import { drawStage, readDrawings } from './draw.ts';
 import { lookAndFix, pageFixer } from './fix.ts';
 import { createRun, openRun, secondsSince, slugify, type Run } from './job.ts';
 import { resolveLlm } from './llm.ts';
-import { createModels } from './model.ts';
+import { createModels, type Model } from './model.ts';
 import { readLook, type Look, type Stage } from './page.ts';
 import { writeReel } from './reel.ts';
 import { renderVideo } from './render.ts';
 import { trackFor, type Track } from './sound.ts';
 import { writeScenes } from './scene.ts';
 import { findingsOf } from './script-check.ts';
-import { makeScript, readScript, type Script } from './script.ts';
+import type { Script } from './script.ts';
 import { pictureScenes, sketchScript } from './sketch.ts';
 import {
+  builtFrom,
   isTale,
   limitsFor,
   makeStory,
@@ -39,8 +39,8 @@ Usage:
   node src/cli.ts render <run folder>
   node src/cli.ts [--help]
 
-make writes the script of the reel, picks a catalogue piece for each scene, draws the place and each
-object, writes the scenes and joins them into index.html, in a run folder under var/runs/. It checks
+make writes the script of the reel, picks a catalogue piece for each scene, draws the places and each
+thing, writes the scenes and joins them into index.html, in a run folder under var/runs/. It checks
 that page, has a model look at it, and sends what is wrong back to the writer of that scene. The
 model looks once more at the scenes that this changed, and what a fix made worse goes back once. Then
 it renders the page to out.mp4 and checks the video.
@@ -53,12 +53,12 @@ CUTROOM_WRITER=reel has one model call write all scenes; the default, scenes, is
 Either way only what is wrong is written again. --plan takes a script that is there instead of making
 one.
 
-script makes only the script of a reel. It first finds the story: some storylines, of which it takes
-one, and two calls that check its logic and its facts. A story with figures gets its cast, places and
-scenes, then its words; a drawing its story, then its picture. It checks the script and shows every
-moment of it in script.html, script.png and sketch/, in outlines. With --draw it goes on to the
-drawings and shows them there instead. With --plan it takes a script that is there; without --draw it
-then calls no model. make builds drawings only so far, and goes straight to their story.
+script makes only the script of a reel, as make does. It first finds the story: some storylines, of
+which it takes one, and two calls that check its logic and its facts. A story with figures gets its
+cast, places and scenes, then its words; a drawing its story, then its picture. It checks the script
+and shows every moment of it in script.html, script.png and sketch/, in outlines. With --draw it goes
+on to the drawings and shows them there instead. With --plan it takes a script that is there; without
+--draw it then calls no model.
 
 Drawings are kept in drawings.json, beside the script they are for. --drawings takes over those that
 were made for a thing of the same look and size, and only the others are drawn.
@@ -174,6 +174,19 @@ async function drawAll(options: Parameters<typeof drawStage>[0]) {
   return made;
 }
 
+/** The script that was given, or a new one with how its story was found. */
+async function planOf(
+  { given, brief, seconds, config }: ReturnType<typeof asked>,
+  run: Run,
+  look: Look,
+  model: Model | undefined,
+): Promise<{ script: Script | Tale; told?: string[] }> {
+  if (given) return { script: given };
+  if (!model) throw new Error('a given script needs no model');
+  const { reel, checks } = config;
+  return run.timed('plan', () => makeStory({ model, run, brief, seconds, look, reel, checks }));
+}
+
 async function script(args: string[]): Promise<void> {
   const what = asked(args);
   const { slug, config, brief, seconds, given, draw, drawings } = what;
@@ -192,16 +205,11 @@ async function script(args: string[]): Promise<void> {
   say(run.dir);
   noted(run, config);
 
-  const { reel, checks } = config;
-  const write = async () => {
-    if (!model) throw new Error('a given script needs no model');
-    return makeStory({ model, run, brief, seconds, look, reel, checks });
-  };
-  const made = given ? { script: given } : await run.timed('plan', write);
+  const made = await planOf(what, run, look, model);
   const findings = checked(run, look, what, made.script);
   let stage: Stage | undefined;
   if (model && draw) {
-    const script = isTale(made.script) ? scriptOf(made.script, look) : made.script;
+    const script = builtFrom(made.script, look);
     const drawn = await run.timed('drawings', () =>
       drawAll({ model, run, script, look, given: drawings }),
     );
@@ -216,10 +224,7 @@ async function script(args: string[]): Promise<void> {
 
 async function make(args: string[]): Promise<void> {
   const what = asked(args);
-  const { slug, config, brief, seconds, given } = what;
-  if ((given && isTale(given)) || config.reel.story.kind === 'figures') {
-    throw new Error('make cannot build a story with figures yet: script writes and sketches one');
-  }
+  const { slug, config, brief, seconds } = what;
   const look = readLook();
   // Before the run folder: a missing key or a bad model name leaves nothing behind.
   const model = modelsFor(config, () => run);
@@ -236,10 +241,9 @@ async function make(args: string[]): Promise<void> {
   noted(run, config);
 
   const { reel, checks } = config;
-  const script =
-    given ??
-    (await run.timed('plan', () => makeScript({ model, run, brief, seconds, look, reel, checks })));
-  checked(run, look, what, script);
+  const { script: plan } = await planOf(what, run, look, model);
+  checked(run, look, what, plan);
+  const script = builtFrom(plan, look);
   // Both need only the script, so choosing the pieces costs a call and no waiting.
   const [{ stage, returned }, pieces] = await run.timed('drawings and pieces', () =>
     Promise.all([
@@ -301,7 +305,8 @@ function savedTrack(dir: string): Track | undefined {
     return undefined;
   }
   try {
-    return trackFor(readScript(plan), sound, readLook());
+    const look = readLook();
+    return trackFor(builtFrom(readPlan(plan), look), sound, look);
   } catch (e) {
     say(`${e instanceof Error ? e.message : String(e)}\nSo the video has no sound.`);
     return undefined;

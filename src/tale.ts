@@ -489,6 +489,10 @@ export function savePlan(dir: string, plan: Script | Tale): void {
   writeFileSync(path.join(dir, 'plan.json'), `${JSON.stringify(plan, null, 2)}\n`);
 }
 
+/** The script that the page is made of. */
+export const builtFrom = (plan: Script | Tale, look: Look): Script =>
+  isTale(plan) ? scriptOf(plan, look) : plan;
+
 /** Reads the plan.json of another run, of either kind. What cannot be used is refused. */
 export function readPlan(file: string): Script | Tale {
   let written: unknown;

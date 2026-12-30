@@ -199,7 +199,7 @@ export async function lookAtPage(options: {
     const sent = sentOf(id);
     const sentence = script.explanation[says - 1] ?? 'It only asks the question.';
     const sees = seen.filter((one) => one.scene === id).map((one) => one.sees);
-    const about = `${id}, "${text}". ${sentence}\nIt is about: ${main.join(', ')}.${names.length > 0 ? ` Its names: ${names.map((one) => `"${one.text}" at ${one.of}`).join(', ')}.` : ''}`;
+    const about = `${id}${scene.in ? `, in "${scene.in}"` : ''}, "${text}". ${sentence}\nIt is about: ${main.join(', ')}.${names.length > 0 ? ` Its names: ${names.map((one) => `"${one.text}" at ${one.of}`).join(', ')}.` : ''}`;
     const lines = [
       about,
       ...sees.map((one) => `A stranger, told nothing, saw in these stills: ${one}`),
@@ -232,10 +232,25 @@ export async function lookAtPage(options: {
     });
   });
 
-  const things = script.things.map(({ id, look }) => `${id}: ${look}`);
-  const story = `What the reel explains:\n${script.explanation.map((one, i) => `${String(i + 1)}. ${one}`).join('\n')}\n\nThe place behind it: ${script.place}\nIts things:\n${things.join('\n')}\n\nThe scenes:`;
+  const things = script.things.map((thing) => {
+    const { is, moods } = thing.kind === 'object' ? thing : {};
+    const states = Object.entries(moods ?? {}).map(([mood, how]) => `${mood}: ${how}`);
+    return [
+      `${thing.id}: ${thing.look}`,
+      is && `it stands for ${is}`,
+      states.length > 0 && `it changes, ${states.join('; ')}`,
+    ]
+      .filter(Boolean)
+      .join('; ');
+  });
+  const places = script.places
+    ? `The places:\n${script.places.map(({ id, look }) => `${id}: ${look}`).join('\n')}`
+    : `The place behind it: ${script.place}`;
+  const story = `What the reel explains:\n${script.explanation.map((one, i) => `${String(i + 1)}. ${one}`).join('\n')}\n\n${places}\nIts things:\n${things.join('\n')}\n\nThe scenes:`;
   // What is drawn again after the second look would lie under every scene, and nobody would see it.
-  const drawn = [BACKDROP, ...[...(script.places ?? []), ...script.things].map(({ id }) => id)];
+  const named = script.places?.map(({ id }) => id) ?? [];
+  const isBare = script.scenes.some((scene) => !named.includes(scene.in ?? ''));
+  const drawn = [...(isBare ? [BACKDROP] : []), ...named, ...script.things.map(({ id }) => id)];
   const known = [...shown.map(({ scene }) => scene.id), ...(again ? [] : [...drawn, SCRIPT])];
   try {
     const problems = await askJson({

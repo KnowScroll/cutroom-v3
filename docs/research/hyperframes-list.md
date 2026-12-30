@@ -12,21 +12,21 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 153 | 75 | 64 | 14 | 0 |
-| STARTED | 9 | 5 | 4 | 0 | 0 |
+| TAKEN | 166 | 85 | 67 | 14 | 0 |
+| STARTED | 15 | 10 | 5 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
-| IN NAME ONLY | 20 | 9 | 9 | 2 | 0 |
-| LEFT OUT | 119 | 23 | 34 | 31 | 31 |
+| IN NAME ONLY | 16 | 6 | 8 | 2 | 0 |
+| LEFT OUT | 104 | 11 | 31 | 31 | 31 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 153 | 75 | 64 | 14 | 0 |
+| done | 166 | 85 | 67 | 14 | 0 |
 | #37 | 6 | 1 | 4 | 1 | 0 |
 | #47 | 1 | 1 | 0 | 0 | 0 |
-| #50 | 41 | 22 | 18 | 1 | 0 |
+| #50 | 28 | 12 | 15 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
@@ -78,8 +78,8 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S17 | Show the three and stop until the person picks | story:29 | LEFT OUT | does not apply | no step waits for a person | not for us: no step waits for a person |
 | S18 | Devices: a moment in a day, a character does the work, one object across, before and after, and so on | story:33-43 | TAKEN | HIGH | `guide/idea.md`; without those about a product or a brand | done |
 | S19 | Device: the object is the explanation | story:44, explainer:11 | TAKEN | HIGH | the one device we took, for every subject | done |
-| S20 | Forms: one take, object to object, endless zoom, flight, match cuts, split screen, rebuild, cut on the beat | story:46-55 | LEFT OUT | HIGH | "for later" | #50 |
-| S21 | All plain cuts means the forms were not tried | story:57 | IN NAME ONLY | HIGH | plain cuts on one drawing (#37) | #50 |
+| S20 | Forms: one take, object to object, endless zoom, flight, match cuts, split screen, rebuild, cut on the beat | story:46-55 | STARTED | HIGH | in a story: object to object (`dive`, `open`, `carry`) and match cuts (`dive`, `pull-out`); one take, endless zoom, flight, split screen, rebuild and a cut on the beat are not built | #50 |
+| S21 | All plain cuts means the forms were not tried | story:57 | TAKEN | HIGH | in a story at most `reel.story.cuts` of the changes are plain cuts, and code holds to it; a drawing has one picture | done |
 | S22 | Before and after: the new side calm, the old side churns | story:40,57 | TAKEN | MEDIUM | as one of the devices | done |
 | S23 | Frame 0 is the thumbnail, never empty | story:61, vertical:11 | TAKEN | HIGH |  | done |
 | S24 | At frame 0 the line is on screen already | vertical:11 | TAKEN | MEDIUM | by the page | done |
@@ -89,7 +89,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S28 | The payoff is the biggest visual moment, once, 60 to 80% in, with stillness before it | story:73, motion.md:30 | TAKEN | HIGH | in a story: once, its place checked, its main one the largest and a stillness before what it does, by code | done |
 | S29 | The process runs fast, the payoff at normal speed | story:77 | TAKEN | MEDIUM | in a story the steps overlap; those of the biggest scene take 1.3 times as long (`motion.acts.slower`) | done |
 | S30 | Several worlds, each with its own ground, light and scale | story:81 | TAKEN | HIGH | `places` of a story with figures, each drawn, with its ground where the feet are | done |
-| S31 | Enter each world through an object; one home to return to; one carrier for the eye | story:81, launch:33 | LEFT OUT | HIGH | none given | #50 |
+| S31 | Enter each world through an object; one home to return to; one carrier for the eye | story:81, launch:33 | TAKEN | HIGH | in a story: `dive`, `open` and `pull-out` go through an object, `carry` is the carrier, and somebody of the first scene is there in the last (`guide/cast.md` 6 and 9) | done |
 | S32 | Reading time: 0.5 s and 0.3 s a word; last line 2 s; up to 10 words | story:85, explainer:23, spec:48 | TAKEN | HIGH |  | done |
 | S33 | Show, don't list: no bullets, no three cards | story:86, explainer:34 | TAKEN | MEDIUM |  | done |
 | S34 | Things that repeat get an idea and a layout each | story:86 | TAKEN | MEDIUM | `happens` in `guide/cast.md`; a diagram still grows as one | done |
@@ -98,7 +98,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S37 | Voice only when asked; the screen never repeats the sentence | story:89 | LEFT OUT | LOW | silent today | later: plan 7 to 9 |
 | S38 | Brand mark, end card, call to action | story:93, launch:35-37 | LEFT OUT | does not apply | design §7: brand | not for us: brand |
 | S39 | The accent is rationed: one word, the payoff | story:93, spec:15 | LEFT OUT | LOW | owner, run 13: a colour for each role | not for us: a colour for each role (owner, run 13) |
-| S40 | A tell: every scene enters the same way | story:99 | IN NAME ONLY | HIGH | put outside #37 | #50 |
+| S40 | A tell: every scene enters the same way | story:99 | STARTED | HIGH | in a story each new picture has a `way`; nothing asks yet that they differ | #50 |
 | S41 | A tell: floating cards that stand in for a scene | story:100 | IN NAME ONLY | MEDIUM | none given | #53 |
 | S42 | A tell: titles that move after they land | story:101 | TAKEN | MEDIUM |  | done |
 | S43 | After the first render name each default it shows and ban it for this film | story:103, spec:64 | LEFT OUT | MEDIUM | none given | #53 |
@@ -111,7 +111,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S45 | A look that turns the story's things into abstract shapes has failed | spec:7 | TAKEN | HIGH | objects are asked for as the thing itself (`guide/describe.md`); a story shows its cast, each drawn from its look and what it stands for | done |
 | S46 | GOAL: what the viewer feels at the end | spec:12 | TAKEN | MEDIUM | `feels` in `guide/idea.md` | done |
 | S47 | TIME and SHOTS: one line a shot, one hero move, what is read and when | spec:14,24, storyboard-format:41 | TAKEN | HIGH |  | done |
-| S48 | SHOTS: how a shot hands off to the next | spec:25 | IN NAME ONLY | MEDIUM |  | #50 |
+| S48 | SHOTS: how a shot hands off to the next | spec:25 | TAKEN | MEDIUM | in a story: `last` of a scene, and `first` and `way` of the next | done |
 | S49 | LOOK: ground texture with its amount; the medium with numbers; light, shadow, grain | spec:15-18 | IN NAME ONLY | HIGH | against the flat ink look | #53 |
 | S50 | LOOK: display face and body face, tracking | spec:16 | LEFT OUT | LOW | owner, run 17: Nunito | not for us: owner, run 17, on Nunito |
 | S51 | OBJECTS drawn with the material and details that make them read without a label | spec:19-21 | TAKEN | HIGH | a description and drawings for each thing (`guide/describe.md`, `guide/draw.md`) | done |
@@ -250,14 +250,14 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | A12 | Contrast speeds; movement inside short shots | motion:30, vertical:23 | LEFT OUT | MEDIUM | owner: too fast; holds for length only | #50 |
 | A13 | Movement may go on: the thing working, a character acting | motion:31 | TAKEN | MEDIUM |  | done |
 | A14 | No pulse, float, drift or late slow push | motion:32 | TAKEN | MEDIUM |  | done |
-| A15 | Not every scene enters the same way | motion:32 | IN NAME ONLY | HIGH | none | #50 |
+| A15 | Not every scene enters the same way | motion:32 | STARTED | HIGH | same as S40 | #50 |
 | A16 | Second movements travel 50-70% as far, 100-200 ms later | spec:44 | LEFT OUT | MEDIUM | clarity; does not hold for followers | #50 |
 | A17 | One main movement a shot | spec:44 | TAKEN | HIGH |  | done |
 | A18 | Something new every 2-4 s | spec:47 | TAKEN | MEDIUM | measured on the script only (D8) | done |
 | A19 | Remove about a third of the movement on the second pass | review:40 | TAKEN | LOW |  | done |
 | A20 | "Too fast": slow zooms and pans to 0.7 | motion:54 | TAKEN | MEDIUM | taken as a limit | done |
 | A21 | "Speed this up", "the titles move" | motion:55-56 | LEFT OUT | does not apply | needs a person | not for us: needs a person |
-| A22 | "Feels like slides": enter through an object, cut in mid-move | motion:57 | LEFT OUT | HIGH | none | #50 |
+| A22 | "Feels like slides": enter through an object, cut in mid-move | motion:57 | TAKEN | HIGH | same as S31; `dive` and `pull-out` change at the fastest frame | done |
 | A23 | One diagram that grows, a part a beat | explainer:12 | TAKEN | HIGH |  | done |
 | A24 | Each step morphs out of the last | explainer:13 | IN NAME ONLY | MEDIUM | none | #50 |
 | A25 | Count up 1.2-1.6 s, then hold; the number is the biggest thing | data:6, film:45 | LEFT OUT | HIGH | we had it; #45 took it out without saying | #50 |
@@ -277,24 +277,24 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B7 | Words leave in 0.13-0.25 s, blurred or with the scene's move | motion:28 | TAKEN | MEDIUM | in 0.15 s, or with a slide; where the picture goes on they are swapped (B20) | done |
 | B8 | Title 4-9% of the height, one word in the accent | motion:29 | TAKEN | MEDIUM | the writer of the words may set one word of a line between stars, a drawing has it as `strong`; the page gives it its colour | done |
 | B9 | Hero words fill 60-90% of the width | motion:29 | LEFT OUT | LOW | none | #53 |
-| B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | LEFT OUT | HIGH | `cut`, `slide`, `dive` and `pull-out`: the page can do it (#50); no script asks for it before #47 | #50 |
-| B11 | At most a third of the seams are hard cuts | motion:36 | LEFT OUT | HIGH | same | #50 |
-| B12 | Zoom through an object into the next picture | motion:40 | LEFT OUT | HIGH | `dive`: the page can do it (#50); no script asks for it before #47 | #50 |
-| B13 | Object grows and becomes the world | motion:41 | LEFT OUT | HIGH | `open`, a circle out of the thing: the page can do it (#50); no script asks for it before #47 | #50 |
+| B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | STARTED | HIGH | in a story: six kinds (`reel.story.ways`), each out of or into something that is seen; how many of them a reel has is not asked | #50 |
+| B11 | At most a third of the seams are hard cuts | motion:36 | TAKEN | HIGH | in a story: `reel.story.cuts`, a third; code turns what is over it into another way | done |
+| B12 | Zoom through an object into the next picture | motion:40 | TAKEN | HIGH | in a story: `dive` | done |
+| B13 | Object grows and becomes the world | motion:41 | TAKEN | HIGH | in a story: `open`, a circle out of the thing | done |
 | B14 | Morph: one container widens into the next | motion:42 | LEFT OUT | MEDIUM | needs two drawings with one outline, and each is drawn alone; carrying a thing across (B15) does its work | not for us: drawn alone |
-| B15 | Carry across: the result lands in the next picture | motion:43 | LEFT OUT | HIGH | `carry`: the page can do it (#50); no script asks for it before #47 | #50 |
+| B15 | Carry across: the result lands in the next picture | motion:43 | TAKEN | HIGH | in a story: `carry` | done |
 | B16 | Colour flood: the hero stays, the ground changes | motion:44 | LEFT OUT | MEDIUM | `carry` keeps the hero while the next ground slides in; one ground that changes its light needs moods of a place | #50 |
 | B17 | Whip | motion:45 | LEFT OUT | MEDIUM | the owner found the reels too fast; a `slide` of 0.25 s is one, by a number of the look file | not for us: too fast |
-| B18 | Iris from a point | motion:46 | LEFT OUT | MEDIUM | `open`: the page can do it (#50); no script asks for it before #47 | #50 |
+| B18 | Iris from a point | motion:46 | TAKEN | MEDIUM | in a story: `open` | done |
 | B19 | Dip cut: darker for 3 frames before a cut | motion:47 | LEFT OUT | LOW | none | open |
 | B20 | Blur swap: words swap, the ground never cuts | motion:48 | TAKEN | MEDIUM | the box stays, in a reel with places | done |
-| B21 | Cut at the fastest frame, same speed on both sides | motion:14 | LEFT OUT | MEDIUM | `dive` and `pull-out`: the page can do it (#50); no script asks for it before #47 | #50 |
+| B21 | Cut at the fastest frame, same speed on both sides | motion:14 | TAKEN | MEDIUM | in a story: `dive` and `pull-out` | done |
 | B22 | Softer hard cut between footage shots | motion:15-19 | LEFT OUT | does not apply | no footage | not for us: no footage |
 | B23 | Speeds match across a seam | motion:100 | LEFT OUT | LOW | lost with B21 | open |
 | B24 | States before and after a cut agree | motion:98 | TAKEN | HIGH |  | done |
 | B25 | Punch-in, zoom, pan on a wrapper | motion:63 | TAKEN | HIGH | `push`, `pull` and `shake`, asked for in a story (`guide/acts.md`) | done |
 | B26 | The camera tours the object | explainer:11 | TAKEN | HIGH | in a story: `push` from one to the next | done |
-| B27 | The camera dives into the one value that matters | data:14 | LEFT OUT | MEDIUM | `push`: the page can do it (#50); no script asks for it before #47 | #50 |
+| B27 | The camera dives into the one value that matters | data:14 | STARTED | MEDIUM | in a story `push` goes near to a thing; a number that counts is not built | #50 |
 | B28 | Crop or mask reveal | motion:64 | STARTED | MEDIUM | of words; of things code accepts it and no prompt says it | #50 |
 | B29 | Speed changes and freezes of footage | motion:65-67 | LEFT OUT | does not apply | no footage | not for us: no footage |
 | B30 | Ready transitions and camera moves in the registry | motion:50,69 | LEFT OUT | HIGH | ours in their place, after the same rules (`src/ways.ts`, `src/camera.ts`); the owner, 2026-12-30 (D18) | not for us: ours in their place |
@@ -395,10 +395,10 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | F5 | Lottie, Three.js, canvas, p5, anime.js | runtimes:19-31 | LEFT OUT | LOW | plain calls only; D18 for 3D | not for us: plain calls only for a cheap model |
 | F6 | Timeline registered after fonts, seekable | runtimes, motion:96 | TAKEN | HIGH |  | done |
 | F7 | Clips half open in time; dash trick for round caps | format | TAKEN | MEDIUM |  | done |
-| F8 | Clips on different tracks may overlap, for a crossfade | format; storyboard-format:31 | LEFT OUT | HIGH | none; blocks B10 | #50 |
+| F8 | Clips on different tracks may overlap, for a crossfade | format; storyboard-format:31 | TAKEN | HIGH | both pictures are on the page while a `way` lasts | done |
 | F9 | Studio lanes, variables, keyframe handles | format, motion:102 | LEFT OUT | does not apply | needs a person | not for us: needs a person |
 | F10 | One paused timeline, ids, sizes | SKILL:22-33 | TAKEN | HIGH |  | done |
-| F11 | A `transition_in` for each scene in the plan | storyboard-format:31 | LEFT OUT | HIGH | none | #50 |
+| F11 | A `transition_in` for each scene in the plan | storyboard-format:31 | TAKEN | HIGH | in a story: `way` | done |
 
 ## G. Tools and registry
 
@@ -443,6 +443,6 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | I3 | Every element gets a verb with a recipe | visual-design (v0.8.34) | TAKEN | HIGH |  | done |
 | I4 | 48 movement recipes (3 used) | animation rules (v0.8.34) | LEFT OUT | MEDIUM | none for the other 45 | #50 |
 | I5 | 22 blueprints of proven shots | blueprints-index (v0.8.34) | STARTED | MEDIUM | none a diagram; for stories see S134 | #50 |
-| I6 | Matched cuts; every scene has a transition | transitions-overview:19-21 (v0.8.34) | LEFT OUT | HIGH | none; same as B10 | #50 |
-| I7 | 2 or 3 kinds of transition from a fixed list, repeated | faceless-explainer (v0.8.34) | LEFT OUT | HIGH | none; same as B10 | #50 |
+| I6 | Matched cuts; every scene has a transition | transitions-overview:19-21 (v0.8.34) | TAKEN | HIGH | same as B10 and B21 | done |
+| I7 | 2 or 3 kinds of transition from a fixed list, repeated | faceless-explainer (v0.8.34) | STARTED | HIGH | the fixed list is `reel.story.ways`; how many of them a reel has is as in B10, which is newer | #50 |
 | I8 | A worker gets only the recipes its scene names | faceless-explainer (v0.8.34) | TAKEN | MEDIUM |  | done |

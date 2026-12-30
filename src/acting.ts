@@ -120,12 +120,12 @@ const spot = ([x, y]: Place) => `${show(x)} ${show(y)}`;
 const within = (value: number, [least, most]: readonly [number, number]) =>
   Math.min(most, Math.max(least, value));
 const RAD = Math.PI / 180;
-/** A point turned around another one by so many degrees, clockwise. */
 /** So much of the way from one point to another, or beyond it. */
 const between = ([x, y]: Place, [toX, toY]: Place, share: number): Place => [
   x + share * (toX - x),
   y + share * (toY - y),
 ];
+/** A point turned around another one by so many degrees, clockwise. */
 const around = ([x, y]: Place, [px, py]: Place, by: number): Place => {
   const [cos, sin] = [Math.cos(by * RAD), Math.sin(by * RAD)];
   return [x + (px - x) * cos - (py - y) * sin, y + (px - x) * sin + (py - y) * cos];

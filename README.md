@@ -7,7 +7,7 @@ wrong fixed one scene at a time and renders the video. Before it renders, the mo
 the scenes that were changed, and one that a fix made worse goes back once.
 `node src/cli.ts script "<brief>"` finds the story and makes only its script, checks it and draws it
 into `script.html`; `script --plan <plan.json>` does that with a script that is there and calls no
-model. `make` cannot build a story with figures yet: it makes a script for a diagram.
+model. `make` builds either kind: a story with figures, or a diagram.
 `node src/cli.ts render <run folder>` renders a run again without calling a model. `ffmpeg` and
 `ffprobe` must be on the PATH.
 

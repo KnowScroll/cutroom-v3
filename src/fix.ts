@@ -11,6 +11,7 @@ import {
   saveStage,
   subjectsOf,
 } from './draw.ts';
+import { followed } from './follow.ts';
 import { secondsSince, type LookFinding, type Run, type TryEntry } from './job.ts';
 import { lookAtPage, SCRIPT, type Changed } from './look.ts';
 import type { Model } from './model.ts';
@@ -250,18 +251,22 @@ export function pageFixer(options: {
   }
 
   /**
-   * What is wrong with a drawing may be that a scene lies over it, so the writer of that scene gets
-   * it too. When no scene leaves the stage in sight, drawing it again mends nothing.
+   * What is wrong with a drawing may be that a scene which has it lies over it, so the writer of that
+   * scene gets it too. When none of them leaves it in sight, drawing it again mends nothing.
    */
   function sentTo(problems: LookFinding[]): LookFinding[] {
-    const showing = [...scenes].filter(([id]) => shared(id).stage !== '');
-    const hiding = showing.filter(([id, code]) => hidesStage(code, shared(id)));
-    const inSight = hiding.length < showing.length || showing.length === 0;
-    return problems.flatMap((one) =>
-      drawings.includes(one.scene)
-        ? [...(inSight ? [one] : []), ...hiding.map(([scene]) => ({ ...one, scene }))]
-        : [one],
-    );
+    const shown = followed(script, look);
+    return problems.flatMap((one) => {
+      if (!drawings.includes(one.scene)) return [one];
+      const showing = script.scenes.flatMap(({ id, in: place = BACKDROP }, i) => {
+        const has = [place, ...(shown[i]?.things.map(({ drawing }) => drawing) ?? [])];
+        const code = scenes.get(id);
+        return code && has.includes(one.scene) && shared(id).stage !== '' ? [{ id, code }] : [];
+      });
+      const hiding = showing.filter(({ id, code }) => hidesStage(code, shared(id)));
+      const inSight = hiding.length < showing.length || showing.length === 0;
+      return [...(inSight ? [one] : []), ...hiding.map(({ id }) => ({ ...one, scene: id }))];
+    });
   }
 
   /**

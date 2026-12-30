@@ -21,10 +21,9 @@ import {
 import { boundsOf } from './outline.ts';
 import { coloursOf, strokesOf } from './paint.ts';
 import { boundsIn } from './picture.ts';
-import { scriptOf } from './acts.ts';
 import type { Finding } from './script-check.ts';
 import type { Place, Script, ScriptScene, Step, Way } from './script.ts';
-import { isTale, type Tale } from './tale.ts';
+import { builtFrom, isTale, type Tale } from './tale.ts';
 import {
   after,
   boxOf,
@@ -535,7 +534,7 @@ export async function sketchScript(options: {
   chrome?: string | undefined;
 }): Promise<{ page: string; pictures: number }> {
   const { dir, script, look, findings, stage, told = [], chrome } = options;
-  const drawn = isTale(script) ? scriptOf(script, look) : script;
+  const drawn = builtFrom(script, look);
   const moments = momentsOf(drawn, look, stage);
   const page = path.join(dir, 'script.html');
   const backdrop = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
