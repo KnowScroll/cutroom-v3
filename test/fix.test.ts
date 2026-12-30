@@ -6,6 +6,7 @@ import { after, mock, test, type TestContext } from 'node:test';
 import { checkPage } from '../src/check.ts';
 import { lookAndFix, pageFixer } from '../src/fix.ts';
 import { createRun, type RunLog } from '../src/job.ts';
+import { lintFindings } from '../src/lint.ts';
 import { createModel } from '../src/model.ts';
 import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
 import type { Plan } from '../src/plan.ts';
@@ -16,7 +17,6 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const cli = path.join(import.meta.dirname, 'fixtures/fake-hyperframes.ts');
 const chrome = path.join(import.meta.dirname, 'fixtures/fake-chrome.ts');
 // The stand-in for Chrome runs no script, so the page's own is not fetched.
 const online = fetch;
@@ -47,14 +47,19 @@ const plan = planOf(ids);
 const drawing = (part: string) =>
   `<circle id="thing-body" cx="540" cy="960" r="300"/><g id="${part}"></g>`;
 
-/** A scene; `mark` ends in what the fake renderer finds in it. */
-const sceneOf = (id: string, mark = ''): SceneCode => ({
-  id,
-  notes: '',
-  html: `<p id="${id}-words" class="words">Words</p>${mark && `<b id="${id}-${mark}">x</b>`}`,
-  css: '',
-  js: `tl.to("#${id}-thing-body", { x: 9, duration: 1 }, ${String(Number(id.slice(1)) * 3 - 3)});`,
-});
+/** A scene; `mark` ends in what the stand-in for the page finds in it. The code of a broken one is. */
+const sceneOf = (id: string, mark = ''): SceneCode => {
+  const calls = [`"#${id}-thing-body", { x: 9`];
+  if (mark === 'broken') calls.push(`"#${id}-broken", { scale: 1`);
+  const start = String(Number(id.slice(1)) * 3 - 3);
+  return {
+    id,
+    notes: '',
+    html: `<p id="${id}-words" class="words">Words</p>${mark && `<b id="${id}-${mark}">x</b>`}`,
+    css: mark === 'broken' ? `#${id}-broken { transform: scale(2); }` : '',
+    js: calls.map((call) => `tl.to(${call}, duration: 1 }, ${start});`).join('\n'),
+  };
+};
 const answerOf = ({ html, js }: SceneCode) =>
   `\`\`\`html\n${html}\n\`\`\`\n\`\`\`js\n${js}\n\`\`\``;
 
@@ -86,7 +91,7 @@ async function setUp(
   };
   const scenes = new Map(reel.scenes.map(({ id }) => [id, sceneOf(id, marks[id])]));
   for (const code of scenes.values()) saveScene(run.dir, code);
-  const options = { model, run, plan: reel, look: readLook(), stage, scenes, cli, chrome };
+  const options = { model, run, plan: reel, look: readLook(), stage, scenes, chrome };
   const read = (file: string) => readFileSync(path.join(run.dir, file), 'utf8');
   return {
     requests,
@@ -99,7 +104,7 @@ async function setUp(
 }
 
 void test('a finding in one scene is one new call, and the other scenes stay as they are', async (t) => {
-  const marks = { s1: 'advice', s3: 'unreadable' };
+  const marks = { s1: 'crossing', s3: 'unreadable' };
   const { page, requests, saved, log } = await setUp(t, 'one', marks, (id) =>
     answerOf(sceneOf(id)),
   );
@@ -108,7 +113,7 @@ void test('a finding in one scene is one new call, and the other scenes stay as 
 
   assert.equal(requests.length, 1);
   assert.match(requests[0] ?? '', /Scene s3,/);
-  assert.match(requests[0] ?? '', /s3: error contrast_aa_failure on b .*at 7\.5 s/);
+  assert.match(requests[0] ?? '', /s3: warning contrast_aa_failure on b .*at 8\.9 s/);
   const now = saved();
   assert.notEqual(now[2], before[2]);
   assert.deepEqual(now.toSpliced(2, 1), before.toSpliced(2, 1));
@@ -120,6 +125,136 @@ void test('a finding in one scene is one new call, and the other scenes stay as 
 
 const sheet =
   '<svg class="frame" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="var(--paper)"/></svg>';
+
+void test('what one moment shows passes, and what lasts is an error', async (t) => {
+  const marks = { s1: 'glimpse', s2: 'crossing', s3: 'overflow', s4: 'cut' };
+  const { page } = await setUp(t, 'lasting', marks, () => '');
+  const found = await page.check();
+  assert.deepEqual(
+    found.map(({ where, severity, sent }) => [where, severity, sent]),
+    [
+      ['s3', 'error', true],
+      ['s2', 'warning', false],
+      ['s4', 'warning', true],
+    ],
+  );
+});
+
+void test('an error in the script of the page is reported', async (t) => {
+  const { page } = await setUp(t, 'throws', { s2: 'throws' }, () => '');
+  await assert.rejects(page.check(), /page: error page_error: nothing is not defined/);
+});
+
+void test('the rules on code find their fault, and pass the right way to write it', () => {
+  const stage = { backdrop: '', things: [] };
+  const line = '<svg class="frame"><path id="s1-line" class="draw s1-part" d="M0 0L9 9"/></svg>';
+  const found = (...codes: Partial<SceneCode>[]) => {
+    const names = ['s1', 's2'];
+    for (const [i, id] of names.entries()) {
+      saveScene(dir, { id, notes: '', html: '', css: '', js: '', ...codes[i] });
+    }
+    return lintFindings(joinPage(dir, planOf(names), readLook(), stage));
+  };
+  const lint = (js: string, css = '', html = line) =>
+    found({ html, css, js }).map(({ code, severity }) => `${severity} ${code}`);
+  const inScenes = (first: Partial<SceneCode>, second: Partial<SceneCode>) =>
+    found(first, second).map(({ scene, code }) => `${String(scene)} ${code}`);
+  const to = (what: string) => `tl.to("#s1-line", { ${what}, duration: 1 }, 0);`;
+
+  assert.deepEqual(lint(to('stroke: "var(--none)"')), ['warning gsap_undefined_css_variable']);
+  assert.deepEqual(lint(to('stroke: "var(--hero)"')), []);
+
+  const css = '.s1-other { opacity: 1; } #s1-line { fill: none; transform: translateX(-50%); }';
+  assert.deepEqual(lint(to('x: 9'), css), ['error gsap_css_transform_conflict']);
+  assert.deepEqual(lint(`tl.fromTo("#s1-line", { x: 0 }, { x: 9, duration: 1 }, 0);`, css), []);
+
+  // The page's own rule for `.draw` has a list of two.
+  assert.deepEqual(lint(to('strokeDasharray: 300')), ['error svg_drawon_css_dasharray_conflict']);
+  assert.deepEqual(lint(to('strokeDasharray: "300 300"')), []);
+  const steps = (dash: string) =>
+    to(`keyframes: [{ strokeDasharray: ${dash} }, { strokeDasharray: 300 }]`);
+  assert.deepEqual(lint(steps('300')), ['error svg_drawon_css_dasharray_conflict']);
+  assert.deepEqual(lint(steps('"300 300"')), []);
+  // The css of one scene does not reach another.
+  const dashes = '.thick.s1-arc { stroke-dasharray: 20 20; }';
+  const thick = {
+    html: '<svg class="frame"><path id="s2-line" class="thick" d="M0 0L9 9"/></svg>',
+    js: 'tl.to("#s2-line", { strokeDasharray: 300, duration: 1 }, 3);',
+  };
+  assert.deepEqual(inScenes({}, { ...thick, css: dashes }), [
+    's2 svg_drawon_css_dasharray_conflict',
+  ]);
+  assert.deepEqual(inScenes({ css: dashes }, thick), []);
+
+  const hide = 'tl.set("#s1-line", { opacity: 0 }, 0);';
+  assert.deepEqual(lint(hide), ['warning gsap_timeline_set_initial_hide']);
+  assert.deepEqual(lint(hide, '#s1-line { opacity: 0; }'), []);
+
+  const unseen = '#s1-line { opacity: 0; }';
+  const reveal = (last: string) =>
+    `tl.fromTo("#s1-line", { opacity: 1, x: 0 }, { ${last}, duration: 1 }, 0);`;
+  assert.deepEqual(lint(reveal('x: 9'), unseen), [
+    'error gsap_cold_seek_hidden_fromto_missing_reveal',
+  ]);
+  assert.deepEqual(lint(reveal('x: 9, opacity: 1'), unseen), []);
+  const from = 'tl.from("#s1-line", { opacity: 0, duration: 1 }, 0);';
+  assert.deepEqual(lint(from, unseen), ['error gsap_from_opacity_noop']);
+  assert.deepEqual(lint(from), []);
+
+  // The next scene starts at 3 s.
+  const leave = 'tl.to("#s1-line", { opacity: 0, duration: 1 }, 2);';
+  assert.deepEqual(lint(leave), ['error gsap_exit_missing_hard_kill']);
+  assert.deepEqual(lint(`${leave} tl.set("#s1-line", { opacity: 0 }, 3);`), []);
+  assert.deepEqual(lint('tl.to("#s1-line", { opacity: 0 }, 2.5);'), []);
+
+  const clip = '<div id="s1-line" class="clip"></div>';
+  assert.deepEqual(lint(to('autoAlpha: 0'), '', clip), ['error gsap_animates_clip_element']);
+  assert.deepEqual(lint(to('opacity: 0'), '', clip), []);
+
+  const flash = `tl.to("#s1-line", { opacity: 1, duration: 0.5 }, 1);
+    tl.to("#s1-line", { opacity: 0, duration: 0.5 }, 2);`;
+  const sheetWith = (style: string) =>
+    lint(
+      flash,
+      '',
+      `<div id="s1-line" class="frame" style="background: var(--ink)${style}"></div>`,
+    );
+  assert.deepEqual(sheetWith(''), ['error gsap_fullscreen_overlay_starts_visible']);
+  assert.deepEqual(sheetWith('; opacity: 0'), []);
+  // The second scene starts at 3 s.
+  const later = (first: string) =>
+    inScenes(
+      {},
+      {
+        html: '<div id="s2-sheet" class="frame" style="background: var(--ink)"></div>',
+        js: `${first} tl.to("#s2-sheet", { opacity: 0, duration: 0.5 }, 5);`,
+      },
+    );
+  const comes = 'tl.to("#s2-sheet", { opacity: 1, duration: 0.5 }, 4);';
+  assert.deepEqual(later(comes), ['s2 gsap_fullscreen_overlay_starts_visible']);
+  assert.deepEqual(later(`tl.set("#s2-sheet", { opacity: 0 }, 3); ${comes}`), []);
+  // GSAP shows the start of a tl.fromTo from the first moment, of two the later one's.
+  const between = (from: number, to: number, at: number) =>
+    `tl.fromTo("#s2-sheet", { opacity: ${String(from)} }, { opacity: ${String(to)} }, ${String(at)});`;
+  assert.deepEqual(later(between(0, 1, 4)), []);
+  assert.deepEqual(later(between(0, 1, 4) + between(1, 0, 5)), [
+    's2 gsap_fullscreen_overlay_starts_visible',
+  ]);
+
+  const further = (at: number) =>
+    `${to('x: 9')} tl.to(".s1-part", { x: "+=9", duration: 1 }, ${String(at)});`;
+  assert.deepEqual(lint(further(0.5)), ['error gsap_relative_value_second_writer']);
+  assert.deepEqual(lint(further(1)), []);
+
+  const twice = '#s1-line #s1-line { fill: none; }';
+  assert.deepEqual(lint('', twice), ['error repeated_id_descendant_selector']);
+  assert.deepEqual(lint('', '.frame #s1-line { fill: none; }'), []);
+  assert.deepEqual(
+    inScenes({ css: 'p { opacity: 1 left: 0; }' }, { css: '.s2-part { top: 0; }' }),
+    ['s1 css_parse_error'],
+  );
+  assert.deepEqual(lint('', '#s1-line { opacity: 1; left: 0; content: "a: b"; }'), []);
+});
 
 void test('a fault in a picture never costs a scene its fix, unless the fix hides the stage', async (t) => {
   const withPart = (id: string, part: string, mark = ''): SceneCode => {
@@ -158,8 +293,8 @@ void test('two tries for each scene, all of a round together; the best stays, or
     s3: ['cut', 'overflow'],
     s4: [''],
   };
-  // The error in the code of s4 hides the others from the renderer.
-  const marks = { s2: 'overflow', s3: 'unreadable', s4: 'broken' };
+  // The error in the code of s4 hides the others: the page is not opened.
+  const marks = { s2: 'overflow', s3: 'overflow', s4: 'broken' };
   const { page, requests, read, saved, log } = await setUp(t, 'two', marks, (id) =>
     answerOf(sceneOf(id, answers[id]?.shift())),
   );
@@ -245,7 +380,7 @@ void test('a stage drawn again that spoils the scenes loses to the one before', 
 
   assert.equal(requests.length, 2);
   // Its writer is told what the new one did to the scenes.
-  assert.match(requests[1] ?? '', /s4: error contrast_aa_failure on #s4-words/);
+  assert.match(requests[1] ?? '', /s1: error contrast_aa_failure on #s1-words/);
   assert.match(read('index.html'), /id="s4-thing-mark"/);
   assert.deepEqual(saved(), before);
   assert.equal(log().scenes['stage']?.end, 'as written');
@@ -278,7 +413,7 @@ void test('every scene of a long reel is measured', async () => {
   for (const code of scenes.values()) saveScene(dir, code);
   const stage = { backdrop: '', things: [{ id: 'thing', svg: drawing('thing-mark') }] };
   joinPage(dir, long, readLook(), stage);
-  const found = await checkPage({ dir, plan: long, stage, scenes, cli });
+  const found = await checkPage({ dir, plan: long, stage, scenes, chrome });
   assert.deepEqual(new Set(found.map(({ where }) => where)), new Set(many));
 });
 
@@ -303,7 +438,7 @@ void test('what the fixes changed is looked at once more, and what they made wor
   // Neither try at s1 can be used, so it stays as it was; the last one at s3 is worse than the first.
   const fixes: Record<string, string[]> = {
     s1: ['overflow', 'overflow'],
-    s3: ['advice', 'overflow'],
+    s3: ['crossing', 'overflow'],
   };
   const { options, page, requests, saved, log } = await setUp(t, 'again', {}, (id) =>
     id ? answerOf(sceneOf(id, fixes[id]?.shift())) : (looks.shift() ?? ''),
@@ -323,7 +458,7 @@ void test('what the fixes changed is looked at once more, and what they made wor
     [...stills].map(([, id, when, data = '']) => [
       id,
       when,
-      Buffer.from(data, 'base64').includes('id="s3-advice"'),
+      Buffer.from(data, 'base64').includes('id="s3-crossing"'),
     ]),
     [
       ['s3', 'before', false],
@@ -335,7 +470,7 @@ void test('what the fixes changed is looked at once more, and what they made wor
   // The look's own answer is asked for again when it names what it was not shown.
   assert.match(requests[about.lastIndexOf('look')] ?? '', /\\"stage\\" is not one of s3/);
 
-  assert.equal((JSON.parse(saved()[2] ?? '') as SceneCode).html, sceneOf('s3', 'advice').html);
+  assert.equal((JSON.parse(saved()[2] ?? '') as SceneCode).html, sceneOf('s3', 'crossing').html);
   const { look, secondLook, steps, scenes } = log();
   assert.deepEqual([look?.length, secondLook?.map(({ scene }) => scene)], [2, ['s3']]);
   assert.deepEqual(

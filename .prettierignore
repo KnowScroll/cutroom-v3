@@ -1,4 +1,5 @@
 docs/research/
+src/inpage/
 var/
 node_modules/
 package-lock.json

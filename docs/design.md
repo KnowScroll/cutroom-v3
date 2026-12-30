@@ -99,7 +99,15 @@ The video and the stills are ours (D23), written after HyperFrames v0.8.34:
 - Fewer pages when little memory is free is our own rule, not HyperFrames': this computer has run short. The same page made twice gives the same frames only with the same number of pages; with another number 23 of 900 frames differed, by 8 of 255 at most **[M]**.
 - Three saved 30 s reels **[M]**: 21 to 25 s and 1.8 GB each, with HyperFrames 25 to 31 s and 1.7 to 1.9 GB. No frame differs to the eye.
 
-The check still runs HyperFrames' CLI (`hyperframes@0.8.34`, a development dependency), only `check --json`, with `HYPERFRAMES_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`, `HYPERFRAMES_SKIP_SKILLS=1`. When the checker is ours too, the package goes (379 MB installed **[M]**). Never run `auth`, `publish`, `cloud`, `lambda`, `cloudrun`, `feedback` or `telemetry`: they reach outside services.
+The check is ours too (#25), copied from HyperFrames or written after it (`THIRD_PARTY.md`), with its limits, codes and words:
+
+- `src/lint.ts` reads the joined page for faults in how its code is written: every lint error of HyperFrames for a fault that a page of ours can have. With an error there the page is not opened.
+- `src/audit.ts` opens the page once and measures it at three moments of each scene (`src/inpage/`): script and network errors, texts and boxes out of place, contrast, a timeline that does not move. Eight times a second in between it looks for texts on each other.
+- A reel is judged in groups of at most five scenes, with contrast at five moments of each.
+- Left out: HyperFrames' findings on connectors and on turning points, its lint rules for what our pages do not have, and its advice on code.
+- On 18 saved pages it finds the same as HyperFrames **[M]**: in 2.3 to 3.6 s a page, where HyperFrames took 11 to 19 s a run, and two runs for a reel of more than five scenes.
+
+Nothing runs HyperFrames' CLI any more. The package (`hyperframes@0.8.34`, a development dependency, 379 MB installed **[M]**) goes in a change of its own.
 
 ## 6. The catalogue **[M]**
 

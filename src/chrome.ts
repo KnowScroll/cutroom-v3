@@ -192,11 +192,14 @@ async function openPage(options: {
   url: string;
   lost: string[];
   scale: number;
+  /** Gets the page before anything is loaded in it. */
+  before: ((page: Page) => void) | undefined;
   readyLimit: number;
   onCrash: (e: Error) => void;
 }): Promise<OpenPage> {
-  const { browser, url, lost, scale, readyLimit, onCrash } = options;
+  const { browser, url, lost, scale, before, readyLimit, onCrash } = options;
   const page = await browser.newPage();
+  before?.(page);
   const errors = [...lost];
   const why = () => (errors.length > 0 ? `: ${errors.join('; ').slice(0, 1000)}` : '');
   page.on('pageerror', (e) => errors.push(e instanceof Error ? e.message : String(e)));
@@ -302,7 +305,7 @@ export async function inChrome<T>(
     chrome?: string | undefined;
     readyLimit?: number | undefined;
   },
-  work: (open: (scale?: number) => Promise<OpenPage>) => Promise<T>,
+  work: (open: (scale?: number, before?: (page: Page) => void) => Promise<OpenPage>) => Promise<T>,
 ): Promise<T> {
   const { dir, limit, waitingFor, chrome, readyLimit = READY_LIMIT } = options;
   const { html, lost } = await wholePage(dir);
@@ -330,8 +333,8 @@ export async function inChrome<T>(
       started.on('disconnected', () => {
         reject(new Error('Chrome ended in the middle of its work'));
       });
-      const open = (scale = 1) =>
-        openPage({ browser: started, url, lost, scale, readyLimit, onCrash: reject });
+      const open = (scale = 1, before?: (page: Page) => void) =>
+        openPage({ browser: started, url, lost, scale, before, readyLimit, onCrash: reject });
       work(open).then(resolve, reject);
     });
   } finally {

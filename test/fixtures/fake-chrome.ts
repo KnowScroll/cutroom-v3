@@ -5,7 +5,8 @@ import type { Duplex } from 'node:stream';
 
 // Stands in for headless Chrome: over its socket it answers as much of the DevTools protocol as
 // puppeteer-core 25 needs. It runs no script. The timeline of a page is there, unless the page has
-// "unstarted" in it, and the picture of a page is its source.
+// "unstarted" in it, and the picture of a page is its source. What is measured in a page is what
+// the ids in the scene that is on say, in the shapes that src/inpage gives.
 interface Asked {
   id: number;
   method: string;
@@ -24,6 +25,67 @@ function say(message: object): void {
 
 /** The source of each page, by its session. */
 const pages = new Map<string, string>();
+/** The second of the reel that each page shows. */
+const shown = new Map<string, number>();
+
+/** What a script of src/inpage finds in a page at this second. */
+function measured(source: string, now: number, script: string): unknown {
+  const sections = source.matchAll(
+    /<section[^>]* id="(\w+)" data-start="([\d.]+)" data-duration="([\d.]+)"[\s\S]*?<\/section>/g,
+  );
+  const scenes = [...sections].map(([html, id = '', start, duration], i) => ({
+    ...{ html, id, place: i + 1, start: Number(start), end: Number(start) + Number(duration) },
+  }));
+  const scene = scenes.find(({ start, end }) => now >= start && now < end);
+  if (!scene) return [];
+  const since = Math.round((now - scene.start) * 1000) / 1000;
+  const marks = [
+    ...scene.html.matchAll(/id="([\w-]+-(overflow|glimpse|cut|crossing|unreadable|dark))"/g),
+  ].map(([, id = '', kind = '']) => ({ id, kind }));
+  const has = (wanted: string) => marks.some(({ kind }) => kind === wanted);
+  const frame = { left: 0, top: 0, right: 1080, bottom: 1920, width: 1080, height: 1920 };
+  const issue = (id: string, code: string, severity: string, more: object = {}) => ({
+    ...{ code, severity, time: now, selector: `#${id}`, containerSelector: '#root' },
+    ...{ text: 'Words', message: `${code} in ${id}`, rect: { ...frame, left: 200 }, ...more },
+  });
+  const text = (selector: string, good: boolean) => ({
+    ...{ time: now, selector, text: scene.id, ratio: good ? 9 : 1.9, wcagAA: good, large: true },
+    ...{ fg: 'rgb(91,124,240)', bg: 'rgb(63,70,200)' },
+  });
+
+  switch (script) {
+    case '__hyperframesLayoutAudit':
+      return marks.flatMap(({ id, kind }) => {
+        const out = { overflow: { right: 200 }, containerRect: frame };
+        if (kind === 'cut') return [issue(id, 'canvas_overflow', 'info', out)];
+        return kind === 'overflow' || (kind === 'glimpse' && since === 1.5)
+          ? [issue(id, 'text_box_overflow', 'error')]
+          : [];
+      });
+    case '__hyperframesOverlapAudit':
+      return marks.flatMap(({ id, kind }) =>
+        kind === 'crossing' && since > 1 && since < 1.4
+          ? [issue(id, 'content_overlap', 'warning')]
+          : [],
+      );
+    case '__hyperframesLayoutGeometry':
+      // How many calls have run: what a box that moves shows.
+      return String(
+        [...source.matchAll(/^tl\..*, ([\d.]+)\);$/gm)].filter(([, at]) => Number(at) <= now)
+          .length,
+      );
+    case '__contrastAuditFinish':
+      // The dark is behind the words. An element without an id is named by its path in the page.
+      return [
+        text(`#${scene.id}-words`, !has('dark')),
+        ...(has('unreadable')
+          ? [text(`div > section:nth-of-type(${String(scene.place)}) > b`, false)]
+          : []),
+      ];
+    default:
+      return [];
+  }
+}
 
 function open(targetId: string): void {
   const targetInfo = { targetId, type: 'page', title: '', url: 'about:blank', attached: true };
@@ -55,9 +117,17 @@ async function answer({ id, method, params = {}, sessionId }: Asked): Promise<vo
     },
     'Page.getFrameTree': () => ({ frameTree: { frame } }),
     'Page.navigate': () => ({ frameId: page, loaderId: 'loader' }),
-    'Runtime.callFunctionOn': () => ({
-      result: { type: 'boolean', value: !pages.get(page)?.includes('unstarted') },
-    }),
+    'Runtime.callFunctionOn': () => {
+      // Only the function that shows a frame is given anything: the frame, and frames a second.
+      const [frame, fps] = (params['arguments'] ?? []) as { value: number }[];
+      if (frame && fps) shown.set(page, frame.value / fps.value);
+      return { result: { type: 'boolean', value: !pages.get(page)?.includes('unstarted') } };
+    },
+    'Runtime.evaluate': () => {
+      const script = /^window\.(\w+)\(/.exec(String(params['expression']))?.[1] ?? '';
+      const value = measured(pages.get(page) ?? '', shown.get(page) ?? 0, script);
+      return { result: { type: 'object', value } };
+    },
     'Page.captureScreenshot': () => ({
       data: Buffer.from(pages.get(page) ?? '').toString('base64'),
     }),
@@ -71,6 +141,17 @@ async function answer({ id, method, params = {}, sessionId }: Asked): Promise<vo
   }
   say({ id, result: results[method]?.() ?? {}, ...session });
   if (method === 'Page.navigate') {
+    if (pages.get(page)?.includes('-throws"')) {
+      const exception = { type: 'object', subtype: 'error', className: 'Error' };
+      const description = 'Error: nothing is not defined';
+      event('Runtime.exceptionThrown', {
+        timestamp: 0,
+        exceptionDetails: {
+          ...{ exceptionId: 1, text: 'Uncaught', lineNumber: 0, columnNumber: 0 },
+          exception: { ...exception, description },
+        },
+      });
+    }
     for (const name of ['init', 'DOMContentLoaded']) {
       event('Page.lifecycleEvent', { frameId: page, loaderId: 'loader', name });
     }

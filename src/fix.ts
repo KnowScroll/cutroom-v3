@@ -60,8 +60,8 @@ export function pageFixer(options: {
   among?: Map<string, SceneCode>;
   /** The scenes that are plain cards: they are not sent back. */
   cards: Set<string>;
-  /** For tests only: another HyperFrames CLI. */
-  cli?: string;
+  /** For tests only: a script that stands in for Chrome. */
+  chrome?: string;
 }): {
   check: () => Promise<Finding[]>;
   /**
@@ -72,7 +72,7 @@ export function pageFixer(options: {
   /** The faults in the pictures, as they are now, that their code shows. */
   picture: () => string[];
 } {
-  const { run, plan, look, scenes, cards, cli } = options;
+  const { run, plan, look, scenes, cards, chrome } = options;
   let { stage } = options;
   let checks = 0;
   const known = new Map<string, Finding[]>();
@@ -84,7 +84,7 @@ export function pageFixer(options: {
     if (before) return before;
 
     const started = performance.now();
-    let found = await checkPage({ dir: run.dir, plan, stage, scenes, cli });
+    let found = await checkPage({ dir: run.dir, plan, stage, scenes, chrome });
     const blocking = plan.scenes.filter(({ id }) =>
       found.some(({ where, blocks }) => blocks && where === id),
     );
@@ -92,7 +92,7 @@ export function pageFixer(options: {
       // These hide what is wrong with the others, so the others are checked beside plain cards.
       for (const scene of blocking) saveScene(run.dir, plainCard(scene, look));
       joinPage(run.dir, plan, look, stage);
-      const rest = await checkPage({ dir: run.dir, plan, stage, scenes, cli });
+      const rest = await checkPage({ dir: run.dir, plan, stage, scenes, chrome });
       for (const { id } of blocking) {
         const code = scenes.get(id);
         if (code) saveScene(run.dir, code);

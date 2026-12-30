@@ -1,38 +1,10 @@
-import { z } from 'zod';
-import { hyperframes } from './hyperframes.ts';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { auditPage, type Audit, type Raw } from './audit.ts';
+import { lintFindings } from './lint.ts';
 import { stageIn, type SceneCode, type Stage } from './page.ts';
 import { show, type Plan, type Scene } from './plan.ts';
 import { readMarkup } from './refusals.ts';
-
-const PARTS = ['lint', 'runtime', 'layout', 'motion', 'contrast'] as const;
-
-const rawFinding = z.object({
-  code: z.string(),
-  severity: z.enum(['error', 'warning', 'info']),
-  message: z.string(),
-  selector: z.string().default(''),
-  /** The other element of the finding: what holds the first, covers it or lies on it. */
-  containerSelector: z.string().default(''),
-  /** Seconds of the reel; 0 when it is about the code and not about a moment. */
-  time: z.number().default(0),
-  firstSeen: z.number().optional(),
-  lastSeen: z.number().optional(),
-  text: z.string().default(''),
-  fixHint: z.string().optional(),
-  fg: z.string().optional(),
-  bg: z.string().optional(),
-});
-type Raw = z.infer<typeof rawFinding>;
-
-const part = z.object({ findings: z.array(rawFinding) });
-const reportShape = z.object({
-  ok: z.boolean(),
-  lint: part,
-  runtime: part,
-  layout: part,
-  motion: part,
-  contrast: part,
-});
 
 /** Where a finding in what the scenes share belongs; no scene has that id. */
 export const STAGE = 'stage';
@@ -43,7 +15,7 @@ export interface Finding {
   severity: 'error' | 'warning';
   /** Goes back to the writer; any other is only logged. */
   sent: boolean;
-  /** With one of these HyperFrames never opens the page, so it finds nothing else in it. */
+  /** With one of these the page is never opened, so nothing else is found in it. */
   blocks: boolean;
   /** The same for the same thing found in another version of the page. */
   key: string;
@@ -52,10 +24,9 @@ export interface Finding {
 
 /**
  * Every error goes back to its writer. Of the warnings, only these do: a viewer sees them and a
- * writer can act on them. An unreadable text is among them because HyperFrames calls it an error
- * only when two of the at most five moments it measures fall on it. The other warnings are advice
- * on how code is written, or guesses at what was meant (a turn around an odd point, an arrow that
- * ends at no box).
+ * writer can act on them. An unreadable text is among them because it is an error only when two of
+ * the at most five moments that are measured fall on it. The other warnings are advice on how code
+ * is written.
  */
 const SENT_WARNINGS = new Set([
   'canvas_overflow',
@@ -76,45 +47,27 @@ export function momentsOf({ start, duration }: Scene, shares: number[]): string[
  */
 const MOMENTS = [0.5, 0.75];
 
-/** HyperFrames measures contrast at five of its moments: one in each of five scenes, not of six. */
-const SCENES_A_RUN = 5;
+/** Contrast is measured at five moments of a group: one in each of five scenes, not of six. */
+const SCENES_A_GROUP = 5;
 
-/** What HyperFrames finds in the page. A longer reel takes more runs, all at the same time. */
-async function reports(dir: string, { scenes }: Plan, cli?: string) {
-  const runs = Math.ceil(scenes.length / SCENES_A_RUN);
-  const size = Math.ceil(scenes.length / runs);
-  const groups = Array.from({ length: runs }, (_, i) => scenes.slice(i * size, (i + 1) * size));
-  return Promise.all(groups.map((group) => report(dir, group, cli)));
+function momentsIn({ scenes }: Plan): number[][] {
+  const groups = Math.ceil(scenes.length / SCENES_A_GROUP);
+  const size = Math.ceil(scenes.length / groups);
+  return Array.from({ length: groups }, (_, i) =>
+    scenes
+      .slice(i * size, (i + 1) * size)
+      .flatMap((scene) => momentsOf(scene, MOMENTS).map(Number)),
+  );
 }
 
-async function report(dir: string, scenes: Scene[], cli?: string) {
-  const at = scenes.flatMap((scene) => momentsOf(scene, MOMENTS)).join(',');
-  let said: string;
-  try {
-    said = await hyperframes(['check', '--json', `--at=${at}`], dir, cli);
-  } catch (e) {
-    // It exits 1 for a page with errors, after printing the report all the same.
-    const cause = e instanceof Error ? e.cause : undefined;
-    said = cause instanceof Error && 'stdout' in cause ? String(cause.stdout) : '';
-    if (!said.startsWith('{')) throw e;
+/** What is wrong with the page in `dir`. As HyperFrames does, it opens no page whose code is wrong. */
+async function auditOf(dir: string, plan: Plan, chrome?: string): Promise<{ lint: Raw[] } & Audit> {
+  const lint = lintFindings(readFileSync(path.join(dir, 'index.html'), 'utf8'));
+  if (lint.some(({ severity }) => severity === 'error')) {
+    return { lint, runtime: [], layout: [], contrast: [] };
   }
-  let json: unknown;
-  try {
-    json = JSON.parse(said);
-  } catch {
-    json = undefined;
-  }
-  const read = reportShape.safeParse(json);
-  if (!read.success) {
-    throw new Error(`hyperframes check printed no report that can be read: ${said.slice(0, 1000)}`);
-  }
-  const errors = PARTS.some((one) =>
-    read.data[one].findings.some(({ severity }) => severity === 'error'),
-  );
-  if (!read.data.ok && !errors) {
-    throw new Error(`hyperframes check failed without an error: ${said.slice(0, 1000)}`);
-  }
-  return read.data;
+  const seconds = Math.max(...plan.scenes.map(({ start, duration }) => start + duration));
+  return { lint, ...(await auditPage({ dir, seconds, groups: momentsIn(plan), chrome })) };
 }
 
 /** The stage in a section, where an element without an id is told by its path. */
@@ -146,10 +99,11 @@ export async function checkPage(options: {
   plan: Plan;
   stage: Stage;
   scenes: Map<string, SceneCode>;
-  cli?: string | undefined;
+  /** For tests only: a script that stands in for Chrome. */
+  chrome?: string | undefined;
 }): Promise<Finding[]> {
-  const { dir, plan, stage, scenes, cli } = options;
-  const found = await reports(dir, plan, cli);
+  const { dir, plan, stage, scenes, chrome } = options;
+  const found = await auditOf(dir, plan, chrome);
   const shared = new Set(
     plan.scenes.flatMap(({ id }) =>
       [...stageIn(id, plan, stage).matchAll(/\bid\s*=\s*["']?([\w-]+)/g)].map(([, one]) => one),
@@ -158,6 +112,7 @@ export async function checkPage(options: {
 
   const placesOf = (raw: Raw, seen: boolean): string[] => {
     const { selector, containerSelector, message, time, firstSeen, lastSeen } = raw;
+    if (raw.scene !== undefined) return [raw.scene];
     if (seen && STAGE_PATH.test(selector)) return [STAGE];
     for (const text of [selector, containerSelector, message]) {
       const id = /[#.](s\d+(?:-[\w-]+)?)/.exec(text)?.[1];
@@ -174,10 +129,7 @@ export async function checkPage(options: {
     const drawings = [stage.backdrop, ...stage.things.map(({ svg }) => svg)];
     const places = [
       ...(drawings.some((svg) => holds(message, svg)) ? [STAGE] : []),
-      ...[...scenes.values()].flatMap(({ id, html, css, js }) =>
-        // A rule may name what is not the scene's own: it reaches no further than the scene.
-        holds(message, html, js) || (selector && css.includes(selector)) ? [id] : [],
-      ),
+      ...[...scenes.values()].flatMap(({ id, html, js }) => (holds(message, html, js) ? [id] : [])),
     ];
     return places.length > 0 ? places : ['page'];
   };
@@ -187,8 +139,8 @@ export async function checkPage(options: {
     string,
     { raw: Raw; finding: Omit<Finding, 'text' | 'key'>; times: number[] }
   >();
-  for (const name of PARTS) {
-    for (const raw of found.flatMap((one) => one[name].findings)) {
+  for (const name of ['lint', 'runtime', 'layout', 'contrast'] as const) {
+    for (const raw of found[name]) {
       const { severity } = raw;
       if (severity === 'info') continue;
       const seen = name === 'layout' || name === 'contrast';
