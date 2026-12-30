@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from 'puppeteer-core';
 import { z } from 'zod';
-import { frameOf, inChrome, type OpenPage } from './chrome.ts';
+import { frameOf, inChrome, type OpenPage, type Part } from './chrome.ts';
 import type { CheckSettings } from './config.ts';
 import { FPS, FRAME } from './frame.ts';
 import type { ScriptScene } from './script.ts';
@@ -29,6 +29,10 @@ export interface Raw {
   fixHint?: string | undefined;
   fg?: string;
   bg?: string;
+  /** Where on the page it was seen, and when. */
+  place?: { time: number; box: Pick<z.infer<typeof box>, 'left' | 'top' | 'right' | 'bottom'> };
+  /** The frame there, a JPEG in base64. */
+  crop?: string;
 }
 
 const box = z.object({
@@ -64,6 +68,7 @@ const measuredShape = z.object({
   large: z.boolean(),
   fg: z.string(),
   bg: z.string(),
+  bbox: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }),
 });
 type Measured = z.infer<typeof measuredShape>;
 
@@ -197,7 +202,8 @@ function lasting(issues: Issue[]): Raw[] {
           severity = 'error';
         } else if (code === 'canvas_overflow' && farOut(issue)) severity = 'warning';
       }
-      const what = { code, severity, message, selector, containerSelector, text, fixHint };
+      const place = { time: issue.time, box: issue.rect };
+      const what = { code, severity, message, selector, containerSelector, text, fixHint, place };
       return { ...what, time: firstSeen, firstSeen, lastSeen };
     })
     .toSorted((a, b) => rank[a.severity] - rank[b.severity] || a.time - b.time)
@@ -208,7 +214,7 @@ function lasting(issues: Issue[]): Raw[] {
 function tooPale(measured: Measured[]): Raw[] {
   const pale = measured.filter(({ wcagAA }) => !wcagAA);
   const single = new Set(measured.map(({ time }) => time)).size < 2;
-  return pale.map(({ selector, text, time, ratio, large, fg, bg }) => {
+  return pale.map(({ selector, text, time, ratio, large, fg, bg, bbox: { x, y, w, h } }) => {
     const same = pale.filter((one) => one.selector === selector && one.text === text);
     const held = single || new Set(same.map((one) => one.time)).size >= 2;
     return {
@@ -221,6 +227,7 @@ function tooPale(measured: Measured[]): Raw[] {
       text,
       fg,
       bg,
+      place: { time, box: { left: x, top: y, right: x + w, bottom: y + h } },
     };
   });
 }
@@ -313,6 +320,29 @@ async function stillStretches(options: {
   }
 }
 
+/** Pictures of findings in one check, the first ones: this and the next two as HyperFrames has them. */
+const CROPS = 12;
+/** In px of the frame, around the box of what is wrong. */
+const CROP_MARGIN = 24;
+/** How much it is enlarged at most. */
+const CROP_DENSITY = 3;
+/** In px, the longer side of such a picture at most: a guess. At 800 it is under 900 tokens. */
+const CROP_SIDE = 800;
+
+/** How a finding is shown to its writer, after `captureFindingCrops` of HyperFrames 0.10.79. */
+function cropOf(place: NonNullable<Raw['place']>): { part: Part; size: number } | undefined {
+  const { left, top, right, bottom } = place.box;
+  const [x, y] = [Math.max(0, left - CROP_MARGIN), Math.max(0, top - CROP_MARGIN)];
+  const width = Math.min(FRAME.width, right + CROP_MARGIN) - x;
+  const height = Math.min(FRAME.height, bottom + CROP_MARGIN) - y;
+  // Of what is outside of the frame there is only the margin to see.
+  if (Math.min(width, height) <= CROP_MARGIN) return undefined;
+  return {
+    part: { x, y, width, height },
+    size: Math.min(CROP_DENSITY, CROP_SIDE / Math.max(width, height)),
+  };
+}
+
 export interface Audit {
   /** What went wrong in the page itself. */
   runtime: Raw[];
@@ -333,9 +363,11 @@ export async function auditPage(options: {
   scenes: Timed[];
   groups: number[][];
   checks: CheckSettings;
+  /** Whether a picture of this finding is wanted. */
+  isPictured: (one: Raw) => boolean;
   chrome?: string | undefined;
 }): Promise<Audit> {
-  const { dir, scenes, groups, checks, chrome } = options;
+  const { dir, scenes, groups, checks, isPictured, chrome } = options;
   const seconds = Math.max(...scenes.map(endOf));
   let now = 0;
   const runtime: Raw[] = [];
@@ -410,7 +442,7 @@ export async function auditPage(options: {
       if (!pictures.has(state)) pictures.set(state, await seenNow());
     }
     const still = await stillStretches({ scenes, moments: swept, pictures, checks, take });
-    return {
+    const audit: Audit = {
       runtime,
       layout: [
         ...seen.flatMap(({ moments, layout }) =>
@@ -425,5 +457,14 @@ export async function auditPage(options: {
       ],
       contrast: seen.flatMap(({ measured }) => tooPale(measured)),
     };
+    const shown = [...audit.layout, ...audit.contrast].flatMap((one) => {
+      const crop = one.place && isPictured(one) && cropOf(one.place);
+      return crop ? [{ one, time: one.place?.time ?? 0, crop }] : [];
+    });
+    for (const { one, time, crop } of shown.slice(0, CROPS)) {
+      await go(time);
+      one.crop = await picture('jpeg', crop.size, crop.part);
+    }
+    return audit;
   });
 }

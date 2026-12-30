@@ -454,7 +454,8 @@ void test('a scene with a fault in its picture goes back once, and the answer wi
 
   // What a fix was told of and still has does not send it back, but weighs.
   const findings = log.checks[0]?.findings ?? [];
-  const fixed = await writeScene({ ...options, states: one, fix: { code: made, findings } });
+  const fix = { code: made, findings, crops: [] };
+  const fixed = await writeScene({ ...options, states: one, fix });
   assert.equal(requests.length, 4);
   assert.equal(fixed.html, twoNew);
 });

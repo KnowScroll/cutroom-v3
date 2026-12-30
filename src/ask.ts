@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import type { CheckEntry } from './job.ts';
-import { ModelError, type Message, type Model, type ModelRequest } from './model.ts';
+import {
+  ModelError,
+  type ContentBlock,
+  type Message,
+  type Model,
+  type ModelRequest,
+} from './model.ts';
 
 /** The last fenced block with this label; undefined when the answer has none. */
 export function fenced(text: string, label: string): string | undefined {
@@ -8,11 +14,12 @@ export function fenced(text: string, label: string): string | undefined {
   return [...text.matchAll(block)].at(-1)?.[1];
 }
 
-/** What a model is told when its answer goes back to it. */
-export function sentBack(findings: string[]): Message {
+/** What a model is told, and shown, when its answer goes back to it. */
+export function sentBack(findings: string[], pictures: ContentBlock[] = []): Message {
+  const text = `Your answer was refused:\n${findings.join('\n')}\n\nFix this, keep the rest, and give the whole answer again in the same form.`;
   return {
     role: 'user',
-    content: `Your answer was refused:\n${findings.join('\n')}\n\nFix this, keep the rest, and give the whole answer again in the same form.`,
+    content: pictures.length > 0 ? [{ type: 'text', text }, ...pictures] : text,
   };
 }
 

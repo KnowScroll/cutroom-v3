@@ -26,7 +26,7 @@ import {
 } from './page.ts';
 import { drawingFindings, hidesStage, pictureFindings } from './picture.ts';
 import { sceneFindings } from './refusals.ts';
-import { plainCard, useCard, writeScene } from './scene.ts';
+import { plainCard, useCard, writeScene, type Crop } from './scene.ts';
 import type { Script } from './script.ts';
 import { statesOf } from './states.ts';
 
@@ -43,6 +43,8 @@ interface Version<T> {
    * and any of it is worse than what the code alone shows, which can be wrong.
    */
   score: [number, number, number, number];
+  /** The findings that there is a picture of. */
+  crops: Crop[];
   /** It has to go back to its writer. */
   open: boolean;
 }
@@ -54,7 +56,7 @@ interface Part<T> {
   /** What its code shows to be wrong with its picture. It is told, but never opens a part. */
   picture: (code: T) => string[];
   hides: (code: T) => boolean;
-  rewrite: (code: T, findings: string[]) => Promise<T>;
+  rewrite: (code: T, findings: string[], crops: Crop[]) => Promise<T>;
   /** Puts a version in the page. */
   use: (code: T) => void;
   /** What is done when errors are left after the last try. */
@@ -63,6 +65,17 @@ interface Part<T> {
 
 const better = <T>({ score: a }: Version<T>, { score: b }: Version<T>) =>
   (a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]) < 0;
+
+/** What a score counts, as the log names it. */
+const COUNTED = ['errors', 'hiding of the stage', 'findings', 'faults that its code shows'];
+
+/** Why the best version is not the last one. */
+function whyNot<T>({ score: last }: Version<T>, { score: best }: Version<T>): string {
+  const i = last.findIndex((count, i) => count !== best[i]);
+  return i < 0
+    ? 'the last one is no better'
+    : `the last one has more ${String(COUNTED[i])}: ${String(last[i])}, not ${String(best[i])}`;
+}
 
 const errorsIn = (found: Finding[]) => found.filter(({ severity }) => severity === 'error').length;
 
@@ -84,6 +97,8 @@ export function pageFixer(options: {
   /** How often a part can go back, by what found something wrong with it. */
   fixes?: ReelSettings['fixes'];
   checks?: CheckSettings;
+  /** The model that mends a scene does. */
+  readsPictures?: boolean;
 }): {
   check: () => Promise<Finding[]>;
   /**
@@ -94,7 +109,7 @@ export function pageFixer(options: {
   /** The faults in the pictures, as they are now, that their code shows. */
   picture: () => string[];
 } {
-  const { run, script, look, scenes, cards, checks, chrome } = options;
+  const { run, script, look, scenes, cards, checks, readsPictures, chrome } = options;
   const { fixes = DEFAULTS.reel.fixes, returned = new Map<string, number>() } = options;
   const most: Record<TryEntry['after'], number> = {
     check: fixes.check,
@@ -118,7 +133,7 @@ export function pageFixer(options: {
   /** Joins the page and checks it, unless this very page was checked before. */
   async function check(): Promise<Finding[]> {
     const page = joinPage(run.dir, script, look, stage);
-    const asked = { dir: run.dir, script, look, stage, scenes, checks, chrome };
+    const asked = { dir: run.dir, script, look, stage, scenes, checks, readsPictures, chrome };
     const stages = stagesOf(script, look, stage);
     const before = known.get(page);
     if (before) return before;
@@ -193,6 +208,7 @@ export function pageFixer(options: {
           judged.length + seen.length,
           picture.length,
         ],
+        crops: told.flatMap(({ text, crop }) => (crop ? [{ text, crop }] : [])),
         open: errorsIn(own) + broken.length + (after === 'check' ? own : seen).length > 0,
       };
     };
@@ -207,7 +223,7 @@ export function pageFixer(options: {
         found,
         seen.map(({ scene, problem }) => `${scene}: ${problem}`),
       );
-      return { part, first: now, now, best: now, told: new Set<string>() };
+      return { part, first: now, now, best: now, tries: 0, from: 0, told: new Set<string>() };
     });
 
     for (let round = 1; round <= most[after]; round += 1) {
@@ -215,9 +231,9 @@ export function pageFixer(options: {
       if (open.length === 0) break;
       const answers = await Promise.all(
         open.map(async (one) => {
-          const { code, findings } = one.now;
+          const { code, findings, crops } = one.now;
           try {
-            return { one, code: await one.part.rewrite(code, findings), refused: '' };
+            return { one, code: await one.part.rewrite(code, findings, crops), refused: '' };
           } catch (e) {
             if (!gaveUp(e)) throw e;
             return { one, code, refused: e.message };
@@ -229,7 +245,8 @@ export function pageFixer(options: {
         const sent = one.now.findings;
         for (const finding of sent) one.told.add(finding);
         if (!refused) one.now = versionOf(one.part, code, checked, []);
-        if (better(one.now, one.best)) one.best = one.now;
+        one.tries += 1;
+        if (better(one.now, one.best)) [one.best, one.from] = [one.now, one.tries];
         const { errors, findings } = one.now;
         run.addTry(one.part.id, {
           after,
@@ -242,7 +259,11 @@ export function pageFixer(options: {
     }
 
     const end = after === 'check' ? 'fixed' : 'changed after the look';
-    for (const { part, first, now, best } of all) {
+    for (const { part, first, now, best, tries, from } of all) {
+      if (tries > 0) {
+        const why = best === now ? {} : { why: whyNot(now, best) };
+        run.addKept(part.id, { after, try: from, of: tries, ...why });
+      }
       if (best !== first) run.setEnd(part.id, end);
       if (best !== now) part.use(best.code);
       if (best.errors > 0) part.giveUp(best.findings);
@@ -379,12 +400,12 @@ export function pageFixer(options: {
           code,
           picture: (now) => pictureFindings(id, now, shared(id)),
           hides: (now) => hidesStage(now, shared(id)),
-          async rewrite(before, findings) {
+          async rewrite(before, findings, crops) {
             const made = await writeScene({
               ...options,
               stage,
               states: one,
-              fix: { code: before, findings },
+              fix: { code: before, findings, crops },
             });
             scenes.set(id, made);
             return made;

@@ -56,7 +56,7 @@ function measured(source: string, now: number, script: string): unknown {
   });
   const text = (selector: string, good: boolean) => ({
     ...{ time: now, selector, text: scene.id, ratio: good ? 9 : 1.9, wcagAA: good, large: true },
-    ...{ fg: 'rgb(91,124,240)', bg: 'rgb(63,70,200)' },
+    ...{ fg: 'rgb(91,124,240)', bg: 'rgb(63,70,200)', bbox: { x: 90, y: 200, w: 900, h: 80 } },
   });
 
   switch (script) {

@@ -43,8 +43,21 @@ export interface TryEntry {
   findings: string[];
 }
 
+/** Which version stayed when a round of tries was over. */
+export interface KeptEntry {
+  after: TryEntry['after'];
+  /** The try it is from, the first being 1; 0 is the version from before them. */
+  try: number;
+  /** Of how many. */
+  of: number;
+  /** Why it is not the last one that came back. */
+  why?: string;
+}
+
 export interface PartLog {
   tries: TryEntry[];
+  /** One for each time that `tries` were made after something was found. */
+  kept: KeptEntry[];
   /** Nobody looks after the second look: whether what it sent back is better now is not known. */
   end: 'as written' | 'fixed' | 'changed after the look' | 'plain card';
 }
@@ -122,6 +135,7 @@ export interface Run {
   /** `refused` is an answer with something wrong in it; it is kept in the run folder. */
   addCheck: (entry: CheckEntry, refused?: string) => void;
   addTry: (id: string, entry: TryEntry) => void;
+  addKept: (id: string, entry: KeptEntry) => void;
   setEnd: (id: string, end: PartLog['end']) => void;
   setPicks: (picks: PickEntry[]) => void;
   setStranger: (seen: Sight[]) => void;
@@ -192,7 +206,8 @@ export function createRun(options: {
       costUsd: 0,
     },
   };
-  const part = (id: string): PartLog => (log.scenes[id] ??= { tries: [], end: 'as written' });
+  const part = (id: string): PartLog =>
+    (log.scenes[id] ??= { tries: [], kept: [], end: 'as written' });
   const save = () => {
     log.seconds = secondsSince(clock);
     writeFileSync(path.join(dir, 'log.json'), `${JSON.stringify(log, null, 2)}\n`);
@@ -224,6 +239,10 @@ export function createRun(options: {
     },
     addTry(id, entry) {
       part(id).tries.push(entry);
+      save();
+    },
+    addKept(id, entry) {
+      part(id).kept.push(entry);
       save();
     },
     setEnd(id, end) {

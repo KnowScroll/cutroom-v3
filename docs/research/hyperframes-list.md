@@ -12,27 +12,27 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 170 | 89 | 67 | 14 | 0 |
+| TAKEN | 172 | 89 | 69 | 14 | 0 |
 | STARTED | 11 | 6 | 5 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
-| IN NAME ONLY | 16 | 6 | 8 | 2 | 0 |
-| LEFT OUT | 104 | 11 | 31 | 31 | 31 |
+| IN NAME ONLY | 15 | 6 | 7 | 2 | 0 |
+| LEFT OUT | 103 | 11 | 30 | 31 | 31 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 170 | 89 | 67 | 14 | 0 |
+| done | 172 | 89 | 69 | 14 | 0 |
 | #37 | 6 | 1 | 4 | 1 | 0 |
 | #47 | 1 | 1 | 0 | 0 | 0 |
 | #50 | 24 | 8 | 15 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
-| #61 | 9 | 1 | 8 | 0 | 0 |
+| #61 | 5 | 1 | 4 | 0 | 0 |
 | later (plan) | 16 | 4 | 5 | 4 | 3 |
-| not for us | 41 | 1 | 5 | 7 | 28 |
+| not for us | 43 | 1 | 7 | 7 | 28 |
 | open | 21 | 0 | 2 | 19 | 0 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
@@ -312,7 +312,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | C7 | Read the beats in order as a story | review:18 | TAKEN | HIGH |  | done |
 | C8 | Reads as what it is, separates from ground, framing and contact | review:24-26 | TAKEN | HIGH |  | done |
 | C9 | Timing as a first-time viewer: pops, jumps, one curve | review:27 | LEFT OUT | HIGH | the look now sees both sides of a change of picture and is asked whether a thing stays the same; pops and everything on one curve no still shows | #61 |
-| C10 | Which tells are on screen | review:28 | LEFT OUT | MEDIUM | the look is fixed by the look file; signs in the movement are not judged | #61 |
+| C10 | Which tells are on screen | review:28 | LEFT OUT | MEDIUM | the look and the eases are fixed by the look file; about 700 calls of movement in 17 saved runs held one loop and one bounce | not for us: hardly any to find |
 | C11 | With the words covered, is the story still told? | review:29 | TAKEN | HIGH |  | done |
 | C12 | Numbers over your eye | review:14 | TAKEN | LOW |  | done |
 | C13 | A note: time, where, problem, exact change, what stays | review:34 | PLANNED | MEDIUM |  | #37 |
@@ -321,14 +321,14 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | C16 | Second pass only on what changed | review:40 | TAKEN | MEDIUM |  | done |
 | C17 | When a fix does not hold, list every difference | review:40 | PLANNED | LOW |  | #37 |
 | C18 | Fresh eyes, not the maker | review:42 | TAKEN | MEDIUM |  | done |
-| C19 | Keep a version to go back to | review:42 | IN NAME ONLY | MEDIUM | each round of fixes keeps the best version of a scene (`settle` in `src/fix.ts`); none of the whole page, and the log does not name the one taken | #61 |
+| C19 | Keep a version to go back to | review:42 | TAKEN | MEDIUM | each round of fixes keeps the best version of each scene and of the drawings, not of the whole page; `kept` in `log.json` says which, and why not the last | done |
 | C20 | Small edit: look at just the change | review:5 | TAKEN | LOW |  | done |
 | C21 | Delivery note: measured, not measured, weakest shot | review:46-51 | LEFT OUT | LOW | none | open |
 | C22 | Measure the sound of the finished file | review:57-59 | LEFT OUT | LOW | the mix is measured to set its level; the finished file is not read for sound | open |
 | C23 | Desktop handoff | review:61-64 | LEFT OUT | does not apply | product feature | not for us: HyperFrames product feature |
 | C24 | Path of one object drawn over time | motion:75-76 | TAKEN | MEDIUM | in the sketch of the script, a dot for every tenth of a second | done |
 | C25 | Side by side with a reference video | motion:78 | LEFT OUT | does not apply | no reference | not for us: no reference video |
-| C26 | Close-up at full size for thin edges | lint:143 | LEFT OUT | MEDIUM | cost of pictures | #61 |
+| C26 | Close-up at full size for thin edges | lint:143 | LEFT OUT | MEDIUM | it is for thin edges, glass and particles; our thinnest line is 4 px, and stills at full size would add about 25,000 tokens (estimate) to the 12,000 of a look | not for us: no edge that thin |
 
 ## D. Check and lint
 
@@ -353,7 +353,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | D17 | Findings that last are errors, passing ones notes | lint:69 | TAKEN | MEDIUM |  | done |
 | D18 | A line that lost its end | lint:69 | LEFT OUT | MEDIUM | the page draws and moves what is made of points, so its ends hold; what a scene moves away from a line is not measured | #61 |
 | D19 | Turning points that drift | installed CLI | LEFT OUT | MEDIUM | `src/picture.ts` finds a turn around the wrong point in the code; a joint that drifts on the page is not measured | #61 |
-| D20 | Crops of each finding for the fixer | lint:149-161 | LEFT OUT | MEDIUM | the writer may not read pictures | #61 |
+| D20 | Crops of each finding for the fixer | lint:149-161 | TAKEN | MEDIUM | for a scene's writer whose model reads pictures, also for the warnings that go back; who mends a drawing gets the words only | done |
 | D21 | Look at the pictures before tuning warnings | lint:11 | TAKEN | LOW |  | done |
 | D22 | Opt-out marks for wanted overlap | lint:71-77 | TAKEN | LOW |  | done |
 | D23 | Marks for a wanted hold or blank | lint:78-79 | LEFT OUT | LOW | needed only with D8 | open |

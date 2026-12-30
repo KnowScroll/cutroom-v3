@@ -24,6 +24,8 @@ export interface Finding {
   /** The same for the same thing found in another version of the page. */
   key: string;
   text: string;
+  /** The frame there, cut out, a JPEG in base64. */
+  crop?: string | undefined;
 }
 
 /**
@@ -39,6 +41,9 @@ const SENT_WARNINGS = new Set([
   'escaped_container',
   'panel_out_of_canvas',
 ]);
+
+const isSent = ({ severity, code }: Raw) =>
+  severity === 'error' || (severity === 'warning' && SENT_WARNINGS.has(code));
 
 const HIDDEN = 'It has to be seen: take away what lies over it, or show what is hidden.';
 
@@ -72,6 +77,7 @@ async function auditOf(
   script: Script,
   look: Look,
   checks: CheckSettings,
+  isPictured: (one: Raw) => boolean,
   chrome?: string,
 ): Promise<{ lint: Raw[] } & Audit> {
   const lint = lintFindings(readFileSync(path.join(dir, 'index.html'), 'utf8'));
@@ -83,7 +89,8 @@ async function auditOf(
     const over = overAt(scene, look);
     return { id: scene.id, start: scene.start + over, duration: scene.duration - over };
   });
-  return { lint, ...(await auditPage({ dir, scenes, groups: momentsIn(script), checks, chrome })) };
+  const asked = { dir, scenes, groups: momentsIn(script), checks, isPictured, chrome };
+  return { lint, ...(await auditPage(asked)) };
 }
 
 /**
@@ -133,11 +140,14 @@ export async function checkPage(options: {
   stages: Map<string, string>;
   scenes: Map<string, SceneCode>;
   checks?: CheckSettings | undefined;
+  /** The model that mends a scene reads pictures, so each finding that goes back gets one. */
+  readsPictures?: boolean | undefined;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string | undefined;
 }): Promise<Finding[]> {
   const { dir, script, look, stage, stages, scenes, checks = DEFAULTS.checks, chrome } = options;
-  const found = await auditOf(dir, script, look, checks, chrome);
+  const isPictured = (one: Raw) => options.readsPictures === true && isSent(one);
+  const found = await auditOf(dir, script, look, checks, isPictured, chrome);
   const shared = new Set(
     [...stages.values()].flatMap((svg) =>
       [...svg.matchAll(/\bid\s*=\s*["']?([\w-]+)/g)].map(([, one]) => one),
@@ -174,7 +184,7 @@ export async function checkPage(options: {
   // The same thing found at several moments, or in every scene that shows the stage, is one finding.
   const all = new Map<
     string,
-    { raw: Raw; finding: Omit<Finding, 'text' | 'key'>; times: number[] }
+    { raw: Raw; finding: Omit<Finding, 'text' | 'key' | 'crop'>; times: number[] }
   >();
   for (const name of ['lint', 'runtime', 'layout', 'contrast'] as const) {
     for (const one of found[name]) {
@@ -200,8 +210,7 @@ export async function checkPage(options: {
           times: [],
         };
         if (severity === 'error') entry.finding.severity = 'error';
-        entry.finding.sent =
-          entry.finding.severity === 'error' || SENT_WARNINGS.has(raw.code) || unseen.length > 0;
+        entry.finding.sent ||= isSent(raw) || unseen.length > 0;
         entry.finding.blocks = name === 'lint' && entry.finding.severity === 'error';
         entry.times.push(raw.firstSeen ?? raw.time, raw.lastSeen ?? raw.time);
         all.set(key, entry);
@@ -212,6 +221,7 @@ export async function checkPage(options: {
     ...finding,
     key,
     text: sentence(raw, finding, Math.min(...times), Math.max(...times)),
+    crop: raw.crop,
   }));
 }
 

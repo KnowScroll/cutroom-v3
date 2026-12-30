@@ -264,7 +264,8 @@ async function make(args: string[]): Promise<void> {
   say(`scenes/: ${String(scenes.size - cards.size)} of ${String(scenes.size)} scenes written`);
 
   const written = { stage, returned, scenes, cards };
-  const page = pageFixer({ model, run, script, look, fixes, checks, ...written });
+  const readsPictures = resolveLlm(config.steps.fix.model).images;
+  const page = pageFixer({ model, run, script, look, fixes, checks, readsPictures, ...written });
   await run.timed('check and fix', () => page.fix());
   await lookAndFix({ model, page, run, script, look, say, secondLook, checks });
   const found = await run.timed('last check', () => page.check());

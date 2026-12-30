@@ -174,11 +174,19 @@ export function task(
 }
 
 const text = (words: string): ContentBlock => ({ type: 'text', text: words });
-/** A scene's still with what it shows. */
-export const stillTold = (id: string, data: string): ContentBlock[] => [
-  text(`${id} at its fullest, as the page has it without anything of yours:`),
+const pictured = (words: string, data: string): ContentBlock[] => [
+  text(words),
   { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } },
 ];
+/** A scene's still with what it shows. */
+export const stillTold = (id: string, data: string) =>
+  pictured(`${id} at its fullest, as the page has it without anything of yours:`, data);
+
+/** Something that was found, and the frame there, a JPEG in base64. */
+export interface Crop {
+  text: string;
+  crop: string;
+}
 
 /**
  * Writes one scene in one model call and saves it as scenes/<id>.json. With `fix`, the writer gets
@@ -196,7 +204,7 @@ export async function writeScene(options: {
   still?: string | undefined;
   /** Its answer, when a call for the whole reel gave it. */
   first?: string | undefined;
-  fix?: { code: SceneCode; findings: string[] };
+  fix?: { code: SceneCode; findings: string[]; crops: Crop[] };
 }): Promise<SceneCode> {
   const { model, run, states, script, look, stage, piece, still, first, fix } = options;
   const { scene } = states;
@@ -211,7 +219,13 @@ export async function writeScene(options: {
       ([label, code]) => `\`\`\`${label}\n${code}\n\`\`\``,
     );
     const before = [notes, ...blocks].filter(Boolean).join('\n\n');
-    messages.push({ role: 'assistant', content: before }, sentBack([...fix.findings, ON_STAGE]));
+    const crops = fix.crops.flatMap(({ text: found, crop }) => {
+      // Between the scene and what is wrong it says which thing, and when.
+      const [, what = ''] = found.split(': ');
+      return pictured(`A part of the frame, enlarged, with the ${what}:`, crop);
+    });
+    const told = sentBack([...fix.findings, ON_STAGE], crops);
+    messages.push({ role: 'assistant', content: before }, told);
   }
   const shared = {
     stage: stagesOf(script, look, stage).get(id) ?? '',

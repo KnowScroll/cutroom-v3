@@ -186,13 +186,24 @@ function show(frame: number, fps: number): boolean {
 /** The frame of the video that shows this second. */
 export const frameOf = (seconds: number) => Math.floor(seconds * FPS + 1e-9);
 
+/** A part of the frame, in its px. */
+export interface Part {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** A page that is ready: its type is loaded and its timeline is there. */
 export interface OpenPage {
   page: Page;
   /** Shows the reel as it is at this second; false when that looks like what was shown before. */
   goTo: (seconds: number) => Promise<boolean>;
-  /** The whole frame as it is now, a file in base64; `size` is of the frame's, else as opened. */
-  picture: (format: 'jpeg' | 'png', size?: number) => Promise<string>;
+  /**
+   * The frame as it is now, or a part of it, a file in base64; `size` is of the frame's, else as
+   * opened.
+   */
+  picture: (format: 'jpeg' | 'png', size?: number, part?: Part) => Promise<string>;
 }
 
 async function openPage(options: {
@@ -241,14 +252,14 @@ async function openPage(options: {
     page,
     goTo: (seconds) => page.evaluate(show, frameOf(seconds), FPS),
     // Not `page.screenshot`: that lets only one page of the browser at a time take its picture.
-    picture: async (format, size = scale) => {
+    picture: async (format, size = scale, part = { x: 0, y: 0, ...FRAME }) => {
       const { data } = await client.send('Page.captureScreenshot', {
         format,
         ...(format === 'jpeg' ? { quality: JPEG_QUALITY } : {}),
         fromSurface: true,
         captureBeyondViewport: false,
         optimizeForSpeed: format === 'jpeg',
-        clip: { x: 0, y: 0, ...FRAME, scale: size },
+        clip: { ...part, scale: size },
       });
       return data;
     },

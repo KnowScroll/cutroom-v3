@@ -463,6 +463,7 @@ window.__contrastAuditFinish = async function (imgBase64, time, candidates) {
       large: c.large,
       fg: "rgb(" + compR + "," + compG + "," + compB + ")",
       bg: "rgb(" + bgR + "," + bgG + "," + bgB + ")",
+      bbox: bbox,
     });
   }
   return out;
