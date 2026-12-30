@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
+import { scriptOf } from './acts.ts';
 import { choosePieces } from './catalog.ts';
 import { loadConfig, secondsSchema, type Config } from './config.ts';
 import { drawStage, readDrawings } from './draw.ts';
@@ -56,9 +57,8 @@ script makes only the script of a reel. It first finds the story: some storyline
 one, and two calls that check its logic and its facts. A story with figures gets its cast, places and
 scenes, then its words; a drawing its story, then its picture. It checks the script and shows every
 moment of it in script.html, script.png and sketch/, in outlines. With --draw it goes on to the
-drawings and shows them there instead, for a drawing only so far. With --plan it takes a script that
-is there; without --draw it then calls no model. make builds drawings only so far, and goes straight
-to their story.
+drawings and shows them there instead. With --plan it takes a script that is there; without --draw it
+then calls no model. make builds drawings only so far, and goes straight to their story.
 
 Drawings are kept in drawings.json, beside the script they are for. --drawings takes over those that
 were made for a thing of the same look and size, and only the others are drawn.
@@ -173,18 +173,16 @@ function checked(
 /** Draws what the script needs and says how that went. */
 async function drawAll(options: Parameters<typeof drawStage>[0]) {
   const made = await drawStage(options);
-  const { things, plain = [] } = made.stage;
-  say(`drawings.json: the place and ${String(things.length)} things`);
+  const { places, things, plain = [] } = made.stage;
+  const behind = places ? `${String(places.length)} places` : 'the place';
+  say(`drawings.json: ${behind} and ${String(things.length)} things`);
   if (plain.length > 0) say(`nobody could draw ${plain.join(', ')}: a plain shape stands for each`);
   return made;
 }
 
-const NOT_DRAWN = 'the figures of a story cannot be drawn yet (#47): they are shown in outlines';
-
 async function script(args: string[]): Promise<void> {
   const what = asked(args);
   const { slug, config, brief, seconds, given, draw, drawings } = what;
-  if (draw && given && isTale(given)) throw new Error(NOT_DRAWN);
   const look = readLook();
   // Before the run folder: a missing key leaves nothing behind.
   const model = given && !draw ? undefined : modelsFor(config, () => run);
@@ -209,16 +207,13 @@ async function script(args: string[]): Promise<void> {
   };
   const made = given ? { script: given } : await run.timed('plan', write);
   const findings = checked(run, look, what, made.script);
-  const { script } = made;
   let stage: Stage | undefined;
-  if (model && draw && !isTale(script)) {
+  if (model && draw) {
+    const script = isTale(made.script) ? scriptOf(made.script, look) : made.script;
     const drawn = await run.timed('drawings', () =>
       drawAll({ model, run, script, look, given: drawings }),
     );
     ({ stage } = drawn);
-  } else if (draw) {
-    run.addNote(NOT_DRAWN);
-    say(NOT_DRAWN);
   }
   const { page, pictures } = await run.timed('sketch', () =>
     sketchScript({ dir: run.dir, ...made, look, findings, stage }),

@@ -21,7 +21,15 @@ import { linesOf, roomOf, roomShape } from './room.ts';
 import type { Place, Script, ScriptScene, Step } from './script.ts';
 import { actsShape } from './acts.ts';
 import { figuresShape } from './stand.ts';
-import { afterAll, endOf, statesOf, thingsIn, type SceneStates, type Sides } from './states.ts';
+import {
+  afterAll,
+  endOf,
+  stateAt,
+  statesOf,
+  thingsIn,
+  type SceneStates,
+  type Sides,
+} from './states.ts';
 import { changeTo, landsAt, layerOf, wayOf, waysShape, type Change } from './ways.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
@@ -84,6 +92,8 @@ const lookShape = z.object({
     /** In px, width and height of each try on the sheets a model chooses from, and their scale. */
     cell: z.tuple([z.number(), z.number()]),
     sheet: z.number(),
+    /** So many moods of a thing are drawn; it is never seen in any more. */
+    moods: z.number().int().min(1),
   }),
   radius: z.number(),
   room: roomShape,
@@ -127,6 +137,19 @@ export interface Drawing {
   view?: View | undefined;
   /** Where its parts turn, by their ids, in the same numbers. */
   joints?: Record<string, Place> | undefined;
+  /**
+   * By their names, the first as it is drawn. In the svg `data-mood` names the moods in which a part
+   * is seen, and `data-lent` those that borrow it. All but the first are hidden: wherever it is used,
+   * it has one face.
+   */
+  moods?: Record<string, Mood> | undefined;
+}
+
+export interface Mood {
+  /** The parts, by their names in the file, that nobody drew in it: another mood lends them. */
+  lacks: string[];
+  /** How far parts with a joint are turned from how they are drawn, in degrees, clockwise. */
+  turns: Record<string, number>;
 }
 
 /** What stays on screen: the drawings that all scenes share. */
@@ -199,6 +222,32 @@ export function fitted({ svg, view }: Drawing, box: Box | undefined): string {
   const [wide, high] = [box.size[0] / width, box.size[1] / height];
   const numbers = [wide, 0, 0, high, x - wide * left, y - high * top].map((one) => show(one, 5));
   return `<g class="drawing" transform="matrix(${numbers.join(' ')})">${svg}</g>`;
+}
+
+export const ID = /\sid\s*=\s*["']([^"']*)["']/;
+/** The moods in which something is seen, as code writes them, and that it is hidden now. */
+const MOODS = /((?: data-(?:mood|lent)="[^"]*")+)(?: opacity="0")?/;
+/** A drawing as it is in one mood; in one that it does not have it stays as in the first. */
+export function inMood(drawing: Drawing, mood: string | null | undefined): Drawing {
+  const { svg, moods = {}, joints = {} } = drawing;
+  const is = moods[mood ?? ''];
+  if (!is) return drawing;
+  const ends: string[] = [];
+  const own = svg.replace(/<\/?\w[^>]*>/g, (tag) => {
+    if (tag.startsWith('</')) return tag === '</g>' ? `${ends.pop() ?? ''}${tag}` : tag;
+    const id = ID.exec(tag)?.[1] ?? '';
+    const [turn, joint] = [is.turns[id], joints[id]];
+    const isGroup = /^<g\b/.test(tag) && !tag.endsWith('/>');
+    // On a group inside: a call that moves the part would take a transform of its own for a start.
+    const turned =
+      isGroup && turn && joint ? `<g transform="rotate(${show(turn)} ${joint.join(' ')})">` : '';
+    if (isGroup) ends.push(turned && '</g>');
+    const shown = tag.replace(MOODS, (_, all: string) =>
+      all.split(/[\s"=]+/).includes(mood ?? '') ? all : `${all} opacity="0"`,
+    );
+    return `${shown}${turned}`;
+  });
+  return { ...drawing, svg: own };
 }
 
 const VALUE = `\\s*=\\s*(?:"[^"]*"|'[^']*')`;
@@ -313,7 +362,8 @@ function broughtTo(
     const { id, kind, drawing, comes, transform, carried } = one;
     const made = stage.things.find((other) => other.id === drawing) ?? { id: drawing, svg: '' };
     const isHidden = comes && (comes.do !== 'draw' || kind === 'object');
-    const own = renamed(fitted(made, boxes.get(drawing)), drawing, idOf(id));
+    const mood = stateAt(states, 0).things.get(id)?.mood;
+    const own = renamed(fitted(inMood(made, mood), boxes.get(drawing)), drawing, idOf(id));
     const inside = kind === 'object' ? own : shaped(own, idOf(id), one);
     const whole = `<g id="${idOf(id)}"${isHidden ? ' opacity="0"' : ''}><g transform="${transform}">${inside}</g></g>`;
     const outer = carried ? `<g>${whole}</g>` : whole;

@@ -70,7 +70,9 @@ export function coloursOf(script: Script, look: Look): Map<string, string> {
   const often = (id: string) => main.filter((one) => one === id).length;
   const colours = new Map<string, string>();
   for (const thing of script.things) {
-    const said = namedIn(thing.look, look);
+    // Of somebody who acts, a colour word is one detail among many: a hat, a bowl.
+    const isFigure = thing.kind === 'object' && thing.figure;
+    const said = isFigure ? undefined : namedIn(thing.look, look);
     if (said) colours.set(thing.look, said);
     else if (isPointer(thing) || isThin(thing)) colours.set(thing.look, 'ink');
   }

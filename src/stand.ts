@@ -30,6 +30,8 @@ export const figuresShape = z.object({
    * there (D25); set to the end of that part, nothing of a figure leaves it.
    */
   ground: z.number(),
+  /** So far above the highest feet in a place its ground begins. */
+  over: z.number(),
   /** How high one alone is at most. */
   alone: z.number(),
   /** How wide all in the front row are together, at most, */
@@ -478,4 +480,25 @@ export function stillsOf(plan: Plan, look: Look): Stand[][][] {
     if (!scene.first && i > 0) own.unshift((own[0] ?? 1) - 1);
     return own.map((k) => made[which]?.[k] ?? []);
   });
+}
+
+/** Where the ground of a place begins, so that nobody who stands there hangs in the air. */
+export function groundOf(
+  { scenes }: Plan,
+  { id, spots }: Plan['places'][number],
+  stills: Stand[][][],
+  { figures }: Look,
+): number | undefined {
+  const starts = startsOf(scenes);
+  const feet = scenes.flatMap((scene, i) => {
+    const start = starts[i] ?? {};
+    const all = scene.in === id ? [start, ...throughOf(scene, start)] : [];
+    return all.flatMap((now, k) =>
+      (stills[i]?.[k] ?? []).flatMap((one) => {
+        const spot = spots[now[one.id]?.at ?? ''];
+        return spot && !HIGH.test(spot) ? [one.box.bottom] : [];
+      }),
+    );
+  });
+  return feet.length > 0 ? Math.min(...feet) - figures.over : undefined;
 }

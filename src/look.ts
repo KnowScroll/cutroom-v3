@@ -235,7 +235,7 @@ export async function lookAtPage(options: {
   const things = script.things.map(({ id, look }) => `${id}: ${look}`);
   const story = `What the reel explains:\n${script.explanation.map((one, i) => `${String(i + 1)}. ${one}`).join('\n')}\n\nThe place behind it: ${script.place}\nIts things:\n${things.join('\n')}\n\nThe scenes:`;
   // What is drawn again after the second look would lie under every scene, and nobody would see it.
-  const drawn = [BACKDROP, ...script.things.map(({ id }) => id)];
+  const drawn = [BACKDROP, ...[...(script.places ?? []), ...script.things].map(({ id }) => id)];
   const known = [...shown.map(({ scene }) => scene.id), ...(again ? [] : [...drawn, SCRIPT])];
   try {
     const problems = await askJson({

@@ -3,10 +3,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, mock, test, type TestContext } from 'node:test';
-import { drawStage, readDrawing, readDrawings, subjectsOf } from '../src/draw.ts';
+import { drawStage, named, readDrawing, readDrawings, subjectsOf } from '../src/draw.ts';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
-import { joinPage, readLook, saveScene } from '../src/page.ts';
+import { attribute } from '../src/outline.ts';
+import { inMood, joinPage, readLook, saveScene } from '../src/page.ts';
+import { seenShapes } from '../src/picture.ts';
+import type { Tag } from '../src/refusals.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
 import { scriptOf } from './fixtures/script.ts';
 
@@ -38,6 +41,8 @@ const place = file(
 const thing = (part: string) =>
   file('thing', '600 600', `<circle id="thing-${part}" class="ink" cx="300" cy="300" r="300"/>`);
 const UNUSABLE = file('thing', '600 600', '<image href="a.png"/>');
+const EYES = '<circle cx="200" cy="200" r="20"/><circle cx="400" cy="200" r="20"/>';
+const MOUTH = '<path id="thing-mouth" class="fine" d="M200 400L400 400"/>';
 /** Without the space in "1080 1920" its line is ten million px long. */
 const ENDLESS = file('thing', '600 600', '<path class="fine" d="M0 0L10801920 5"/>');
 
@@ -124,13 +129,103 @@ void test('a drawing that cannot be used costs a try, not the reel', async (t) =
 void test('no part of a drawing has the name of another thing', () => {
   const [one] = script.things;
   assert.ok(one);
-  const [, subject] = subjectsOf({ ...script, things: [one, { ...one, id: 'thing-lid' }] });
+  const [, subject] = subjectsOf({ ...script, things: [one, { ...one, id: 'thing-lid' }] }, look);
   assert.ok(subject);
   for (const part of ['lid', 'lid-knob']) {
     const { drawing, faults } = readDrawing(thing(part), subject, look);
     assert.equal(drawing, undefined);
     assert.match(faults.join(), new RegExp(`"thing-${part}" is taken by another thing`));
   }
+});
+
+void test('a mood changes only the parts that differ', () => {
+  const body = '<circle id="thing-body" class="ink" cx="300" cy="300" r="300"/>';
+  const arm = (turn: string) =>
+    `<g id="thing-arm-left" data-joint="100 300"${turn}><g><path d="M80 300L120 300L100 500Z"/></g></g>`;
+  const inMoods = (of: string[]) =>
+    of.map((mood) => `<g data-mood="${mood}">${MOUTH}</g>`).join('');
+  const subject = {
+    ...{ id: 'thing', look: 'x', size: [600, 600] as [number, number], taken: [] },
+    moods: { calm: 'smiles', glad: 'laughs', sad: 'weeps' },
+  };
+  const read = (inside: string) =>
+    readDrawing(file('thing', '600 600', body + inside), subject, look);
+  const { drawing, faults } = read(inMoods(['glad', 'calm']) + arm(' data-turn="glad 170"'));
+  assert.ok(drawing);
+  assert.match(faults.join('\n'), /^thing: nothing in it is different in the mood "sad", weeps/m);
+
+  const copy = named(drawing, 'other');
+  const mouths = (svg: string) =>
+    [...svg.matchAll(/data-mood="(\w+)"[^>]*>/g)].flatMap(([tag, mood]) =>
+      tag.includes('opacity="0"') ? [] : [mood],
+    );
+  const glad = inMood(copy, 'glad').svg;
+  assert.deepEqual([copy.svg, glad, inMood(copy, 'sad').svg].map(mouths), [
+    ['calm'],
+    ['glad'],
+    ['calm'],
+  ]);
+  const turned = '<g id="other-arm-left"><g transform="rotate(170 100 300)"><g>';
+  assert.ok(glad.includes(turned), glad);
+  // Without the turn and with the same mouth hidden it is the first one again, to the digit.
+  const back = glad
+    .replace(turned, '<g id="other-arm-left"><g>')
+    .replace('</g></g></g>', '</g></g>');
+  assert.equal(inMood({ ...copy, svg: back }, 'calm').svg, copy.svg);
+
+  const stiff = read(
+    inMoods(['glad', 'sad']) + arm('').replace('data-joint', 'data-turn="glad 9" x'),
+  );
+  assert.match(stiff.faults.join('\n'), /thing-arm-left cannot turn[^]*"calm" has no thing-mouth/);
+  assert.deepEqual(mouths(stiff.drawing?.svg ?? ''), ['glad']);
+});
+
+void test('whatever the answer, each mood shows one pair of eyes and one mouth', () => {
+  const moods = { hungry: 'mouth down', full: 'laughs' };
+  const size: [number, number] = [600, 600];
+  const subject = { id: 'thing', look: 'x', size, taken: [], moods };
+  const eyes = `<g id="thing-eyes">${EYES}</g>`;
+  const group = (mood: string, inside: string, more = '') =>
+    `<g data-mood="${mood}"${more}>${inside}</g>`;
+  const both = eyes + MOUTH;
+  const hungry = group('hungry', both);
+  const old = (mood: string) => both.replace(/(?<=id="[^"]*)(?=")/g, `-${mood}`);
+  const drawn = [
+    group(' Full ', both) + hungry,
+    both + group('full', both),
+    eyes + MOUTH + hungry + group('full', both),
+    hungry + group('happy', both),
+    hungry + group('full', eyes),
+    hungry + group('full', eyes + MOUTH + MOUTH),
+    hungry + group('full', both, ' style="display:none" opacity="0"'),
+    hungry + group('full', `${eyes}<g id="thing-mouth"/>`),
+    group('hungry full', eyes) + group('hungry', MOUTH),
+    old('full') + old('hungry'),
+    both,
+  ];
+  // Here nobody can say which face belongs to which mood.
+  const refused = [
+    group('hungry', both + group('full', both)),
+    hungry + group('full', both + MOUTH.replace('mouth', 'mouth-2')),
+    group('hungry', EYES + MOUTH) + group('full', both),
+    group('sad', both) + group('happy', both),
+  ];
+  const read = (inside: string) => {
+    const body = '<circle id="thing-body" class="ink" cx="300" cy="300" r="300"/>';
+    return readDrawing(file('thing', '600 600', body + inside), subject, look).drawing;
+  };
+  for (const inside of drawn) {
+    const drawing = read(inside);
+    assert.ok(drawing, inside);
+    for (const mood of Object.keys(moods)) {
+      const { seen } = seenShapes(inMood(drawing, mood).svg);
+      const isEye = (tag: Tag) => attribute(tag, 'r') === '20';
+      const isMouth = (tag: Tag) => attribute(tag, 'class') === 'fine';
+      const counts = [isEye, isMouth].map((is) => seen.filter(is).length);
+      assert.deepEqual(counts, [2, 1], `${mood}: ${inside}`);
+    }
+  }
+  assert.deepEqual(refused.map(read), [undefined, undefined, undefined, undefined]);
 });
 
 void test('the drawings of a script reach the page in their places, and are drawn only once', async (t) => {

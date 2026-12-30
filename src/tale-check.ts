@@ -120,8 +120,8 @@ export function planFaults(plan: Plan, facts: number): string[] {
   const figures = cast.flatMap(namesOf);
   once(figures, 'two of the cast have this name');
   once(
-    places.map(({ id }) => id),
-    'two places have this name',
+    [...new Set(figures), ...places.map(({ id }) => id)],
+    'two places, or a place and one of the cast, have this name',
   );
   const starts = startsOf(scenes);
   for (const [i, scene] of scenes.entries()) {
@@ -282,6 +282,13 @@ export function planFindings(
   };
   more('in the cast', cast.length, limits.mostCast);
   more('places', places.length, limits.mostPlaces);
+  for (const { id, moods } of cast) {
+    const has = Object.keys(moods ?? {});
+    const most = look.drawing.moods;
+    if (has.length <= most) continue;
+    const exact = `"${id}" has ${String(has.length)} moods, and ${String(most)} is the most: ${named(has.slice(most))} would not be drawn, so give it only those that a scene needs`;
+    say(undefined, `Not every mood of "${id}" can be drawn.`, exact, 'most');
+  }
 
   const starts = startsOf(scenes);
   const everywhere = scenes.flatMap(({ last }, i) => [

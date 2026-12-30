@@ -1,7 +1,16 @@
 import { gaveUp, RefusedError } from './ask.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
 import { DEFAULTS, type CheckSettings, type ReelSettings } from './config.ts';
-import { BACKDROP, drawingIn, drawnFor, mend, named, saveStage, subjectsOf } from './draw.ts';
+import {
+  BACKDROP,
+  drawingIn,
+  drawnFor,
+  drawnOn,
+  mend,
+  named,
+  saveStage,
+  subjectsOf,
+} from './draw.ts';
 import { secondsSince, type LookFinding, type Run, type TryEntry } from './job.ts';
 import { lookAtPage, SCRIPT, type Changed } from './look.ts';
 import type { Model } from './model.ts';
@@ -93,7 +102,7 @@ export function pageFixer(options: {
   };
   let { stage } = options;
   const states = statesOf(script);
-  const subjects = subjectsOf(script);
+  const subjects = subjectsOf(script, look);
   const drawings = subjects.map(({ id }) => id);
   /** Whose drawing each shows: that of the first of those that look the same. */
   const first = new Map(subjects.map((one) => [one.id, drawnFor(one, subjects).id]));
@@ -273,10 +282,8 @@ export function pageFixer(options: {
         notes.set(id, [...new Set([...(notes.get(id) ?? []), told])]);
       }
     }
-    const drawingOf = (id: string) =>
-      id === BACKDROP ? { id, svg: code.backdrop } : code.things.find((one) => one.id === id);
     const open = subjects.flatMap((subject) => {
-      const [drawing, told] = [drawingOf(subject.id), notes.get(subject.id)];
+      const [drawing, told] = [drawnOn(code, subject.id), notes.get(subject.id)];
       const isOver = (returned.get(subject.id) ?? 0) >= (options.model.returns?.('draw') ?? 1);
       return drawing && told && !isOver ? [{ subject, drawing, told }] : [];
     });
@@ -298,6 +305,7 @@ export function pageFixer(options: {
           ? { ...next, backdrop: drawing.svg }
           : {
               ...next,
+              places: next.places?.map((place) => (place.id === id ? drawing : place)),
               things: next.things.map((thing) =>
                 first.get(thing.id) === id ? named(drawing, thing.id) : thing,
               ),
@@ -324,7 +332,7 @@ export function pageFixer(options: {
       );
     }
     stage = next;
-    saveStage(run.dir, script, stage);
+    saveStage(run.dir, script, look, stage);
     return made;
   }
 
@@ -344,7 +352,7 @@ export function pageFixer(options: {
       },
       use(code) {
         stage = code;
-        saveStage(run.dir, script, code);
+        saveStage(run.dir, script, look, code);
       },
       giveUp(findings) {
         // What it broke in a scene, that scene's writer is told next.

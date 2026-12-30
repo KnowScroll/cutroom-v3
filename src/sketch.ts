@@ -7,6 +7,7 @@ import { boxesOf, easeOf, originalsOf, standsAs } from './follow.ts';
 import { FRAME, show } from './frame.ts';
 import {
   fitted,
+  inMood,
   pageOf,
   placeOf,
   plain,
@@ -17,7 +18,9 @@ import {
   type Look,
   type Stage,
 } from './page.ts';
+import { boundsOf } from './outline.ts';
 import { coloursOf, strokesOf } from './paint.ts';
+import { boundsIn } from './picture.ts';
 import { scriptOf } from './acts.ts';
 import type { Finding } from './script-check.ts';
 import type { Place, Script, ScriptScene, Step, Way } from './script.ts';
@@ -89,7 +92,7 @@ function handOf(script: Script, look: Look, stage?: Stage): Hand {
     const original = originals.get(id) ?? id;
     const [made, box] = [stage?.things.find((one) => one.id === original), boxes.get(original)];
     if (made) {
-      const inside = renamed(fitted(made, box), original, own);
+      const inside = renamed(fitted(inMood(made, mood), box), original, own);
       return `<g id="${own}-shape"${faded}><g transform="${standsAs(state, id, box)}">${inside}</g></g>`;
     }
     const around = boxOf(state, [id]);
@@ -314,6 +317,13 @@ function htmlOf(
   const undrawn = (stage?.plain ?? []).map(
     (id) => `<p class="wrong">Nobody could draw "${plain(id)}": a plain shape stands for it.</p>`,
   );
+  for (const { moods = {} } of stage?.things ?? []) {
+    for (const [mood, { lacks }] of Object.entries(moods)) {
+      if (lacks.length === 0) continue;
+      const told = `Nobody drew "${lacks.join('", "')}" in the mood "${mood}": it is as in another one.`;
+      undrawn.push(`<p class="wrong">${plain(told)}</p>`);
+    }
+  }
   const texts = textsOf(script);
   const wrong = (id?: string) =>
     findings
@@ -429,34 +439,49 @@ const LETTER = 50;
 /** The tries of one drawing beside each other, each as large as its cell allows. */
 interface Row {
   size: Place;
-  drawings: { name: string; svg: string }[];
+  /** Each in all its moods. */
+  drawings: { name: string; svgs: string[] }[];
 }
 
 function sheetPage(rows: Row[], look: Look): string {
   const [width, height] = look.drawing.cell;
-  const cells = rows.map(({ size: [wide, high], drawings }) => {
-    const scale = Math.min((width - 40) / wide, (height - LETTER - 20) / high);
+  const cells = rows.map(({ size, drawings }) => {
+    const moods = drawings[0]?.svgs.length ?? 1;
+    // An arm that reaches out of its box in one mood lies on nobody in the next.
+    const shapes = moods > 1 ? drawings.flatMap(({ svgs }) => svgs.flatMap(boundsIn)) : [];
+    const corners = shapes.map(({ bounds: [left, top, right, bottom] = [0, 0, 0, 0] }): Place[] => [
+      [left, top],
+      [right, bottom],
+    ]);
+    const [left, top, right, bottom] = boundsOf([[[0, 0], size], ...corners]) ?? [0, 0, ...size];
+    const [wide, high] = [right - left, bottom - top];
+    const scale = Math.min(((width - 40) / moods - 40) / wide, (height - LETTER - 20) / high);
     // Of the place the frame shows no more than this; of a thing it shows what lies outside too.
     const cut = wide === FRAME.width ? ' style="overflow: hidden"' : '';
-    const size = `width="${show(wide * scale)}" height="${show(high * scale)}"${cut}`;
-    const all = drawings.map(
-      ({ name, svg }) =>
-        `<div><b>${name}</b><svg viewBox="0 0 ${show(wide)} ${show(high)}" ${size}><g class="drawing">${svg}</g></svg></div>`,
-    );
+    const box = `width="${show(wide * scale)}" height="${show(high * scale)}"${cut}`;
+    const all = drawings.map(({ name, svgs }) => {
+      const each = svgs.map(
+        (svg) =>
+          `<svg viewBox="${[left, top, wide, high].map((one) => show(one)).join(' ')}" ${box}><g class="drawing">${svg}</g></svg>`,
+      );
+      return `<div><b>${name}</b>${each.join('')}</div>`;
+    });
     return `<section>${all.join('')}</section>`;
   });
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Drawings</title><style>
 ${style(look)}
 html, body { width: auto; height: auto; overflow: visible; background: var(--plain-1); }
 section { display: flex; height: ${String(height)}px; overflow: hidden; }
-section div { width: ${String(width)}px; padding: 0 20px; }
+section div { width: ${String(width)}px; padding: 0 40px; }
+section svg { display: inline-block; }
+section svg + svg { margin-left: 40px; }
 section b { display: block; height: ${String(LETTER)}px; font: 700 36px/50px sans-serif; }
 </style></head><body>${cells.join('')}</body></html>`;
 }
 
 /**
  * In one start of Chrome: a sheet for each row of tries, and stills of this stage, without words and
- * names, in which every object is seen that a scene shows.
+ * names, in which every place and every object is seen that a scene shows.
  */
 export async function pictureTries(options: {
   script: Script;
@@ -467,12 +492,13 @@ export async function pictureTries(options: {
 }): Promise<{ sheets: string[]; stills: string[] }> {
   const { script, look, stage, rows, chrome } = options;
   const objects = script.things.filter(({ kind }) => kind === 'object');
-  const left = new Set(objects.map(({ id }) => id));
+  const left = new Set([...objects, ...(script.places ?? [])].map(({ id }) => id));
   const moments = fullest(script, look, stage)
     .toSorted((a, b) => b.seen.size - a.seen.size)
-    .filter(({ seen }, i) => {
-      const isNew = [...left].some((id) => seen.has(id));
-      for (const id of seen) left.delete(id);
+    .filter(({ scene, seen }, i) => {
+      const all = [...seen, scene.in ?? ''];
+      const isNew = all.some((id) => left.has(id));
+      for (const id of all) left.delete(id);
       return isNew || i === 0;
     })
     .map((one): Moment => {
@@ -509,10 +535,15 @@ export async function sketchScript(options: {
   chrome?: string | undefined;
 }): Promise<{ page: string; pictures: number }> {
   const { dir, script, look, findings, stage, told = [], chrome } = options;
-  const moments = momentsOf(isTale(script) ? scriptOf(script, look) : script, look, stage);
+  const drawn = isTale(script) ? scriptOf(script, look) : script;
+  const moments = momentsOf(drawn, look, stage);
   const page = path.join(dir, 'script.html');
-  const ground = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
-  const own = sketchPage(script.title, moments, look, stage ?? { backdrop: ground });
+  const backdrop = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
+  const places = drawn.places?.map(({ id, ground }) => {
+    const band = `<path d="M0 ${show(ground ?? FRAME.height)}H${String(FRAME.width)}V${String(FRAME.height)}H0Z" fill="var(--ink)" fill-opacity="0.12"/>`;
+    return { id, svg: `${backdrop}${band}` };
+  });
+  const own = sketchPage(script.title, moments, look, stage ?? { backdrop, places });
   mkdirSync(path.join(dir, 'sketch'));
   await withPage(own, { scale: SCALE, chrome }, async (opened) => {
     const pictures = await picturesOf(opened, moments);

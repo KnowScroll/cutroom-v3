@@ -5,7 +5,7 @@ import { withBack } from './camera.ts';
 import type { Look } from './page.ts';
 import type { Script, Step } from './script.ts';
 import { LITTLE } from './script-check.ts';
-import { namesOf, startsOf, stillsOf, type Stand } from './stand.ts';
+import { groundOf, namesOf, startsOf, stillsOf, type Stand } from './stand.ts';
 import { distance, endOf, half } from './states.ts';
 import type { PlanScene, Standings, Tale } from './tale.ts';
 
@@ -401,7 +401,10 @@ export function scriptOf(tale: Tale, look: Look): Script {
     };
   });
   const [{ look: place } = { look: '' }] = tale.places;
-  const { title, explanation, places } = tale;
+  const { title, explanation } = tale;
+  const places = tale.places.map((one) => ({
+    ...{ id: one.id, look: one.look, ground: groundOf(tale, one, stills, look) },
+  }));
   return { title, explanation, place, places, points, things, scenes };
 }
 

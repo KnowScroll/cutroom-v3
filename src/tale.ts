@@ -394,6 +394,7 @@ export async function makeStory(
       system: guide('cast', {
         ...{ seconds, fewest: limits.fewest, most: limits.most, cuts: percent(story.cuts) },
         ...{ mostCast: story.mostCast, mostPlaces: story.mostPlaces },
+        ...{ mostMoods: look.drawing.moods },
         ...{ mostOnGround: story.mostOnGround, ways: story.ways.join(', ') },
         ...{ biggestFrom: percent(story.biggestFrom), biggestTo: percent(story.biggestTo) },
       }),

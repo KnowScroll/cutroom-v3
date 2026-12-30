@@ -45,7 +45,8 @@
     "tone": 25,
     "still": 0.5,
     "cell": [600, 640],
-    "sheet": 0.75
+    "sheet": 0.75,
+    "moods": 3
   },
   "radius": 26,
   "room": {
@@ -59,6 +60,7 @@
   },
   "figures": {
     "ground": 1560,
+    "over": 40,
     "alone": 880,
     "together": 760,
     "overlap": 0.75,

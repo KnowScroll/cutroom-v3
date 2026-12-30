@@ -29,7 +29,7 @@ import {
 
 const classesOf = (tag: Tag) => (attribute(tag, 'class') ?? '').split(/\s+/);
 /** The element and all that holds it, from the inside out. */
-const chain = (tag: Tag): Tag[] => [tag, ...(tag.parent ? chain(tag.parent) : [])];
+export const chain = (tag: Tag): Tag[] => [tag, ...(tag.parent ? chain(tag.parent) : [])];
 /** A thing of the stage. The page may hold it in a group, which has no id. */
 const isThing = (tag: Tag) =>
   attribute(tag, 'id') !== undefined &&
@@ -235,6 +235,17 @@ type Reader = ReturnType<typeof reader>;
 /** A drawing is the inside of an svg of the page. */
 const drawing = (svg: string, tweens: Tween[] = [], step?: number) =>
   reader(`<svg viewBox="${VIEW_BOX}">${svg}</svg>`, [], tweens, step);
+
+/** Of a drawing with several moods, what is seen in the one it is in. */
+function seenIn(svg: string, step?: number) {
+  const { opacity, tags, shapes } = drawing(svg, [], step);
+  const isSeen = (tag: Tag) => chain(tag).every((one) => opacity(one) > 0);
+  return {
+    all: tags.slice(1),
+    tags: tags.filter(isSeen),
+    shapes: shapes.filter(({ tag }) => isSeen(tag)),
+  };
+}
 
 /** The colour that a point of a shape lies on; undefined when that is not certain. */
 function under(point: Point, width: number, layers: Shape[]): string | undefined {
@@ -609,9 +620,26 @@ export const boundsIn = (svg: string) =>
     bounds: boundsOf(lines),
   }));
 
+/** The elements of a drawing in their order, and those of its shapes of which something is seen. */
+export function seenShapes(svg: string) {
+  const { all, shapes } = seenIn(svg, Infinity);
+  const isPainted = ({ run, fill, stroke, width }: Shape) =>
+    (fill !== 'none' || (stroke !== 'none' && width > 0)) && new Set(run.split(' ')).size > 1;
+  const painted = shapes.filter(isPainted);
+  return { tags: all, painted, seen: painted.map(({ tag }) => tag) };
+}
+/** The lines of what is seen in a part of a drawing, by its id. */
+export function seenLines(svg: string): (id: string) => Line[] {
+  const { painted } = seenShapes(svg);
+  return (id) =>
+    painted
+      .filter(({ tag }) => chain(tag).some((one) => attribute(one, 'id') === id))
+      .flatMap(({ lines = [] }) => lines);
+}
+
 /** Joints that are further than `most` from their own part, or from all else it could be fixed to. */
 export function looseJoints({ id: name, svg, joints = {} }: Drawing, most: number): string[] {
-  const { tags, shapes } = drawing(svg);
+  const { tags, shapes } = seenIn(svg);
   return Object.entries(joints).flatMap(([id, joint]) => {
     const part = tags.find((tag) => attribute(tag, 'id') === id);
     if (!part) return [];
@@ -620,7 +648,13 @@ export function looseJoints({ id: name, svg, joints = {} }: Drawing, most: numbe
     const own = shapes.filter(({ tag }) => chain(tag).includes(part));
     const others = shapes.filter(({ tag }) => !chain(tag).includes(part));
     const at = joint.map((one) => show(one, 0)).join(' ');
-    if (!own.some(isNear)) {
+    // Two eyes have theirs between them.
+    const box = /-eyes(-|$)/.test(id)
+      ? boundsOf(own.flatMap(({ lines = [] }) => lines))
+      : undefined;
+    const [x, y] = joint;
+    const isBetween = box && x >= box[0] && y >= box[1] && x <= box[2] && y <= box[3];
+    if (!own.some(isNear) && !isBetween) {
       return [`${name}: "${id}" is not at its joint, ${at}: its end has to lie on that point`];
     }
     return others.length === 0 || others.some(isNear)
@@ -658,7 +692,7 @@ export const paintOf = (svg: string) => drawing(svg).shapes.slice(0, 1).map(pain
 
 /** What of an object can move by itself, told in lines: where it lies and what it turns around. */
 export function partsOf({ svg, joints = {} }: Drawing): string[] {
-  const { tags, shapes } = drawing(svg);
+  const { tags, shapes } = seenIn(svg);
   return tags.slice(1).flatMap((tag) => {
     const id = attribute(tag, 'id');
     if (!id) return [];
