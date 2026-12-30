@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { askJson } from './ask.ts';
+import { withBack } from './camera.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
 import type { Model } from './model.ts';
@@ -146,6 +147,10 @@ const step = z.discriminatedUnion('do', [
       error: '"to" is degrees for a point on a circle, else [x, y] or the name of a point',
     }),
   }),
+  /** The camera goes nearer to a thing and stays there; from one thing to another it goes across. */
+  z.object({ ...when, do: z.literal('push'), to: name }),
+  /** To the whole picture again; and a jolt, which ends as it began. */
+  z.object({ ...when, do: z.enum(['pull', 'shake']) }),
 ]);
 
 /** How another picture or place comes in. Without one the picture goes on. */
@@ -337,7 +342,11 @@ export async function makeScript(
   });
 
   const scenes = story.scenes.map((scene, i) => ({ id: `s${String(i + 1)}`, ...scene }));
-  const settled = (answer: Picture) => withWays(joined(story, answer));
+  const settled = (answer: Picture) => {
+    const ways = withWays(joined(story, answer));
+    const { script, notes } = withBack(ways.script, look);
+    return { script, notes: [...ways.notes, ...notes] };
+  };
   const faults = (answer: Picture) => {
     if (answer.scenes.length === scenes.length) {
       const picture = {

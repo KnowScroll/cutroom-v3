@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { camerasOf, isCamera, viewAt } from './camera.ts';
 import { inChrome, type OpenPage } from './chrome.ts';
-import { boxesOf, originalsOf, standsAs } from './follow.ts';
+import { boxesOf, easeOf, originalsOf, standsAs } from './follow.ts';
 import { FRAME, show } from './frame.ts';
 import {
   fitted,
@@ -24,13 +25,18 @@ import { isTale, type Tale } from './tale.ts';
 import {
   after,
   boxOf,
+  distance,
   formOf,
+  half,
   pathOf,
   sizeOf,
   standing,
   stateAt,
   statesOf,
   thingsIn,
+  where,
+  type Pose,
+  type SceneStates,
   type Sides,
   type State,
 } from './states.ts';
@@ -101,17 +107,49 @@ function drawing(
     .join('');
 }
 
+/** The way of what a step moves, a dot for every tenth of a second: far apart where it is fast. */
+function wayOfDots(one: SceneStates, step: Step, { motion }: Look): string {
+  if (!['move', 'copy', 'turn', 'travel'].includes(step.do) || step.seconds === 0) return '';
+  const before = stateAt(one, step.at);
+  const ease = easeOf(step.do === 'travel' ? motion.travel.ease : motion.change.ease);
+  const moved = step.do === 'travel' ? step.what : step.do === 'copy' ? [step.as] : thingsIn(step);
+  const parts = Array.from({ length: Math.round(10 * step.seconds) + 1 }, (_, i) =>
+    after(before, step, ease(Math.min(1, i / (10 * step.seconds)))),
+  );
+  return moved
+    .map((name) => {
+      const way = parts.map((state): Place =>
+        step.do === 'travel' ? where(state, name) : half(boxOf(state, [name])),
+      );
+      if (way.every((at) => distance(at, way[0] ?? at) < 1)) return '';
+      return way
+        .map(([x, y]) => `<circle cx="${show(x)}" cy="${show(y)}" r="7" fill="var(--strong)"/>`)
+        .join('');
+    })
+    .join('');
+}
+
+/** What the camera shows of the picture, when that is not all. */
+function cameraLine([scale, , x, y]: Pose): string {
+  if (scale === 1) return '';
+  const [wide, high] = [FRAME.width / scale, FRAME.height / scale];
+  return `<rect x="${show(-x / scale)}" y="${show(-y / scale)}" width="${show(wide)}" height="${show(high)}" fill="none" stroke="var(--strong)" stroke-width="6"/>`;
+}
+
 /** Every scene at its start and after each of its steps, worked out from the script alone. */
 function momentsOf(script: Script, look: Look, stage?: Stage): Moment[] {
   const hand = handOf(script, look, stage);
-  return statesOf(script).flatMap((one) => {
+  const all = statesOf(script);
+  const cameras = camerasOf(all, look);
+  return all.flatMap((one, i) => {
     const { scene, moments } = one;
+    const camera = cameras[i];
     const found: Moment[] = [];
-    const add = (state: State, caption: string, pointed?: string[]) => {
+    const add = (state: State, caption: string, pointed?: string[], over = '') => {
       const names = scene.names.filter(({ of }) => state.seen.has(of));
       found.push({
         scene,
-        drawing: drawing(state, hand, { of: pointed, faded: look.motion.faded }),
+        drawing: drawing(state, hand, { of: pointed, faded: look.motion.faded }) + over,
         names,
         caption,
       });
@@ -123,7 +161,8 @@ function momentsOf(script: Script, look: Look, stage?: Stage): Moment[] {
         const before = stateAt(one, step.at);
         const pointed = step.do === 'point-out' ? thingsIn(step) : undefined;
         // Where a step ends as it began, only its middle shows what it does.
-        const same = drawing(after(before, step), hand) === drawing(before, hand);
+        const same =
+          !isCamera(step) && drawing(after(before, step), hand) === drawing(before, hand);
         if (step.seconds > 0 && same) {
           add(after(before, step, 0.5), `<b>In the middle of the next:</b>`, pointed);
         }
@@ -133,7 +172,9 @@ function momentsOf(script: Script, look: Look, stage?: Stage): Moment[] {
       if (at === moments.at(-1)?.at) {
         captions.push(`<b>Then still for ${show(scene.duration - at)} s</b>`);
       }
-      add(state, captions.join('<br>'));
+      const ways = steps.map((step) => wayOfDots(one, step, look)).join('');
+      const seen = camera ? cameraLine(viewAt(camera, at)) : '';
+      add(state, captions.join('<br>'), undefined, ways + seen);
     }
     return found;
   });
@@ -271,6 +312,9 @@ function htmlOf(
   const about = stage
     ? 'The script with its things as they are drawn for the reel: what is seen, where and when. How they move comes later.'
     : 'A sketch of the script: what is seen, where and when. How things are drawn comes later. The dashed line holds what the apps leave free of their own buttons and texts.';
+  const marks = isTale(script)
+    ? ''
+    : ' Red dots are the way of what moves, one for every tenth of a second; a red frame is what the camera shows.';
   const undrawn = (stage?.plain ?? []).map(
     (id) => `<p class="wrong">Nobody could draw "${plain(id)}": a plain shape stands for it.</p>`,
   );
@@ -312,7 +356,7 @@ ${STYLE}
 </head>
 <body>
 <h1>${plain(script.title)}</h1>
-<p>${about}</p>
+<p>${about}${marks}</p>
 ${told.map((one) => `<p class="note">${plain(one)}</p>`).join('\n')}
 ${texts.before}
 ${undrawn.join('\n')}

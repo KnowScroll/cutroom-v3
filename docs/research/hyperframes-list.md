@@ -12,21 +12,21 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 129 | 62 | 53 | 14 | 0 |
+| TAKEN | 130 | 62 | 54 | 14 | 0 |
 | STARTED | 12 | 8 | 4 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
 | IN NAME ONLY | 25 | 11 | 12 | 2 | 0 |
-| LEFT OUT | 132 | 31 | 40 | 30 | 31 |
+| LEFT OUT | 131 | 31 | 39 | 30 | 31 |
 | all | 304 | 113 | 113 | 47 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 129 | 62 | 53 | 14 | 0 |
+| done | 130 | 62 | 54 | 14 | 0 |
 | #37 | 7 | 2 | 4 | 1 | 0 |
 | #47 | 7 | 4 | 3 | 0 | 0 |
-| #50 | 59 | 32 | 26 | 1 | 0 |
+| #50 | 58 | 32 | 25 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
@@ -150,7 +150,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S73 | Open on a person, place or situation, and the question they ask | explainer:7 | TAKEN | HIGH | `opens` and the first scene of a story with figures | done |
 | S74 | The device enters inside that situation; the film returns to the person with the answer | explainer:7 | TAKEN | HIGH | asked for, and checked: somebody of the first scene is in the last one | done |
 | S75 | One diagram that grows, a part a beat | explainer:12 | TAKEN | HIGH | the only device, for every subject | done |
-| S76 | The camera tours the object: cutaway, exploded view, dive in | explainer:11, data:14, 3d:14 | LEFT OUT | HIGH | a move of all things does it roughly | #50 |
+| S76 | The camera tours the object: cutaway, exploded view, dive in | explainer:11, data:14, 3d:14 | LEFT OUT | HIGH | `push` from thing to thing, and `dive`: the page can do it (#50); no script asks for it before #47; a cutaway and an exploded view are not built | #50 |
 | S77 | Each step morphs out of the last | explainer:13, launch:28 | IN NAME ONLY | MEDIUM | none given | #50 |
 | S78 | Shapes of information (number, myth, before and after, ...): pick the shape, then the picture | explainer:16-18 | TAKEN | HIGH | `shape` in `guide/idea.md`; not the quote and the chapter card, which show words only | done |
 | S79 | Labels on the part, appearing with it; no legend | explainer:24, data:11 | TAKEN | HIGH |  | done |
@@ -292,9 +292,9 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B22 | Softer hard cut between footage shots | motion:15-19 | LEFT OUT | does not apply | no footage | not for us: no footage |
 | B23 | Speeds match across a seam | motion:100 | LEFT OUT | LOW | lost with B21 | open |
 | B24 | States before and after a cut agree | motion:98 | TAKEN | HIGH |  | done |
-| B25 | Punch-in, zoom, pan on a wrapper | motion:63 | IN NAME ONLY | HIGH | none | #50 |
-| B26 | The camera tours the object | explainer:11 | LEFT OUT | HIGH | none | #50 |
-| B27 | The camera dives into the one value that matters | data:14 | LEFT OUT | MEDIUM | none | #50 |
+| B25 | Punch-in, zoom, pan on a wrapper | motion:63 | IN NAME ONLY | HIGH | `push`, `pull` and `shake`: the page can do it (#50); no script asks for it before #47 | #50 |
+| B26 | The camera tours the object | explainer:11 | LEFT OUT | HIGH | `push` from thing to thing: the page can do it (#50); no script asks for it before #47 | #50 |
+| B27 | The camera dives into the one value that matters | data:14 | LEFT OUT | MEDIUM | `push`: the page can do it (#50); no script asks for it before #47 | #50 |
 | B28 | Crop or mask reveal | motion:64 | LEFT OUT | MEDIUM | none; code accepts it, prompt does not | #50 |
 | B29 | Speed changes and freezes of footage | motion:65-67 | LEFT OUT | does not apply | no footage | not for us: no footage |
 | B30 | Ready transitions and camera moves in the registry | motion:50,69 | IN NAME ONLY | HIGH | offered to writers who may not use them | #50 |
@@ -326,7 +326,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | C21 | Delivery note: measured, not measured, weakest shot | review:46-51 | LEFT OUT | LOW | none | open |
 | C22 | Measure the sound of the finished file | review:57-59 | LEFT OUT | LOW | the mix is measured to set its level; the finished file is not read for sound | open |
 | C23 | Desktop handoff | review:61-64 | LEFT OUT | does not apply | product feature | not for us: HyperFrames product feature |
-| C24 | Path of one object drawn over time | motion:75-76 | LEFT OUT | MEDIUM | none; needs no browser for us | #50 |
+| C24 | Path of one object drawn over time | motion:75-76 | TAKEN | MEDIUM | in the sketch of the script, a dot for every tenth of a second | done |
 | C25 | Side by side with a reference video | motion:78 | LEFT OUT | does not apply | no reference | not for us: no reference video |
 | C26 | Close-up at full size for thin edges | lint:143 | LEFT OUT | MEDIUM | cost of pictures | #61 |
 

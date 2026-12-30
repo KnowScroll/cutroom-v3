@@ -174,8 +174,8 @@ export function rangeOf({ left, right, top, bottom }: Sides): string {
   return `x ${range(left, right)}, y ${range(top, bottom)}`;
 }
 
-export const thingsIn = ({ do: does, what }: Step): string[] =>
-  does === 'travel' ? [] : [what].flat();
+export const thingsIn = (step: Step): string[] =>
+  step.do === 'travel' || !('what' in step) ? [] : [step.what].flat();
 
 /** When a step is over, in seconds from the start of its scene. To a thousandth: 1.1 + 0.2 is 1.3. */
 export function endOf(step: Step): number {
@@ -352,6 +352,13 @@ export function stateAt({ moments }: SceneStates, seconds: number): State {
   if (!found) throw new Error('a scene has no start');
   return found.state;
 }
+
+/** How everything stands once these steps of a scene are over, whatever else happens in it. */
+export const afterAll = (one: SceneStates, steps: Step[]): State =>
+  inOrder(steps.filter((step) => endOf(step) > 0)).reduce(
+    (state, step) => after(state, step),
+    stateAt(one, 0),
+  );
 
 /** Whether a scene starts another picture: it begins with something that the last did not end with. */
 export function startsAnew({ scene: { first } }: SceneStates, before?: SceneStates): boolean {

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { withBack } from '../src/camera.ts';
 import { followed, followPoints, type Shown } from '../src/follow.ts';
 import { lintFindings } from '../src/lint.ts';
 import { callsOf, movesFindings, written } from '../src/moves.ts';
@@ -317,5 +318,64 @@ void test('a change of picture lies over the start of the next scene, and a plai
   assert.equal(540 + (360 - 540) * dive.out.scale + Number(x), 360);
   assert.equal(960 + (700 - 960) * dive.out.scale + Number(y), 700);
   assert.deepEqual([moved('s2', 8)?.['x'], moved('s3', 8)?.['x']], [-1080, 0]);
+  assert.deepEqual(lintFindings(page), []);
+});
+
+void test('the camera goes near without an edge, no name stays behind, and it goes back for the next scene', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
+  after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const steps: Step[] = [
+    { at: 1, seconds: 0.8, do: 'push', to: 'ring', reads },
+    { at: 2, seconds: 0.4, do: 'shake', reads },
+    { at: 2.6, seconds: 0.9, do: 'point-out', what: ['ring'], reads },
+  ];
+  const names: [string, string][] = [['flag', 'flag']];
+  const { script: made } = withBack(
+    script(['flag', 'ring'], { steps, names }, { steps: [], names }),
+    look,
+  );
+  for (const { id } of made.scenes) {
+    const html = `<svg><g id="${id}-own"></g></svg><p id="${id}-words" class="words">Words</p>`;
+    saveScene(dir, { id, notes: '', html, css: '', js: '' });
+  }
+  const page = joinPage(dir, made, look, { backdrop: '', things: [] });
+  assert.match(page, /id="camera-s1"[^]*id="s1-own"[^]*?<\/div>\n<p id="s1-words"/);
+  const { tweens } = readTweens(page.slice(page.lastIndexOf('<script>')));
+  const views = (id: string) =>
+    tweens
+      .filter(({ targets }) => targets.join().startsWith(`#camera-${id},`))
+      .map(({ at, vars }) => {
+        const { x, y, scale } = vars.at(-1) ?? {};
+        return [at, scale, x, y];
+      });
+  const { nearest: scales, shake, back } = look.motion.camera;
+  const [nearest = 1] = scales;
+  // In the middle of the room the ring would leave a gap at the left: so the frame stays at the edge.
+  const left = 540 * (nearest - 1);
+  const [upper, lower] = look.room.clear;
+  const middle = (upper.top + look.room.words + look.room.gap + lower.bottom) / 2;
+  const down = middle - (960 + (1200 - 960) * nearest);
+  const [push, hit, rest] = views('s1');
+  assert.deepEqual(push, [1, nearest, left, down]);
+  assert.deepEqual(hit?.slice(0, 2), [2, nearest * shake.nearer]);
+  assert.deepEqual(rest?.slice(1), push.slice(1), 'a jolt ends as it began');
+  assert.deepEqual(views('s2'), [
+    [4, nearest, left, down],
+    [4, 1, 0, 0],
+  ]);
+  assert.deepEqual(
+    tweens.flatMap(({ targets, at, vars }) =>
+      targets.join().startsWith('#name-') ? [[targets.join(), at, vars.at(-1)?.['opacity']]] : [],
+    ),
+    [
+      ['#name-s1-1', 1, 0],
+      ['#name-s2-1', Number((4 + back - look.motion.leave.seconds).toFixed(3)), 1],
+    ],
+    'the flag is out of sight while the camera is near: nothing brings its name back before',
+  );
+  const [pull] = made.scenes[1]?.steps ?? [];
+  assert.deepEqual([pull?.do, pull?.at, pull?.seconds], ['pull', 0, back], 'the script says so');
   assert.deepEqual(lintFindings(page), []);
 });

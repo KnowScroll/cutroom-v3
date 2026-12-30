@@ -140,6 +140,9 @@
         "copy": ["pop"],
         "turn": [],
         "travel": [],
+        "push": [],
+        "pull": [],
+        "shake": ["impact"],
         "row": ["tick"],
         "picture": ["whoosh"],
         "payoff": ["riser", "impact"]

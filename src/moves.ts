@@ -1,6 +1,7 @@
 // The calls that the steps of a scene ask for, with the numbers of the script in them. As HyperFrames
 // hands the builder of a frame the recipes that its frame names, and no other, a scene's writer gets
 // those of its scene and types them (guide/moves.md has what is said about each).
+import { isCamera } from './camera.ts';
 import { show } from './frame.ts';
 import { guide } from './guide.ts';
 import type { Look } from './page.ts';
@@ -65,9 +66,9 @@ export const faintIn = (one: SceneStates, step: Step): string[] =>
   );
 
 /**
- * The calls of every step of a scene but `travel`, which the page does. At its start each thing stands
- * as the page has put it, with no movement of its own yet: so x, y, scale and rotation count from
- * there, and each call goes on from the one before.
+ * The calls of every step of a scene but `travel` and the camera's, which the page does. At its
+ * start each thing stands as the page has put it, with no movement of its own yet: so x, y, scale
+ * and rotation count from there, and each call goes on from the one before.
  */
 export function callsOf(one: SceneStates, { motion }: Look): Map<Step, Call[]> {
   const { scene } = one;
@@ -78,7 +79,7 @@ export function callsOf(one: SceneStates, { motion }: Look): Map<Step, Call[]> {
   const carried = new Map<string, Place>();
 
   for (const step of scene.steps.toSorted((a, b) => a.at - b.at)) {
-    if (step.seconds === 0 || step.do === 'travel') continue;
+    if (step.seconds === 0 || step.do === 'travel' || isCamera(step)) continue;
     const before = stateAt(one, step.at);
     const duration = step.seconds;
     const calls: Call[] = [];
@@ -216,6 +217,12 @@ function told(step: Step, one: SceneStates): string {
   const size = (scale: number | undefined) =>
     scale === undefined ? '' : `, ${show(scale)} times as large as drawn`;
   switch (step.do) {
+    case 'push':
+      return `the camera goes nearer to ${step.to}: all but the words is seen larger, and what you draw stays in the px of the whole picture`;
+    case 'pull':
+      return 'the camera goes back until the whole picture is seen';
+    case 'shake':
+      return 'a jolt goes through the picture';
     case 'appear':
       return `${what} comes in`;
     case 'draw': {

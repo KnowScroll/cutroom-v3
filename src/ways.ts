@@ -5,7 +5,16 @@ import { z } from 'zod';
 import { FRAME, show } from './frame.ts';
 import type { Look } from './page.ts';
 import type { Place, Script, ScriptScene, Way } from './script.ts';
-import { boxOf, half, stateAt, statesOf, type SceneStates, type State } from './states.ts';
+import {
+  boxOf,
+  half,
+  put,
+  stateAt,
+  statesOf,
+  type Pose,
+  type SceneStates,
+  type State,
+} from './states.ts';
 
 const move = z.object({ seconds: z.number(), ease: z.string() });
 /** Seconds after which the new picture is as good as still, and its words may come. */
@@ -104,6 +113,8 @@ export function withWays(script: Script): { script: Script; notes: string[] } {
 export function changeTo(
   states: SceneStates,
   before: SceneStates | undefined,
+  /** What the camera shows as the one ends and the other begins. */
+  views: { old: Pose; now: Pose },
   look: Look,
 ): Change | undefined {
   const { id, way, start } = states.scene;
@@ -141,14 +152,14 @@ export function changeTo(
   const { out, in: into, lands } = ways[way.kind];
   const middle: Place = [FRAME.width / 2, FRAME.height / 2];
   // Around a point outside of the frame, what lies past the edge of the place would come into view.
-  const thing = (state: State): Place => {
-    const [x, y] = half(boxOf(state, [way.to]));
+  const thing = (state: State, view: Pose): Place => {
+    const [x, y] = put(view, half(boxOf(state, [way.to])));
     return [Math.min(FRAME.width, Math.max(0, x)), Math.min(FRAME.height, Math.max(0, y))];
   };
   const [oldAround, newAround] =
     way.kind === 'dive'
-      ? [thing(stateAt(before, before.scene.duration)), middle]
-      : [middle, thing(stateAt(states, 0))];
+      ? [thing(stateAt(before, before.scene.duration), views.old), middle]
+      : [middle, thing(stateAt(states, 0), views.now)];
   // Around a point by a shift, not by `transformOrigin`: GSAP loses that when it goes back in time.
   const at = (scale: number, [x, y]: Place, blur: number) => ({
     x: (x - middle[0]) * (1 - scale),

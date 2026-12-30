@@ -1,3 +1,4 @@
+import { aimOf, camerasOf, isCamera, isPast, viewAt, WHOLE } from './camera.ts';
 import type { Look } from './page.ts';
 import { FRAME } from './frame.ts';
 import { linesOf, roomOf, wideOf } from './room.ts';
@@ -23,6 +24,7 @@ import {
   thingsIn,
   wayOf,
   where,
+  type Pose,
   type SceneStates,
   type Standing,
   type Sides,
@@ -349,7 +351,8 @@ function missing({ points, things, scenes, places }: Picture): string[] {
       }
       if (step.do === 'turn') needPoint(step.around, by);
       const isHome = step.do === 'move' && step.to === 'home';
-      if ('to' in step && typeof step.to === 'string' && !isHome) needPoint(step.to, by);
+      if (step.do === 'push') needThing(step.to, by);
+      else if ('to' in step && typeof step.to === 'string' && !isHome) needPoint(step.to, by);
       if (step.do === 'copy') {
         if (kinds.has(step.as)) found.push(`${by} makes a copy "${step.as}", an id that is taken`);
         kinds.set(step.as, 'copy');
@@ -385,6 +388,7 @@ export function pictureFaults(picture: Picture, script: () => Script): string[] 
   if (found.length > 0) return found;
   /** What a step moves, so that no other can at the same time. */
   const held = (one: Step) => {
+    if (isCamera(one)) return ['the camera'];
     if (one.do === 'point-out') return ['all else'];
     return one.do === 'travel' ? one.what.map((name) => `${name} (a point)`) : thingsIn(one);
   };
@@ -409,9 +413,9 @@ export function pictureFaults(picture: Picture, script: () => Script): string[] 
         found.push(`${by} ends at ${sec(endOf(step))} s, the scene at ${sec(scene.duration)} s`);
       }
       if (step.seconds === 0) {
-        if (step.at === 0 && ['move', 'turn', 'travel'].includes(step.do)) continue;
+        if (step.at === 0 && ['move', 'turn', 'travel', 'push'].includes(step.do)) continue;
         found.push(
-          `${by} takes 0 s: only a move, a turn or a travel at 0 may, for where a thing starts`,
+          `${by} takes 0 s: only a move, a turn, a travel or a push at 0 may, for where all starts`,
         );
       }
       const before = stateAt(one, step.at);
@@ -425,7 +429,8 @@ export function pictureFaults(picture: Picture, script: () => Script): string[] 
           `${by} turns ${named(ovals)}, a circle that is not round: make it an "object" or a "curve"`,
         );
       }
-      const unseen = thingsIn(step).filter((one) => !seen.has(one));
+      const needed = step.do === 'push' ? [step.to] : thingsIn(step);
+      const unseen = needed.filter((one) => !seen.has(one));
       if (unseen.length > 0 && step.do !== 'appear' && step.do !== 'draw') {
         found.push(
           `${by}, "${step.do}": ${named(unseen)} is not seen at ${sec(step.at)} s: let it appear before`,
@@ -628,25 +633,25 @@ function stills({ scene: { steps, duration } }: SceneStates): { from: number; to
 }
 
 /** The main thing of a scene, and the things that it compares. */
-function mainOf(one: SceneStates, look: Look, say: Say): void {
+function mainOf(one: SceneStates, view: Pose, look: Look, say: Say): void {
   const { scene, moments } = one;
   const { id, main, formula } = scene;
   const { gap, compared, ...limits } = limitsOf(look);
   const least = formula ? limits.mainFormula : limits.main;
   const last = stateAt(one, scene.duration);
-  const seen = main.filter((one) => last.seen.has(one));
+  const seen = main.filter((one) => last.seen.has(one) && !isPast(view, last, one, look));
   if (seen.length === 0) {
     const exact = `its main thing, ${named(main)}, is not seen when the scene ends`;
     say(id, 'What the scene is about cannot be seen at its end.', exact, 'most');
     return;
   }
-  const [width, height] = wideHigh(boxOf(last, seen));
+  const [width, height] = wideHigh(boxOf(last, seen)).map((one) => one * scaleOf(view)) as Place;
   if (Math.max(width, height) < least - 1) {
     const exact = `${named(seen)} ${seen.length > 1 ? 'together have' : 'has'} ${px(width)} by ${px(height)} px: the longer side is ${px(least)} at least. What is beside it can leave, shrink or move; a small part is not "main", but the whole that it belongs to`;
     say(id, 'What the scene is about is too small.', exact, 'most');
   }
   if (main.length > 1) {
-    const long = (one: string) => Math.max(...wideHigh(boxOf(last, [one])));
+    const long = (one: string) => scaleOf(view) * Math.max(...wideHigh(boxOf(last, [one])));
     const small = seen.filter((one) => long(one) < compared - 1);
     if (small.length > 0) {
       const sizes = small.map((one) => `"${one}" is ${px(long(one))} px`).join(', ');
@@ -775,10 +780,10 @@ function outside(all: SceneStates[], look: Look, say: Say): void {
 function shaken(one: SceneStates): string[] {
   const ways = new Map<string, Place[]>();
   for (const step of inOrder(one.scene.steps)) {
-    if (!['move', 'turn', 'travel'].includes(step.do)) continue;
+    if (step.do !== 'move' && step.do !== 'turn' && step.do !== 'travel') continue;
     const before = stateAt(one, step.at);
     const done = after(before, step);
-    for (const name of [step.what].flat()) {
+    for (const name of step.what) {
       const at = (state: State) =>
         step.do === 'travel' ? where(state, name) : (cornersOf(state, name)[0] ?? [0, 0]);
       const [[a, b], [c, d]] = [at(before), at(done)];
@@ -835,7 +840,7 @@ function movesOf(one: SceneStates, look: Look, say: Say): void {
     most = Math.max(most, way);
     const fastest = step.do === 'turn' ? turn : path;
     if (way <= fastest * step.seconds + 1) continue;
-    const what = named([step.what].flat());
+    const what = named(step.do === 'travel' ? step.what : thingsIn(step));
     const enough = String(Math.ceil((10 * way) / fastest) / 10);
     const exact = `${what} goes ${px(way)} px in ${sec(step.seconds)} s, and ${px(fastest)} px a second is the most: give it ${enough} s or a shorter way`;
     say(scene.id, `Too fast to follow: ${what}.`, exact);
@@ -844,6 +849,19 @@ function movesOf(one: SceneStates, look: Look, say: Say): void {
     const exact = `its largest movement is ${px(most)} px: ${px(SEEN_MOVE)} at least`;
     say(scene.id, 'Hardly anything moves.', exact);
   }
+}
+
+/** A camera that is to go nearer to what fills the picture already. */
+function nearness(one: SceneStates, look: Look, say: Say): void {
+  const { least } = look.motion.camera;
+  const { id, steps } = one.scene;
+  const large = steps.flatMap((step) => {
+    if (step.do !== 'push') return [];
+    return scaleOf(aimOf(one, step, look)) < least ? [step.to] : [];
+  });
+  if (large.length === 0) return;
+  const exact = `${named(large)} is as large as the room already, so a "push" to it shows nothing: go to a smaller thing, or leave the step out`;
+  say(id, `The camera cannot come nearer to this: ${named(large)}.`, exact);
 }
 
 /** Steps that begin while the picture is still on its way in: they would not be seen. */
@@ -965,6 +983,7 @@ function namesOf(all: SceneStates[], explanation: string[], look: Look, say: Say
 export function pictureFindings(script: Script, look: Look): Finding[] {
   const { found, say } = listOf();
   const all = statesOf(script);
+  const cameras = camerasOf(all, look);
   const [start] = all;
   if (start) besideRim(script, stateAt(start, 0), say);
   outside(all, look, say);
@@ -998,7 +1017,8 @@ export function pictureFindings(script: Script, look: Look): Finding[] {
   }
   const told = new Set<string>();
   for (const [i, one] of all.entries()) {
-    mainOf(one, look, say);
+    const camera = cameras[i];
+    mainOf(one, camera ? viewAt(camera, one.scene.duration) : WHOLE, look, say);
     openAngles(one, told, say);
     for (const step of one.scene.steps) {
       tornBy(step, stateAt(one, step.at), one.scene.id, say);
@@ -1007,6 +1027,7 @@ export function pictureFindings(script: Script, look: Look): Finding[] {
       aside(step, stateAt(one, endOf(step) - 0.002), one.scene.id, say);
     }
     movesOf(one, look, say);
+    nearness(one, look, say);
     tooEarly(one, look, say);
     timesOf(one, all[i - 1], i === all.length - 1, say);
   }

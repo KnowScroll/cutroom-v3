@@ -299,7 +299,7 @@ function doneWith(id: string, script: Script, states: SceneStates[]): string {
   const lines = states.flatMap(({ scene, moments }) => {
     const seen = moments.filter(({ state }) => state.seen.has(id));
     if (seen.length === 0) return [];
-    const steps = scene.steps.filter(({ what }) => [what].flat().includes(id));
+    const steps = scene.steps.filter((step) => 'what' in step && [step.what].flat().includes(id));
     const [first] = seen;
     const at = first ? ` It stands at ${rangeOf(boxOf(first.state, [id]))} of the frame.` : '';
     return [

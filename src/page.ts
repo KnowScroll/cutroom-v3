@@ -1,6 +1,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import {
+  cameraCalls,
+  cameraShape,
+  camerasOf,
+  isCamera,
+  isPast,
+  isStill,
+  viewAt,
+  WHOLE,
+  type Camera,
+} from './camera.ts';
 import { boxesOf, followed, followPoints, type Box, type Follow, type Shown } from './follow.ts';
 import { placeNames, placesFor } from './names.ts';
 import { FPS, FRAME, show, VIEW_BOX } from './frame.ts';
@@ -9,7 +20,7 @@ import { readTweens } from './refusals.ts';
 import { linesOf, roomOf, roomShape } from './room.ts';
 import type { Place, Script, ScriptScene, Step } from './script.ts';
 import { figuresShape } from './stand.ts';
-import { statesOf, thingsIn, type SceneStates, type Sides } from './states.ts';
+import { afterAll, endOf, statesOf, thingsIn, type SceneStates, type Sides } from './states.ts';
 import { changeTo, waysShape, type Change } from './ways.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
@@ -75,6 +86,7 @@ const lookShape = z.object({
     stagger: z.number(),
     /** What is left of all else while something is pointed out. */
     faded: z.number(),
+    camera: cameraShape,
   }),
 });
 export type Look = z.infer<typeof lookShape>;
@@ -217,6 +229,46 @@ interface Brought {
   follow: Follow | undefined;
 }
 
+const comesAt = (step: Step, id: string) =>
+  step.at + ('stagger' in step ? (step.stagger ?? 0) * Math.max(0, thingsIn(step).indexOf(id)) : 0);
+
+/**
+ * When a name is seen: with its thing, but not where the camera has left that behind. It goes as
+ * its thing begins to go, and comes with it, or once it has come back into the picture.
+ */
+function showsOf(states: SceneStates, camera: Camera, of: string, look: Look) {
+  const { arrive, leave } = look.motion;
+  const order = states.scene.steps
+    .map((step) => ({ step, at: comesAt(step, of) }))
+    .toSorted((a, b) => a.at - b.at || Number(isCamera(a.step)) - Number(isCamera(b.step)));
+  /** How it is once so many steps are over. */
+  const once = (count: number) => {
+    const begun = order.slice(0, count).map(({ step }) => step);
+    const state = afterAll(states, begun);
+    const moves = begun.filter((step) => isCamera(step) && step.seconds > 0).length;
+    const view = camera.moves[moves - 1]?.to ?? camera.from;
+    const isThere = state.seen.has(of);
+    return { isThere, isShown: isThere && !isPast(view, state, of, look) };
+  };
+  const first = once(0);
+  let was = first;
+  const changes: { at: number; opacity: number; duration: number; ease: string }[] = [];
+  for (const [i, { step, at }] of order.entries()) {
+    const now = once(i + 1);
+    if (now.isShown !== was.isShown) {
+      const { seconds, ease } = now.isThere && !was.isThere ? arrive : leave;
+      const duration = Math.min(seconds, step.seconds);
+      const isBack = now.isShown && was.isThere;
+      const from = isBack ? endOf(step) - duration : at;
+      // Gone again before it has come back: it stays away.
+      if (from <= (changes.at(-1)?.at ?? -1)) changes.pop();
+      else changes.push({ at: from, opacity: Number(now.isShown), duration, ease });
+    }
+    was = now;
+  }
+  return { first: first.isShown, changes };
+}
+
 /**
  * Of a scene of a script the page brings all that is known before it is written: where everything
  * stands at its start, the copies and the names. The calls of its writer move the outer group of a
@@ -225,17 +277,17 @@ interface Brought {
 function broughtTo(
   states: SceneStates,
   { things, follow }: { things: Shown[]; follow: Follow | undefined },
+  camera: Camera,
   stage: Stage,
   boxes: Map<string, Box>,
-  { motion }: Look,
+  look: Look,
 ): Brought {
   const { scene } = states;
-  const { arrive, leave } = motion;
+  const { motion } = look;
+  const { leave } = motion;
   const idOf = (id: string) => `${scene.id}-${id}`;
   const call = (how: 'set' | 'to', id: string, at: number, vars: object) =>
     `tl.${how}("#${id}", ${JSON.stringify(vars)}, ${show(scene.start + at, 3)});`;
-  const comesAt = (step: Step, id: string) =>
-    step.at + ('stagger' in step ? (step.stagger ?? 0) * thingsIn(step).indexOf(id) : 0);
 
   const drawn = things.map((one) => {
     const { id, kind, drawing, comes, transform, carried } = one;
@@ -256,36 +308,52 @@ function broughtTo(
   const names = scene.names.map(({ text, of }, i) => {
     // No id of a scene's own starts like this, so its writer cannot reach it.
     const id = `name-${scene.id}-${String(i + 1)}`;
-    for (const step of scene.steps) {
-      if (step.do === 'point-out') {
-        if (faintIn(states, step).includes(of)) {
-          calls.push(call('to', id, step.at, fadeOf(step, motion)));
-        }
-        continue;
-      }
-      const goes = step.do === 'leave';
-      const reaches =
-        step.do === 'copy'
-          ? step.as === of
-          : (goes || step.do === 'appear' || step.do === 'draw') && step.what.includes(of);
-      if (!reaches) continue;
-      const { seconds, ease } = goes ? leave : arrive;
-      const duration = Math.min(seconds, step.seconds);
-      calls.push(call('to', id, comesAt(step, of), { opacity: goes ? 0 : 1, duration, ease }));
+    const { first, changes } = showsOf(states, camera, of, look);
+    for (const [i, { at, ...vars }] of changes.entries()) {
+      // Of two calls that overlap the one that ends last would win.
+      const next = changes[i + 1]?.at ?? Infinity;
+      const duration = Number(show(Math.min(vars.duration, next - at), 3));
+      calls.push(call('to', id, at, { ...vars, duration }));
     }
-    const isThere = things.some((one) => one.id === of && !one.comes);
-    return `\n<p id="${id}" class="tag" data-part="${idOf(of)}"${isThere ? '' : ' style="opacity: 0"'}>${plain(text)}</p>`;
+    for (const step of scene.steps) {
+      if (step.do !== 'point-out' || !faintIn(states, step).includes(of)) continue;
+      const isShown = changes.findLast(({ at }) => at <= step.at)?.opacity ?? Number(first);
+      const changesMeanwhile = changes.some(({ at }) => at > step.at && at < endOf(step));
+      // It ends with the name in full sight.
+      if (isShown === 1 && !changesMeanwhile) {
+        calls.push(call('to', id, step.at, fadeOf(step, motion)));
+      }
+    }
+    return `\n<p id="${id}" class="tag" data-part="${idOf(of)}"${first ? '' : ' style="opacity: 0"'}>${plain(text)}</p>`;
   });
+  if (!isStill(camera)) {
+    const layers = `#camera-${scene.id}, #place-${scene.id} > svg`;
+    calls.push(...cameraCalls(camera, layers, scene.start, look));
+  }
   return { stage: drawn.join('\n'), names: names.join(''), calls: calls.join('\n'), follow };
 }
 
 function broughtBy(script: Script, look: Look, stage: Stage) {
+  const all = followed(script, look);
   const boxes = boxesOf(script, statesOf(script));
-  return followed(script, look).map(({ states, ...one }, i, all) => ({
-    scene: states.scene,
-    own: broughtTo(states, one, stage, boxes, look),
-    change: changeTo(states, all[i - 1]?.states, look),
-  }));
+  const cameras = camerasOf(
+    all.map(({ states }) => states),
+    look,
+  );
+  return all.map(({ states, ...one }, i) => {
+    const camera = cameras[i] ?? { from: WHOLE, near: undefined, moves: [] };
+    const before = all[i - 1]?.states;
+    const views = {
+      old: viewAt(cameras[i - 1] ?? camera, Infinity),
+      now: camera.from,
+    };
+    return {
+      scene: states.scene,
+      own: broughtTo(states, one, camera, stage, boxes, look),
+      change: changeTo(states, before, views, look),
+      near: !isStill(camera),
+    };
+  });
 }
 
 /** What each scene has on the page before its writer adds anything, by its id. */
@@ -394,6 +462,9 @@ function fixed(look: Look): string {
   return `@layer fixed {\n${rules.replace(/;/g, ' !important;')}\n}`;
 }
 
+/** The words of a scene, which always stand on their own (refusals.ts). */
+const WORDS = /<(\w+)\b[^>]*\bclass\s*=\s*["'][^"']*(?<![\w-])words(?![\w-])[^>]*>[\s\S]*?<\/\1>/;
+
 /** In a style attribute it would win even over the rules that no scene can change. */
 const IMPORTANT = /(?<=\sstyle=(?:"[^"]*|'[^']*))!\s*important/gi;
 
@@ -446,6 +517,8 @@ interface Part {
   /** Behind this scene alone, and moved with it. Without one it stands before the reel's backdrop. */
   place?: string | undefined;
   change?: Change | undefined;
+  /** All of it but the words, the names and the formula is in a layer that the camera moves. */
+  near?: boolean;
 }
 type Shot = Pick<ScriptScene, 'id' | 'start' | 'duration' | 'formula'>;
 
@@ -477,7 +550,7 @@ ${parts
 <div id="root" data-composition-id="main" data-start="0" data-duration="${show(seconds)}" ${size}>
 <div id="backdrop" data-layout-ignore><svg viewBox="${VIEW_BOX}">${ARROW_HEAD}${backdrop}</svg></div>
 ${parts
-  .map(({ scene, code, own, place }, i) => {
+  .map(({ scene, code, own, place, near }, i) => {
     const { from = 0 } = parts[i]?.change ?? {};
     const until = scene.duration + (parts[i + 1]?.change?.until ?? 0);
     const seen = `data-start="${show(scene.start + from)}" data-duration="${show(until - from)}"`;
@@ -485,14 +558,24 @@ ${parts
       place === undefined
         ? ''
         : // No id of a scene's own starts like this one, so its writer cannot reach it.
-          `<svg class="frame" id="place-${scene.id}" ${seen} data-layout-ignore style="overflow: hidden" viewBox="${VIEW_BOX}">${place}</svg>\n`;
+          `<div class="frame" id="place-${scene.id}" ${seen} data-layout-ignore style="overflow: hidden"><svg class="frame" viewBox="${VIEW_BOX}">${place}</svg></div>\n`;
+    const drawn = `<div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
+${own.stage}
+</svg></div>`;
+    const html = code.html.trim().replace(IMPORTANT, '');
+    const [words = ''] = WORDS.exec(html) ?? [];
+    const all = near
+      ? `<div class="frame" id="camera-${scene.id}" data-layout-allow-overflow>
+${drawn}
+${html.replace(words, '').trim()}
+</div>
+${words}`
+      : `${drawn}
+${html}`;
     // Beside another scene, what sticks out of one would lie on the other.
     const cut = place === undefined ? '' : ' style="overflow: clip"';
     return `${behind}<section class="clip" id="${scene.id}" ${seen} data-track-index="0"${cut}>
-<div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
-${own.stage}
-</svg></div>
-${code.html.trim().replace(IMPORTANT, '')}${own.names}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
+${all}${own.names}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
 </section>`;
   })
   .join('\n')}
@@ -536,7 +619,7 @@ export function joinPage(dir: string, script: Script, look: Look, stage: Stage):
     const { id } = one.scene;
     const file = path.join(dir, 'scenes', `${id}.json`);
     const code = sceneCode.parse(JSON.parse(readFileSync(file, 'utf8')));
-    if (!one.scene.in && !one.change && !all[i + 1]?.change) return { ...one, code };
+    if (!one.scene.in && !one.near && !one.change && !all[i + 1]?.change) return { ...one, code };
     const place = placeOf(stage, one.scene);
     return { ...one, code, place: renamed(place.svg, place.id, `place-${id}`) };
   });

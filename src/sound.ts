@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { WHOLE } from './camera.ts';
 import { childEnv } from './env.ts';
 import { FPS } from './frame.ts';
 import type { Look } from './page.ts';
@@ -25,6 +26,9 @@ export const EVENTS = [
   'copy',
   'turn',
   'travel',
+  'push',
+  'pull',
+  'shake',
   'row',
   'picture',
   'payoff',
@@ -93,7 +97,8 @@ function isAnother(before: SceneStates, { scene, moments }: SceneStates): boolea
  * a pull-out when the new picture is first seen, a cut at the start.
  */
 function changesAt(state: SceneStates, before: SceneStates, look: Look): number {
-  const change = changeTo(state, before, look);
+  // Its times are the same whatever the camera shows.
+  const change = changeTo(state, before, { old: WHOLE, now: WHOLE }, look);
   if (!change) return 0;
   return state.scene.way?.kind === 'slide' ? change.until / 2 : change.from;
 }

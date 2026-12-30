@@ -123,7 +123,7 @@ function noFlash(signs: string[]): void {
 }
 
 /** GSAP's own sums for its power eases, so that what the page moves keeps step with what GSAP does. */
-function easeOf(name: string): (part: number) => number {
+export function easeOf(name: string): (part: number) => number {
   const [, power, way] = /^power([1-4])\.(in|out|inOut)$/.exec(name) ?? [];
   if (!power)
     throw new Error(`the points cannot travel with the ease "${name}": give a power ease`);

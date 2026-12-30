@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { askJson, gaveUp } from './ask.ts';
+import { camerasOf, isCamera, nearAt } from './camera.ts';
 import { momentsOf } from './check.ts';
 import { BACKDROP } from './draw.ts';
 import { inChrome } from './chrome.ts';
@@ -48,7 +49,8 @@ export interface Glance {
 /**
  * The moments of a scene that are looked at, after HyperFrames' snapshotReview.ts. The other side of
  * a change of picture is the last still of the scene before. The main step is the one that goes
- * farthest, or the longest where nothing goes anywhere.
+ * farthest, or the longest where nothing goes anywhere; the camera's are none, and a still that
+ * would fall into the middle of one, where things are cut only in passing, is taken beside it.
  */
 export function glancesAt(
   one: SceneStates,
@@ -60,23 +62,39 @@ export function glancesAt(
   const lands = scene.start + landsAt(scene, look);
   const { afterStart, afterCut, duringStep, stillsApart } = checks;
   const [main] = scene.steps
-    .filter(({ seconds }) => seconds > 0)
+    .filter((step) => step.seconds > 0 && !isCamera(step))
     .map((step) => ({ step, way: wayOf(stateAt(one, step.at), step), long: endOf(step) - step.at }))
     .toSorted((a, b) => b.way - a.way || b.long - a.long);
+  const onTheWay = scene.steps
+    .filter((step) => step.do === 'push' || step.do === 'pull')
+    .map((step) => [scene.start + step.at, scene.start + endOf(step)]);
+  const beside = (at: number, from = lands, to = scene.start + scene.duration) => {
+    const sides = onTheWay.find(([begins = 0, ends = 0]) => at > begins && at < ends) ?? [];
+    const [nearest = at] = sides
+      .filter((one) => one > from && one <= to)
+      .toSorted((a, b) => Math.abs(a - at) - Math.abs(b - at));
+    return nearest;
+  };
   const shares = Array.from({ length: duringStep }, (_, i) => (i + 0.5) / duringStep);
   const small = [
-    { at: lands + afterStart, why: 'just after it starts' },
+    { at: beside(lands + afterStart), why: 'just after it starts' },
     ...(startsAnew(one, before) || lands > scene.start
-      ? [{ at: lands + afterCut, why: 'right after the change to another picture' }]
+      ? [{ at: beside(lands + afterCut), why: 'right after the change to another picture' }]
       : []),
     ...(main
-      ? shares.map((share) => ({
-          at: scene.start + main.step.at + share * main.long,
-          why: `on the way of its main movement (${main.step.reads})`,
-        }))
+      ? shares.map((share) => {
+          const from = scene.start + main.step.at;
+          return {
+            at: beside(from + share * main.long, from + 0.1 * main.long, from + 0.9 * main.long),
+            why: `on the way of its main movement (${main.step.reads})`,
+          };
+        })
       : []),
   ];
-  const all: Glance[] = momentsOf(scene, [0.6]).map((at) => ({ at, why: '' }));
+  const all: Glance[] = momentsOf(scene, [0.6]).map((at) => ({
+    at: show(beside(Number(at))),
+    why: '',
+  }));
   for (const { at, why } of small) {
     if (all.every((other) => Math.abs(Number(other.at) - at) > stillsApart - 0.001)) {
       all.push({ at: show(at), why });
@@ -158,8 +176,14 @@ export async function lookAtPage(options: {
 }): Promise<{ problems: LookFinding[]; stills: Stills }> {
   const { model, run, script, look, again, checks = DEFAULTS.checks, chrome } = options;
   const sentOf = (id: string) => again?.changed.find(({ scene }) => scene === id)?.sent;
-  const shown = statesOf(script)
-    .map((one, i, all) => ({ scene: one.scene, glances: glancesAt(one, all[i - 1], look, checks) }))
+  const all = statesOf(script);
+  const cameras = camerasOf(all, look);
+  const shown = all
+    .map((one, i) => ({
+      scene: one.scene,
+      camera: cameras[i],
+      glances: glancesAt(one, all[i - 1], look, checks),
+    }))
     .filter(({ scene: { id } }) => !again || sentOf(id));
   const glances = shown.flatMap((one) => one.glances);
   const stills = await takeStills(run.dir, glances, checks, chrome);
@@ -170,7 +194,7 @@ export async function lookAtPage(options: {
   const seen =
     checks.stranger && !again ? await askStranger(model, run, untold, checks.strangerLimit) : [];
 
-  const pictures = shown.flatMap(({ scene, glances }): ContentBlock[] => {
+  const pictures = shown.flatMap(({ scene, camera, glances }): ContentBlock[] => {
     const { id, start, says, text, main, names, steps } = scene;
     const sent = sentOf(id);
     const sentence = script.explanation[says - 1] ?? 'It only asks the question.';
@@ -190,7 +214,13 @@ export async function lookAtPage(options: {
       });
       read = Number(at) + 0.001;
       const reads = now.map((one) => `${show(start + one.at)} s: ${one.reads}`);
-      const before = [...(i === 0 ? lines : []), ...reads].join('\n');
+      const near = camera && nearAt(camera, Number(at) - start);
+      const meant = near
+        ? [
+            `The camera has gone near to ${near} here: what the edge or the words cut off is meant, and so are the names that are gone.`,
+          ]
+        : [];
+      const before = [...(i === 0 ? lines : []), ...reads, ...meant].join('\n');
       return [
         ...(before ? [{ type: 'text' as const, text: before }] : []),
         ...(why === '' ? still(`${id} at ${at} s, before`, again?.before.get(at)) : []),
