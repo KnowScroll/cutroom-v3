@@ -23,6 +23,7 @@ const request: ModelRequest = {
   messages: [{ role: 'user', content: 'hello' }],
 };
 const options = { apiKey: 'made-up-key', model: 'MiniMax-M3', maxInFlight: 4, retryWaits: [] };
+const COMMANDCODE = 'commandcode:deepseek/deepseek-v4.1-flash';
 
 void test('a call returns the text and the usage', async (t) => {
   const server = await startFakeModel((res) => {
@@ -79,6 +80,9 @@ void test('a busy service and a broken stream are tried again, a spent quota is 
     (res: ServerResponse) => {
       res.writeHead(429).end('usage limit exceeded (2056)');
     },
+    (res: ServerResponse) => {
+      res.writeHead(429).end("You've reached your 5-hour usage limit. Resets in 2h 41m");
+    },
   ];
   const server = await startFakeModel((res) => replies.shift()?.(res));
   t.after(server.close);
@@ -96,6 +100,11 @@ void test('a busy service and a broken stream are tried again, a spent quota is 
   assert.match(errors[1] ?? '', /the stream ended early/);
   assert.equal(errors[2], undefined);
   assert.equal(errors.length, 4);
+  const other = createModel({ ...options, model: COMMANDCODE, endpoint: server.url });
+  await assert.rejects(other(request), {
+    message: /out of quota: HTTP 429 .*5-hour/,
+    retryable: false,
+  });
 });
 
 void test('ten calls started together never exceed the limit in flight', async (t) => {
@@ -126,8 +135,8 @@ void test('ten calls started together never exceed the limit in flight', async (
 
 void test('the key stays out of the error, the log and a child environment', async (t) => {
   const envFile = path.join(dir, '.env');
-  writeFileSync(envFile, 'MINIMAX_API_KEY=made-up-secret-1234\n');
-  const apiKey = readApiKey(envFile, 'MINIMAX_API_KEY');
+  writeFileSync(envFile, 'COMMANDCODE_API_KEY=made-up-secret-1234\n');
+  const apiKey = readApiKey(envFile, 'COMMANDCODE_API_KEY');
   // A service that echoes the request's credentials back.
   const server = await startFakeModel((res, headers) => {
     res.writeHead(500).end(`bad credentials: ${headers.authorization ?? ''}`);
@@ -138,22 +147,28 @@ void test('the key stays out of the error, the log and a child environment', asy
     slug: 'x',
     brief: 'x',
     secondsAsked: 20,
-    model: 'MiniMax-M3',
+    model: COMMANDCODE,
   });
-  const model = createModel({ ...options, apiKey, endpoint: server.url, onCall: run.addCall });
+  const model = createModel({
+    ...options,
+    model: COMMANDCODE,
+    apiKey,
+    endpoint: server.url,
+    onCall: run.addCall,
+  });
 
   await assert.rejects(model(request), (e: Error) => {
     assert.match(e.message, /bad credentials: Bearer \[redacted\]/);
     return !e.message.includes(apiKey);
   });
   const log = readFileSync(path.join(run.dir, 'log.json'), 'utf8');
-  assert.match(log, /"error": "MiniMax plan: HTTP 500/);
+  assert.match(log, /"error": "Command Code plan: HTTP 500/);
   assert.ok(!log.includes(apiKey));
 
   const child = spawnSync(process.execPath, ['-p', 'JSON.stringify(process.env)'], {
     encoding: 'utf8',
     env: childEnv(
-      { MINIMAX_API_KEY: apiKey },
+      { COMMANDCODE_API_KEY: apiKey },
       { ...process.env, HF_TOKEN: apiKey, CUTROOM_ENV_FILE: envFile },
     ),
   });
@@ -178,17 +193,26 @@ void test('a model name gives its address, key name and auth header; an unknown 
       'ANTHROPIC_API_KEY',
       { 'x-api-key': 'k' },
     ],
+    [COMMANDCODE, 'https://api.commandcode.ai/provider/v1/messages', 'COMMANDCODE_API_KEY', bearer],
   ] as const;
   for (const [model, url, keyName, auth] of kinds) {
     const llm = resolveLlm(model);
     assert.deepEqual([llm.url, llm.keyName], [url, keyName]);
-    assert.deepEqual(llmHeaders(llm, 'k'), {
+    const {
+      'CommandCode-Session-Id': session,
+      'x-cmd-zdr': zdr,
+      ...headers
+    } = llmHeaders(llm, 'k');
+    assert.equal(zdr, model === COMMANDCODE ? '1' : undefined);
+    assert.equal(session !== undefined, model === COMMANDCODE);
+    assert.deepEqual(headers, {
       ...auth,
       'Content-Type': 'application/json',
       'anthropic-version': '2023-06-01',
     });
   }
   assert.throws(() => loadConfig({ CUTROOM_LLM_MODEL: 'gpt-9' }), /unknown model "gpt-9"/);
+  assert.throws(() => loadConfig({ CUTROOM_LLM_MODEL: COMMANDCODE }), /reads pictures/);
 });
 
 void test('CUTROOM_THINKING gives each step its level; an unknown step or level is refused', () => {
@@ -214,23 +238,33 @@ void test('CUTROOM_THINKING gives each step its level; an unknown step or level 
 
 void test('the level of a step reaches its request and the log', async (t) => {
   const sent: unknown[] = [];
-  const server = await startFakeModel((res, _headers, _url, body) => {
-    const { thinking, output_config: config } = JSON.parse(body) as Record<string, unknown>;
-    sent.push([thinking, config]);
+  const sessions: unknown[] = [];
+  const server = await startFakeModel((res, headers, _url, body) => {
+    const { model, thinking, output_config: config } = JSON.parse(body) as Record<string, unknown>;
+    sessions.push(headers['commandcode-session-id']);
+    sent.push([model, thinking, config]);
     sendAnswer(res, 'the answer');
   });
   t.after(server.close);
   const logged: string[] = [];
   const { thinking } = loadConfig({ CUTROOM_THINKING: 'fix=high' });
   const onCall = (entry: { thinking: string }) => logged.push(entry.thinking);
-  const model = createModel({ ...options, thinking, endpoint: server.url, onCall });
+  const model = createModel({
+    ...options,
+    model: COMMANDCODE,
+    thinking,
+    endpoint: server.url,
+    onCall,
+  });
 
   await model({ ...request, step: 'fix s2 again' });
   await model({ ...request, step: 'scene s2' });
   assert.deepEqual(sent, [
-    [{ type: 'adaptive' }, { effort: 'high' }],
-    [{ type: 'disabled' }, undefined],
+    ['deepseek/deepseek-v4.1-flash', { type: 'adaptive' }, { effort: 'high' }],
+    ['deepseek/deepseek-v4.1-flash', { type: 'disabled' }, undefined],
   ]);
+  assert.match(String(sessions[0]), /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.equal(sessions[1], sessions[0]);
   assert.deepEqual(logged, ['high', 'off']);
 });
 

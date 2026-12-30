@@ -1,8 +1,16 @@
 // Which service a model name means, what it costs and whether it reads pictures (design §9, D21).
-// Picker, prices and headers from cutroom-v2's engine/llm.mjs. All three speak the Anthropic
-// Messages format. A new model is one line in MODELS.
+// Picker, prices and headers from cutroom-v2's engine/llm.mjs; Command Code's from
+// commandcode.ai/docs/provider. All speak the Anthropic Messages format. A new model is one line in MODELS.
 
-export type Service = 'minimax' | 'openrouter' | 'anthropic';
+import { randomUUID } from 'node:crypto';
+
+export type Service = 'minimax' | 'openrouter' | 'anthropic' | 'commandcode';
+
+/** Marks a Command Code model, whose own id has a "/" as OpenRouter's do; cut off before the request. */
+const COMMANDCODE = 'commandcode:';
+
+// Command Code refuses a call without a session id. Random, one for each process, which is one run.
+const SESSION = randomUUID();
 
 interface Entry {
   /** USD per million tokens: input, cached input, output. */
@@ -23,6 +31,10 @@ export const MODELS: Readonly<Record<string, Entry>> = {
   // Prompts up to 100K tokens; longer ones cost 5 times this.
   'claude-haiku-5-5': { in: 0.1, cached: 0.01, out: 0.5, images: true },
   'claude-sonnet-5-6': { in: 2, cached: 0.1, out: 10, images: true },
+  // DeepSeek's peak price (01-04 and 06-10 UTC on weekdays), twice the other hours'. With
+  // x-cmd-zdr a dearer provider may serve the call (commandcode.ai/docs/resources/zdr).
+  // No picture has been read through Command Code yet.
+  'commandcode:deepseek/deepseek-v4.1-flash': { in: 0.3, cached: 0.006, out: 1.2, images: false },
 };
 
 const SERVICES = {
@@ -41,9 +53,20 @@ const SERVICES = {
     url: 'https://api.anthropic.com/v1/messages',
     keyName: 'ANTHROPIC_API_KEY',
   },
+  commandcode: {
+    label: 'Command Code',
+    url: 'https://api.commandcode.ai/provider/v1/messages',
+    keyName: 'COMMANDCODE_API_KEY',
+  },
 } as const;
 
-export type Llm = Entry & (typeof SERVICES)[Service] & { service: Service; model: string };
+export type Llm = Entry &
+  (typeof SERVICES)[Service] & {
+    service: Service;
+    model: string;
+    /** The model's name in the request. */
+    id: string;
+  };
 
 /** `setting` names where the model name came from, for the error message. */
 export function resolveLlm(model: string, setting = 'CUTROOM_LLM_MODEL'): Llm {
@@ -54,9 +77,11 @@ export function resolveLlm(model: string, setting = 'CUTROOM_LLM_MODEL'): Llm {
     );
   }
   let service: Service = 'minimax';
-  if (model.includes('/')) service = 'openrouter';
+  if (model.startsWith(COMMANDCODE)) service = 'commandcode';
+  else if (model.includes('/')) service = 'openrouter';
   else if (model.startsWith('claude-')) service = 'anthropic';
-  return { ...entry, ...SERVICES[service], service, model };
+  const id = service === 'commandcode' ? model.slice(COMMANDCODE.length) : model;
+  return { ...entry, ...SERVICES[service], service, model, id };
 }
 
 export function llmHeaders(llm: Llm, key: string): Record<string, string> {
@@ -64,5 +89,9 @@ export function llmHeaders(llm: Llm, key: string): Record<string, string> {
     ...(llm.service === 'anthropic' ? { 'x-api-key': key } : { Authorization: `Bearer ${key}` }),
     'Content-Type': 'application/json',
     'anthropic-version': '2023-06-01',
+    // x-cmd-zdr: no data kept and no training; the call fails where the provider behind cannot.
+    ...(llm.service === 'commandcode'
+      ? { 'CommandCode-Session-Id': SESSION, 'x-cmd-zdr': '1' }
+      : {}),
   };
 }

@@ -191,7 +191,7 @@ function body(llm: Llm, request: ModelRequest, effort: Level): object {
     maxTokens += 8000;
   }
   return {
-    model: llm.model,
+    model: llm.id,
     max_tokens: maxTokens,
     ...(effort === 'off'
       ? { thinking: { type: 'disabled' } }
@@ -312,6 +312,11 @@ export function createModel(options: {
       }
       // MiniMax's own code, in a 429 like any other: the plan's quota takes hours to come back.
       if (llm.service === 'minimax' && /\b2056\b/.test(detail)) {
+        retryable = false;
+        detail = `out of quota: ${detail.replace(' (can be retried)', '')}`;
+      }
+      // Command Code's words for a used-up 5-hour or longer window (docs/resources/usage-limits).
+      if (llm.service === 'commandcode' && /reached your \S+ usage limit/i.test(detail)) {
         retryable = false;
         detail = `out of quota: ${detail.replace(' (can be retried)', '')}`;
       }
