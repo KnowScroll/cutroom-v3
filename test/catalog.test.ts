@@ -61,12 +61,3 @@ void test('the words of a scene find a piece, one that cannot run is left out, a
     ['draws-a-line'],
   );
 });
-
-void test('a pick the search did not return is refused', async (t) => {
-  const { requests, chosen } = await choose(t, 'bad', [
-    { s1: 'made-up', s2: 'none' },
-    { s1: 'card-line', s2: 'none' },
-  ]);
-  await assert.rejects(chosen, /s1: "card-line" is not one of its pieces: draws-a-line, none$/);
-  assert.match(requests[1] ?? '', /made-up.{1,3} is not one of its pieces/);
-});

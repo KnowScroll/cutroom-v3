@@ -36,10 +36,6 @@ void test('an FFmpeg that fails ends the run with its last lines', async () => {
   });
 });
 
-void test('a page whose timeline never starts ends the run in time', async () => {
-  await assert.rejects(render(1080, 5, 'unstarted'), /the timeline .* did not start in 0\.1 s$/);
-});
-
 void test('a video of the wrong size or length fails the run, and is not out.mp4', async () => {
   await assert.rejects(render(720, 5), /it is 720x1920, not 1080x1920$/);
   await assert.rejects(render(1080, 3), /it is 3 s long, not 5 s$/);

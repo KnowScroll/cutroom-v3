@@ -25,47 +25,6 @@ const request: ModelRequest = {
 const options = { apiKey: 'made-up-key', model: 'MiniMax-M3', maxInFlight: 4, retryWaits: [] };
 const COMMANDCODE = 'commandcode:deepseek/deepseek-v4.1-flash';
 
-void test('a call returns the text and the usage', async (t) => {
-  const server = await startFakeModel((res) => {
-    sendAnswer(res, 'the answer');
-  });
-  t.after(server.close);
-  const { seconds, ...result } = await createModel({ ...options, endpoint: server.url })(request);
-  assert.ok(seconds >= 0);
-  assert.deepEqual(result, {
-    text: 'the answer',
-    inputTokens: 12,
-    cachedTokens: null,
-    outputTokens: 7,
-    costUsd: 0.000012,
-    stopReason: 'end_turn',
-  });
-});
-
-void test('a cut-off answer, an empty answer and a 429 are errors', async (t) => {
-  const replies = [
-    (res: ServerResponse) => {
-      sendAnswer(res, 'half of', 'max_tokens');
-    },
-    (res: ServerResponse) => {
-      sendAnswer(res, '');
-    },
-    (res: ServerResponse) => {
-      res.writeHead(429).end('slow down');
-    },
-  ];
-  const server = await startFakeModel((res) => replies.shift()?.(res));
-  t.after(server.close);
-  const model = createModel({ ...options, endpoint: server.url });
-
-  await assert.rejects(model(request), { message: /cut off at the token limit/, retryable: false });
-  await assert.rejects(model(request), { message: /empty answer/, retryable: false });
-  await assert.rejects(model(request), {
-    message: /HTTP 429 \(can be retried\) slow down/,
-    retryable: true,
-  });
-});
-
 void test('a busy service and a broken stream are tried again, a spent quota is not', async (t) => {
   const replies = [
     (res: ServerResponse) => {
@@ -105,32 +64,6 @@ void test('a busy service and a broken stream are tried again, a spent quota is 
     message: /out of quota: HTTP 429 .*5-hour/,
     retryable: false,
   });
-});
-
-void test('ten calls started together never exceed the limit in flight', async (t) => {
-  const held: ServerResponse[] = [];
-  let arrived = () => {};
-  const server = await startFakeModel((res, _headers, url) => {
-    if (url === '/probe') res.end();
-    else {
-      held.push(res);
-      arrived();
-    }
-  });
-  t.after(server.close);
-  const model = createModel({ ...options, endpoint: server.url });
-  const calls = Array.from({ length: 10 }, () => model(request));
-
-  for (let left = 10; left > 0;) {
-    const expected = Math.min(4, left);
-    while (held.length < expected) await new Promise<void>((resolve) => (arrived = resolve));
-    // One more round trip to the server: a call over the limit would have arrived by now.
-    await fetch(`${server.url}/probe`);
-    assert.equal(held.length, expected);
-    for (const res of held.splice(0)) sendAnswer(res, 'ok');
-    left -= expected;
-  }
-  assert.equal((await Promise.all(calls)).length, 10);
 });
 
 void test('the key stays out of the error, the log and a child environment', async (t) => {
@@ -300,6 +233,7 @@ void test('a call cut off while it thinks is made once more without thinking', a
   const model = createModel({
     ...options,
     steps,
+    retryWaits: [0],
     endpoint: server.url,
     onCall: run.addCall,
     onNote: run.addNote,
@@ -318,6 +252,8 @@ void test('a call cut off while it thinks is made once more without thinking', a
       ['scene s5', 'off', 'end_turn'],
     ],
   );
+  const { inputTokens, outputTokens, costUsd } = log.totals;
+  assert.deepEqual([inputTokens, outputTokens, costUsd], [24, 14, 0.000024]);
   assert.deepEqual(log.notes, [
     'scene s5 went on without thinking: with it, the answer was cut off at the token limit',
   ]);

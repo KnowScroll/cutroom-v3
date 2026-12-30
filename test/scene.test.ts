@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
-import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
+import { joinPage, readLook, type SceneCode, type Stage } from '../src/page.ts';
 import { colourFindings, drawingFindings, pictureFindings } from '../src/picture.ts';
 import { drawStage, writeScene, writeScenes } from '../src/scene.ts';
 import { statesOf } from '../src/states.ts';
@@ -63,7 +63,8 @@ async function setUp(
   const model = createModel({
     apiKey: 'made-up-key',
     model: 'MiniMax-M3',
-    maxInFlight: 4,
+    // More than MiniMax ever gets.
+    maxInFlight: 10,
     endpoint: server.url,
   });
   return { url: server.url, options: { model, run, script, look, stage } };
@@ -80,12 +81,16 @@ void test('six scenes are asked for together, four at a time, and joined into on
     }
   });
   const written = writeScenes({ ...options, pieces: new Map() });
-  for (const expected of [4, 2]) {
+  for (const expected of [4, 4, 4, 3, 2, 1]) {
     while (held.length < expected) await new Promise<void>((resolve) => (arrived = resolve));
     // One more round trip to the server: a call over the limit would have arrived by now.
     await fetch(`${url}/probe`);
     assert.equal(held.length, expected);
-    for (const [id, res] of held.splice(0)) sendAnswer(res, answerOf(sceneOf(ids.indexOf(id))));
+    for (const [id, res] of held.splice(0, 1)) {
+      const code = sceneOf(ids.indexOf(id));
+      const js = code.js.replace('{ x: 9,', '{ x: 9, overwrite: "auto",');
+      sendAnswer(res, answerOf({ ...code, js }));
+    }
   }
   await written;
 
@@ -95,6 +100,8 @@ void test('six scenes are asked for together, four at a time, and joined into on
     `${sceneOf(1).html}\n<p id="name-s2-1" class="tag" data-part="s2-thing">a name</p>\n<p class="formula">a &lt; b</p>\n</section>`,
   ]);
   assert.equal(page.match(/gsap\.timeline\(/g)?.length, 1);
+  // The page runs its timeline more than once, so no call may take another away.
+  assert.equal(page.match(/overwrite: false/g)?.length, 6);
   assert.match(page, /window\.__timelines\["main"\] = tl;/);
   const sections = [...page.matchAll(/<section class="clip" id="(\w+)" data-start="(\d+)"/g)];
   assert.deepEqual(
@@ -328,40 +335,6 @@ void test('a name, a thing of the page and an empty place are out of reach of a 
       return true;
     });
   }
-});
-
-void test('a scene written again changes only its own part of the page', async (t) => {
-  const before = sceneOf(1);
-  const now = {
-    ...before,
-    html: `${before.html}<b id="s2-new">New</b>`,
-    css: '.s2-new { top: 0; }',
-    js: before.js.replace('{ x: 9,', '{ x: 9, overwrite: "auto",'),
-  };
-  // The page runs its timeline more than once, so no call may take another away.
-  const kept = now.js.replace('"auto"', 'false');
-  const requests: string[] = [];
-  const { options } = await setUp(t, 'again', (res, body) => {
-    requests.push(body);
-    sendAnswer(res, answerOf(now));
-  });
-  const { dir: folder } = options.run;
-  for (const i of ids.keys()) saveScene(folder, sceneOf(i));
-  const first = joinPage(folder, script, look, stage);
-
-  const [, one] = states;
-  assert.ok(one);
-  const fix = { code: before, findings: ['s2: the words are too small'] };
-  await writeScene({ ...options, states: one, fix });
-  assert.match(requests[0] ?? '', /s2: the words are too small/);
-  const second = joinPage(folder, script, look, stage);
-  const expected = [
-    [before.html, now.html],
-    [before.css, now.css],
-    [before.js, kept],
-  ].reduce((page, [from = '', to = '']) => page.replace(from, to), first);
-  assert.equal(second, expected);
-  assert.notEqual(second, first);
 });
 
 void test('what a scene hides, repeats or turns around the wrong point is found in its code', () => {

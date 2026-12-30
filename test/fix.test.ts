@@ -94,7 +94,7 @@ async function setUp(
 }
 
 void test('a finding in one scene is one new call, and the other scenes stay as they are', async (t) => {
-  const marks = { s1: 'crossing', s3: 'unreadable' };
+  const marks = { s1: 'crossing', s2: 'glimpse', s3: 'unreadable' };
   const { page, requests, saved, log } = await setUp(t, 'one', marks, (id) =>
     answerOf(sceneOf(id)),
   );
@@ -115,20 +115,6 @@ void test('a finding in one scene is one new call, and the other scenes stay as 
 
 const sheet =
   '<svg class="frame" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="var(--paper)"/></svg>';
-
-void test('what one moment shows passes, and what lasts is an error', async (t) => {
-  const marks = { s1: 'glimpse', s2: 'crossing', s3: 'overflow', s4: 'cut' };
-  const { page } = await setUp(t, 'lasting', marks, () => '');
-  const found = await page.check();
-  assert.deepEqual(
-    found.map(({ where, severity, sent }) => [where, severity, sent]),
-    [
-      ['s3', 'error', true],
-      ['s2', 'warning', false],
-      ['s4', 'warning', true],
-    ],
-  );
-});
 
 void test('an error in the script of the page is reported', async (t) => {
   const { page } = await setUp(t, 'throws', { s2: 'throws' }, () => '');
@@ -372,30 +358,13 @@ void test('a stage drawn again that spoils the scenes loses to the one before', 
   assert.equal(log().scenes['stage']?.end, 'as written');
 });
 
-void test('plain cards that stand in for scenes with errors are no broken timeline', async (t) => {
-  // Half of a reel that is checked in two halves.
-  const marks = { s1: 'broken', s2: 'broken', s3: 'broken' };
-  const reel = scriptOf(6);
-  const { page, requests, log } = await setUp(
-    t,
-    'cards',
-    marks,
-    (id) => answerOf(sceneOf(id)),
-    'thing-mark',
-    reel,
-  );
-  await page.fix();
-  assert.equal(requests.length, 3);
-  assert.deepEqual(
-    Object.values(log().scenes).map(({ end }) => end),
-    ['fixed', 'fixed', 'fixed'],
-  );
-});
-
 void test('every scene of a long reel is measured', async () => {
   const many = Array.from({ length: 10 }, (_, i) => `s${String(i + 1)}`);
   const long = scriptOf(10);
-  const scenes = new Map(many.map((id) => [id, { ...sceneOf(id, 'unreadable'), js: '' }]));
+  // The second half of the reel stands still, as plain cards do.
+  const scenes = new Map(
+    many.map((id, i) => [id, { ...sceneOf(id, 'unreadable'), ...(i < 5 ? {} : { js: '' }) }]),
+  );
   for (const code of scenes.values()) saveScene(dir, code);
   const stage = { backdrop: '', things: [{ id: 'thing', svg: drawing('thing-mark') }] };
   joinPage(dir, long, readLook(), stage);
