@@ -21,7 +21,7 @@ Scenes
    - `{ "kind": "carry", "to": "boy" }`: he is in both and stays in sight while the world around him changes.
    - `{ "kind": "slide", "side": "right" }`: to the place beside it.
    - `{ "kind": "cut" }`: at once. At most {{cuts}}% of these changes are cuts.
-   - For this reel there are only these kinds: {{ways}}.
+   - For this reel there are only these kinds: {{ways}}. Not every picture comes in the same way: use {{fewestWays}} to {{mostWays}} of them, and with fewer changes than that a kind of its own for each.
 7. `main`: the one that the scene is about. It is seen at the end.
 8. One scene has `"biggest": true`: the largest and clearest moment, where the cause is seen to work. It lies {{biggestFrom}} to {{biggestTo}}% into the reel, and few are in it.
 9. Someone of the first scene is there again in the last one, and has the answer.

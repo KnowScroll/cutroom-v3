@@ -83,6 +83,9 @@ export interface StorySettings {
   ways: (typeof WAYS)[number][];
   /** The share of the changes of picture that may be plain cuts: HyperFrames' third (motion.md). */
   cuts: number;
+  /** Kinds of change in a reel that has so many changes: HyperFrames' 3 to 5 (motion.md). */
+  fewestWays: number;
+  mostWays: number;
   /** Where in the reel the middle of its biggest scene lies, 1 being the end (story.md, "Beats"). */
   biggestFrom: number;
   biggestTo: number;
@@ -271,6 +274,8 @@ export const DEFAULTS: {
       biggestStill: 2,
       ways: ['cut', 'slide', 'dive', 'pull-out', 'open', 'carry'],
       cuts: 0.34,
+      fewestWays: 3,
+      mostWays: 5,
       biggestFrom: 0.6,
       biggestTo: 0.8,
     },
@@ -465,8 +470,13 @@ const fileShape = closed({
       mostSteps: some,
       wordsALine: some,
       biggestStill: span,
-      ways: z.array(z.enum(WAYS)).refine((ways) => ways.includes('slide'), 'it needs "slide"'),
+      ways: z
+        .array(z.enum(WAYS))
+        .refine((ways) => ways.includes('slide'), 'it needs "slide"')
+        .refine((ways) => new Set(ways).size === ways.length, 'it names a kind twice'),
       cuts: share,
+      fewestWays: some,
+      mostWays: some,
       biggestFrom: share,
       biggestTo: share,
     }),
@@ -747,6 +757,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file?: string):
   }
   if (reel.story.biggestFrom > reel.story.biggestTo) {
     throw new Error('Bad settings: reel.story.biggestFrom is more than reel.story.biggestTo');
+  }
+  if (reel.story.fewestWays > reel.story.mostWays) {
+    throw new Error('Bad settings: reel.story.fewestWays is more than reel.story.mostWays');
   }
   if (reel.diagram.steps > reel.diagram.mostSteps) {
     throw new Error('Bad settings: reel.diagram.steps is more than reel.diagram.mostSteps');

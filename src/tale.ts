@@ -398,6 +398,8 @@ export async function makeStory(
         ...{ mostCast: story.mostCast, mostPlaces: story.mostPlaces },
         ...{ mostMoods: look.drawing.moods },
         ...{ mostOnGround: story.mostOnGround, ways: story.ways.join(', ') },
+        fewestWays: Math.min(story.fewestWays, story.ways.length),
+        mostWays: Math.min(story.mostWays, story.ways.length),
         ...{ biggestFrom: percent(story.biggestFrom), biggestTo: percent(story.biggestTo) },
       }),
       messages: [{ role: 'user', content: `Brief: ${brief}\n\n${json({ facts, storyline })}` }],

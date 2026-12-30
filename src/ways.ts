@@ -85,6 +85,20 @@ export function whyNot(way: Way, before: Set<string>, now: Set<string>): string 
   return isNow && !now.has(to) ? `"${to}" is not seen at its start` : undefined;
 }
 
+/** What was used least often until now; of several the first. */
+export function rarest<T>(some: T[], used: T[]): T {
+  const times = (one: T) => used.filter((other) => other === one).length;
+  return some.reduce((best, one) => (times(one) < times(best) ? one : best));
+}
+/** A slide, which can stand in for any other way: not from the side of the way before or after it. */
+export function slideBetween(before: Way[], next: Way | null | undefined): Way {
+  const sidesOf = (ways: (Way | null | undefined)[]) =>
+    ways.flatMap((one) => (one?.kind === 'slide' ? [one.side] : []));
+  const beside = sidesOf([before.at(-1), next]);
+  const free = (['right', 'left', 'up', 'down'] as const).filter((side) => !beside.includes(side));
+  return { kind: 'slide', side: rarest(free, sidesOf(before)) };
+}
+
 /** The scenes whose way cannot be taken, by their ids, and why. */
 export function wrongWays(all: SceneStates[]): Map<string, string> {
   const found = new Map<string, string>();
@@ -106,14 +120,21 @@ export function wrongWays(all: SceneStates[]): Map<string, string> {
 export function withWays(script: Script): { script: Script; notes: string[] } {
   const wrong = wrongWays(statesOf(script));
   const notes: string[] = [];
-  const scenes = script.scenes.map((scene, i) => {
+  const taken: Way[] = [];
+  const scenes = script.scenes.map((scene, i, all) => {
     const why = wrong.get(scene.id);
-    if (!why || !scene.way) return scene;
+    if (!why || !scene.way) {
+      if (scene.way) taken.push(scene.way);
+      return scene;
+    }
     const slides = i > 0 && scene.first;
     notes.push(
       `${scene.id}: its way in, "${scene.way.kind}", ${slides ? 'became a "slide"' : 'was left out'}: ${why}`,
     );
-    return { ...scene, way: slides ? ({ kind: 'slide', side: 'right' } as const) : undefined };
+    if (!slides) return { ...scene, way: undefined };
+    const way = slideBetween(taken, all.slice(i + 1).find(({ first }) => first)?.way);
+    taken.push(way);
+    return { ...scene, way };
   });
   return { script: { ...script, scenes }, notes };
 }

@@ -16,7 +16,7 @@ import {
   type Stand,
 } from './stand.ts';
 import type { Plan, PlanScene, Standings } from './tale.ts';
-import { landsAt, whyNot } from './ways.ts';
+import { landsAt, rarest, slideBetween, whyNot } from './ways.ts';
 
 /** What a story is held to: src/config.ts has the reason of each number. */
 export interface Limits extends StorySettings, CheckSettings {
@@ -294,8 +294,26 @@ export function planFindings(
     say(undefined, 'Nobody of the beginning is there at the end.', exact, 'most');
   }
 
+  const { plan: settled, notes } = withWays(plan, limits);
+  const changes = settled.scenes.flatMap(({ way }) => way?.kind ?? []);
+  const kinds = new Set(changes);
+  const mayCut = Math.floor(limits.cuts * changes.length) > 0;
+  const allowed = limits.ways.filter((kind) => kind !== 'cut' || mayCut);
+  const fewest = Math.min(limits.fewestWays, allowed.length, changes.length);
+  if (kinds.size < fewest || kinds.size > limits.mostWays) {
+    const wanted =
+      kinds.size < fewest ? `take ${String(fewest)}` : `take at most ${String(limits.mostWays)}`;
+    const exact = `new pictures come in by ${changes.join(', ')}: ${wanted} different kinds of "way", each caused by something that is seen there${notes.map((note) => `; ${note}`).join('')}`;
+    say(
+      undefined,
+      'New pictures come in too much alike, or each in a way of its own.',
+      exact,
+      'small',
+    );
+  }
+
   // Where the biggest scene lies, by the seconds that code gives, which are not known to the writer.
-  const long = secondsFor(withWays(plan, limits).plan, { seconds, look, limits });
+  const long = secondsFor(settled, { seconds, look, limits });
   const middles = long.map(
     (one, i) => (long.slice(0, i).reduce((a, b) => a + b, 0) + one / 2) / seconds,
   );
@@ -378,7 +396,7 @@ export function secondsFor(
 /**
  * The plan with a way to every new picture that can be done, and what was changed for it. That is
  * not worth a call: where one is missing, or is one plain cut too many, somebody who is in both
- * pictures is carried over, or else the new one slides in.
+ * pictures is carried over, or the new one slides in, whichever there was less of before.
  */
 export function withWays(
   plan: Plan,
@@ -388,7 +406,8 @@ export function withWays(
   const starts = startsOf(plan.scenes);
   const changes = plan.scenes.filter(({ first }, i) => i > 0 && first).length;
   let left = Math.floor(cuts * changes);
-  const scenes = plan.scenes.map((scene, i) => {
+  const taken: Way[] = [];
+  const scenes = plan.scenes.map((scene, i, all) => {
     const say = (what: string) => notes.push(`s${String(i + 1)}: ${what}`);
     const { way, ...withoutWay } = scene;
     if (i === 0 || !scene.first) {
@@ -404,11 +423,16 @@ export function withWays(
     const why = way ? whyNotBy(way) : 'the script gave none';
     if (why === undefined && (way?.kind !== 'cut' || left > 0)) {
       if (way?.kind === 'cut') left -= 1;
+      if (way) taken.push(way);
       return scene;
     }
     const both = [scene.main, ...now].find((one) => before.has(one) && now.has(one));
     const carried: Way | undefined = both ? { kind: 'carry', to: both } : undefined;
-    const other: Way = carried && !whyNotBy(carried) ? carried : { kind: 'slide', side: 'right' };
+    const slide = slideBetween(taken, all.slice(i + 1).find(({ first }) => first)?.way);
+    const used = taken.map(({ kind }) => kind);
+    const isCarried = carried && !whyNotBy(carried) && rarest(['carry', 'slide'], used) === 'carry';
+    const other = isCarried ? carried : slide;
+    taken.push(other);
     say(`its way in is "${other.kind}": ${why ?? 'there were too many plain cuts'}`);
     return { ...scene, way: other };
   });

@@ -12,8 +12,8 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 166 | 85 | 67 | 14 | 0 |
-| STARTED | 15 | 10 | 5 | 0 | 0 |
+| TAKEN | 170 | 89 | 67 | 14 | 0 |
+| STARTED | 11 | 6 | 5 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
 | IN NAME ONLY | 16 | 6 | 8 | 2 | 0 |
 | LEFT OUT | 104 | 11 | 31 | 31 | 31 |
@@ -23,10 +23,10 @@ By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 166 | 85 | 67 | 14 | 0 |
+| done | 170 | 89 | 67 | 14 | 0 |
 | #37 | 6 | 1 | 4 | 1 | 0 |
 | #47 | 1 | 1 | 0 | 0 | 0 |
-| #50 | 28 | 12 | 15 | 1 | 0 |
+| #50 | 24 | 8 | 15 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
@@ -98,7 +98,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S37 | Voice only when asked; the screen never repeats the sentence | story:89 | LEFT OUT | LOW | silent today | later: plan 7 to 9 |
 | S38 | Brand mark, end card, call to action | story:93, launch:35-37 | LEFT OUT | does not apply | design §7: brand | not for us: brand |
 | S39 | The accent is rationed: one word, the payoff | story:93, spec:15 | LEFT OUT | LOW | owner, run 13: a colour for each role | not for us: a colour for each role (owner, run 13) |
-| S40 | A tell: every scene enters the same way | story:99 | STARTED | HIGH | in a story each new picture has a `way`; nothing asks yet that they differ | #50 |
+| S40 | A tell: every scene enters the same way | story:99 | TAKEN | HIGH | in a story each new picture has a `way`; 3 kinds at least, or all different, is asked for, and goes back only along with something else; a slide that code puts in comes from another side than those beside it | done |
 | S41 | A tell: floating cards that stand in for a scene | story:100 | IN NAME ONLY | MEDIUM | none given | #53 |
 | S42 | A tell: titles that move after they land | story:101 | TAKEN | MEDIUM |  | done |
 | S43 | After the first render name each default it shows and ban it for this film | story:103, spec:64 | LEFT OUT | MEDIUM | none given | #53 |
@@ -250,7 +250,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | A12 | Contrast speeds; movement inside short shots | motion:30, vertical:23 | LEFT OUT | MEDIUM | owner: too fast; holds for length only | #50 |
 | A13 | Movement may go on: the thing working, a character acting | motion:31 | TAKEN | MEDIUM |  | done |
 | A14 | No pulse, float, drift or late slow push | motion:32 | TAKEN | MEDIUM |  | done |
-| A15 | Not every scene enters the same way | motion:32 | STARTED | HIGH | same as S40 | #50 |
+| A15 | Not every scene enters the same way | motion:32 | TAKEN | HIGH | same as S40 | done |
 | A16 | Second movements travel 50-70% as far, 100-200 ms later | spec:44 | LEFT OUT | MEDIUM | clarity; does not hold for followers | #50 |
 | A17 | One main movement a shot | spec:44 | TAKEN | HIGH |  | done |
 | A18 | Something new every 2-4 s | spec:47 | TAKEN | MEDIUM | measured on the script only (D8) | done |
@@ -277,7 +277,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B7 | Words leave in 0.13-0.25 s, blurred or with the scene's move | motion:28 | TAKEN | MEDIUM | in 0.15 s, or with a slide; where the picture goes on they are swapped (B20) | done |
 | B8 | Title 4-9% of the height, one word in the accent | motion:29 | TAKEN | MEDIUM | the writer of the words may set one word of a line between stars, a drawing has it as `strong`; the page gives it its colour | done |
 | B9 | Hero words fill 60-90% of the width | motion:29 | LEFT OUT | LOW | none | #53 |
-| B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | STARTED | HIGH | in a story: six kinds (`reel.story.ways`), each out of or into something that is seen; how many of them a reel has is not asked | #50 |
+| B10 | 3-5 kinds of transition, each caused by something on screen | motion:36 | TAKEN | HIGH | in a story: 3 to 5 (`reel.story.fewestWays`, `mostWays`) of six kinds (`ways`) are asked for, as in S40; each is out of or into something that is seen | done |
 | B11 | At most a third of the seams are hard cuts | motion:36 | TAKEN | HIGH | in a story: `reel.story.cuts`, a third; code turns what is over it into another way | done |
 | B12 | Zoom through an object into the next picture | motion:40 | TAKEN | HIGH | in a story: `dive` | done |
 | B13 | Object grows and becomes the world | motion:41 | TAKEN | HIGH | in a story: `open`, a circle out of the thing | done |
@@ -444,5 +444,5 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | I4 | 48 movement recipes (3 used) | animation rules (v0.8.34) | LEFT OUT | MEDIUM | none for the other 45 | #50 |
 | I5 | 22 blueprints of proven shots | blueprints-index (v0.8.34) | STARTED | MEDIUM | none a diagram; for stories see S134 | #50 |
 | I6 | Matched cuts; every scene has a transition | transitions-overview:19-21 (v0.8.34) | TAKEN | HIGH | same as B10 and B21 | done |
-| I7 | 2 or 3 kinds of transition from a fixed list, repeated | faceless-explainer (v0.8.34) | STARTED | HIGH | the fixed list is `reel.story.ways`; how many of them a reel has is as in B10, which is newer | #50 |
+| I7 | 2 or 3 kinds of transition from a fixed list, repeated | faceless-explainer (v0.8.34) | TAKEN | HIGH | the fixed list is `reel.story.ways`; how many of them a reel has is as in B10, which is newer | done |
 | I8 | A worker gets only the recipes its scene names | faceless-explainer (v0.8.34) | TAKEN | MEDIUM |  | done |

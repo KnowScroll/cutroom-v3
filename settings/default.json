@@ -58,6 +58,8 @@
       "biggestStill": 2,
       "ways": ["cut", "slide", "dive", "pull-out", "open", "carry"],
       "cuts": 0.34,
+      "fewestWays": 3,
+      "mostWays": 5,
       "biggestFrom": 0.6,
       "biggestTo": 0.8
     },

@@ -60,6 +60,10 @@ const WRONG: [Changes, RegExp][] = [
   [{ 'scenes.2.last.cook-1.mood': 'sad' }, /"cook-1" in "last" needs one of its moods: "hungry"/],
   [{ 'scenes.4.first': undefined }, /s5: it is in another place than the scene before, so it/],
   [{ 'scenes.3.says': 2 }, /no scene says sentence 3 of the explanation/],
+  [
+    { 'scenes.4.way': { kind: 'dive', to: 'bubble' } },
+    /new pictures come in by dive, dive: take 2 /,
+  ],
   [{ 'scenes.4.last': { dough: { at: 'table', mood: 'risen' } } }, /s5: its main one, "boy"/],
   [{ 'scenes.3.biggest': false, 'scenes.1.biggest': true }, /s2: "biggest" is \d+% into the reel/],
   [
