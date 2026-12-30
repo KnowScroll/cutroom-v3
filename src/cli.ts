@@ -3,7 +3,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { choosePieces } from './catalog.ts';
-import { loadConfig, type Config } from './config.ts';
+import { loadConfig, secondsSchema, type Config } from './config.ts';
 import { lookAndFix, pageFixer } from './fix.ts';
 import { createRun, openRun, secondsSince, slugify, type Run } from './job.ts';
 import { createModels } from './model.ts';
@@ -18,9 +18,9 @@ import { sketchScript } from './sketch.ts';
 const usage = `cutroom: turn a request into a vertical reel
 
 Usage:
-  node src/cli.ts make "<brief>" [--name <slug>] [--seconds 20]
+  node src/cli.ts make "<brief>" [--name <slug>] [--seconds 20] [--settings <file>]
   node src/cli.ts make --plan <plan.json> [--name <slug>]
-  node src/cli.ts script "<brief>" [--name <slug>] [--seconds 20]
+  node src/cli.ts script "<brief>" [--name <slug>] [--seconds 20] [--settings <file>]
   node src/cli.ts script --plan <plan.json>
   node src/cli.ts render <run folder>
   node src/cli.ts [--help]
@@ -30,6 +30,10 @@ writes the scenes and joins them into index.html, in a run folder under var/runs
 page, has a model look at it, and sends what is wrong back to the writer of that scene. The model
 looks once more at the scenes that this changed, and what a fix made worse goes back once. Then it
 renders the page to out.mp4 and checks the video.
+
+The settings, such as the model and the thinking of each step, the length of the reel and how often
+an answer goes back, come from the JSON file that --settings or CUTROOM_SETTINGS names; what it does
+not say has its default. settings/default.json shows all of them. A CUTROOM_ variable wins over it.
 
 CUTROOM_WRITER=reel has one model call draw the stage and write all scenes; the default, scenes, is
 a call for each. Either way only what is wrong is written again. --plan takes a script that is there
@@ -44,7 +48,7 @@ render makes the video of a run again from its index.html. It calls no model.
 
 class UsageError extends Error {}
 
-const secondsAsked = z.coerce.number().min(5).max(90);
+const secondsAsked = z.coerce.number().pipe(secondsSchema);
 
 const say = (line: string) => process.stdout.write(`${line}\n`);
 
@@ -56,7 +60,8 @@ function readArgs(args: string[]) {
       allowPositionals: true,
       options: {
         name: { type: 'string' },
-        seconds: { type: 'string', default: '20' },
+        seconds: { type: 'string' },
+        settings: { type: 'string' },
         plan: { type: 'string' },
       },
     });
@@ -64,7 +69,7 @@ function readArgs(args: string[]) {
     throw new UsageError(e instanceof Error ? e.message : String(e));
   }
   const { values, positionals } = parsed;
-  const seconds = secondsAsked.safeParse(values.seconds);
+  const seconds = secondsAsked.optional().safeParse(values.seconds);
   if (!seconds.success) throw new UsageError('--seconds must be a number from 5 to 90');
   return { ...values, brief: positionals.join(' ').trim(), seconds: seconds.data };
 }
@@ -87,15 +92,30 @@ const modelsFor = (config: Config, run: () => Run) =>
     },
   );
 
-/** Reads `--plan` and says what the reel is about, before there is a run folder. */
+/** Reads the settings and `--plan`, and says what the reel is about, before there is a run folder. */
 function asked(args: string[]) {
-  const { name, brief, seconds, plan } = readArgs(args);
+  const { name, brief, seconds, plan, settings } = readArgs(args);
+  const config = loadConfig(process.env, settings);
   const given = plan === undefined ? undefined : readScript(plan);
   const about = brief || (given?.title ?? '');
   if (!about) throw new UsageError('give a brief or --plan');
   const long = given?.scenes.reduce((sum, { duration }) => sum + duration, 0);
-  return { given, plan, brief: about, seconds: long ?? seconds, slug: slugOf(name ?? about) };
+  const reel = { ...config.reel, seconds: long ?? seconds ?? config.reel.seconds };
+  return {
+    ...{ given, plan, brief: about, seconds: reel.seconds, slug: slugOf(name ?? about) },
+    config: { ...config, reel },
+  };
 }
+
+/** The run's log gets its settings, and what is to be known about them is said once. */
+function noted(run: Run, { notes }: Config): void {
+  for (const note of notes) {
+    run.addNote(note);
+    say(note);
+  }
+}
+
+const settingsOf = ({ steps, reel }: Config) => ({ steps, reel });
 
 /** The script of a run, made or given, with what the checks still find in it: that stops nothing. */
 async function scriptFor(
@@ -118,9 +138,8 @@ async function scriptFor(
 }
 
 async function script(args: string[]): Promise<void> {
-  const { slug, ...what } = asked(args);
+  const { slug, config, ...what } = asked(args);
   const { brief, seconds } = what;
-  const config = loadConfig();
   const look = readLook();
   // Before the run folder: a missing key leaves nothing behind.
   const models = what.given ? undefined : modelsFor(config, () => run);
@@ -131,12 +150,14 @@ async function script(args: string[]): Promise<void> {
     brief,
     secondsAsked: seconds,
     model: models ? config.model : 'none',
+    settings: settingsOf(config),
   });
   say(run.dir);
+  noted(run, config);
 
   const { script: made, findings } = await scriptFor(run, look, what, () => {
     if (!models) throw new Error('a given script needs no model');
-    return makeScript({ model: models.main, run, brief, seconds, look });
+    return makeScript({ model: models, run, brief, seconds, look, scenes: config.reel });
   });
   const { page, pictures } = await run.timed('sketch', () =>
     sketchScript({ dir: run.dir, script: made, look, findings }),
@@ -146,34 +167,35 @@ async function script(args: string[]): Promise<void> {
 }
 
 async function make(args: string[]): Promise<void> {
-  const { slug, ...what } = asked(args);
+  const { slug, config, ...what } = asked(args);
   const { brief, seconds } = what;
-  const config = loadConfig();
   const look = readLook();
   // Before the run folder: a missing key or a bad model name leaves nothing behind.
-  const { main, look: eyes } = modelsFor(config, () => run);
+  const model = modelsFor(config, () => run);
   const run = createRun({
     varDir: config.varDir,
     slug,
     brief,
     secondsAsked: seconds,
     model: config.model,
-    writer: config.writer,
+    writer: config.reel.writer,
+    settings: settingsOf(config),
   });
   say(run.dir);
+  noted(run, config);
 
   const { script } = await scriptFor(run, look, what, () =>
-    makeScript({ model: main, run, brief, seconds, look }),
+    makeScript({ model, run, brief, seconds, look, scenes: config.reel }),
   );
-  const choose = () => choosePieces({ model: main, run, script });
+  const choose = () => choosePieces({ model, run, script });
   /** Version A of design §3. */
   const sceneByScene = async () => {
     // Both need only the script, so drawing the stage costs a call but little waiting.
     const [stage, pieces] = await run.timed('stage and pieces', () =>
-      Promise.all([drawStage({ model: main, run, script, look }), choose()]),
+      Promise.all([drawStage({ model, run, script, look }), choose()]),
     );
     const written = await run.timed('scenes', () =>
-      writeScenes({ model: main, run, script, look, stage, pieces }),
+      writeScenes({ model, run, script, look, stage, pieces }),
     );
     return { stage, pieces, ...written };
   };
@@ -181,19 +203,22 @@ async function make(args: string[]): Promise<void> {
   const inOneCall = async () => {
     const pieces = await run.timed('pieces', choose);
     const written = await run.timed('reel', () =>
-      writeReel({ model: main, run, script, look, pieces }),
+      writeReel({ model, run, script, look, pieces, maxTokens: config.reel.wholeReelMaxTokens }),
     );
     return { pieces, ...written };
   };
-  const { pieces, ...written } = await (config.writer === 'reel' ? inOneCall() : sceneByScene());
+  const { pieces, ...written } = await (config.reel.writer === 'reel'
+    ? inOneCall()
+    : sceneByScene());
   const { stage, scenes, cards } = written;
   say(`stage.json: ${String(stage.things.length)} shared things`);
   say(`pieces.json: a piece for ${String(pieces.size)} of the scenes`);
   say(`scenes/: ${String(scenes.size - cards.size)} of ${String(scenes.size)} scenes written`);
 
-  const page = pageFixer({ model: main, run, script, look, ...written });
+  const { fixes, secondLook } = config.reel;
+  const page = pageFixer({ model, run, script, look, fixes, ...written });
   await run.timed('check and fix', () => page.fix());
-  await lookAndFix({ model: eyes, page, run, script, say });
+  await lookAndFix({ model, page, run, script, say, secondLook });
   const found = await run.timed('last check', () => page.check());
   const left = found.filter(({ severity }) => severity === 'error');
   if (left.length > 0) {

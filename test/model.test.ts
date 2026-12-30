@@ -212,16 +212,17 @@ void test('a model name gives its address, key name and auth header; an unknown 
     });
   }
   assert.throws(() => loadConfig({ CUTROOM_LLM_MODEL: 'gpt-9' }), /unknown model "gpt-9"/);
-  assert.equal(loadConfig({ CUTROOM_LLM_MODEL: COMMANDCODE }).lookModel, COMMANDCODE);
+  assert.equal(loadConfig({ CUTROOM_LLM_MODEL: COMMANDCODE }).steps.look.model, COMMANDCODE);
 });
 
 void test('CUTROOM_THINKING gives each step its level; an unknown step or level is refused', () => {
   const off = {
-    ...{ plan: 'off', picture: 'off', choose: 'off', stage: 'off' },
+    ...{ plan: 'off', picture: 'off', describe: 'low', draw: 'off', choose: 'off', stage: 'off' },
     ...{ scene: 'off', fix: 'off', look: 'off' },
   };
   const all = {
-    ...{ plan: 'high', picture: 'high', choose: 'high', stage: 'high' },
+    ...{ plan: 'high', picture: 'high', describe: 'high', draw: 'high' },
+    ...{ choose: 'high', stage: 'high' },
     ...{ scene: 'high', fix: 'high' },
   };
   const forms: [string | undefined, object][] = [
@@ -235,8 +236,11 @@ void test('CUTROOM_THINKING gives each step its level; an unknown step or level 
     ['picture=low,plan=high', { ...off, plan: 'high', picture: 'low' }],
   ];
   for (const [form, levels] of forms) {
-    assert.deepEqual(loadConfig({ CUTROOM_THINKING: form }).thinking, levels);
+    const { steps } = loadConfig({ CUTROOM_THINKING: form });
+    const got = Object.entries(steps).map(([step, { thinking }]) => [step, thinking]);
+    assert.deepEqual(Object.fromEntries(got), levels);
   }
+  assert.throws(() => loadConfig({ CUTROOM_THINKING: 'draw=high' }), /cannot set draw/);
   for (const form of ['stages', 'stage=max', 'stage=', 'stage,']) {
     assert.throws(
       () => loadConfig({ CUTROOM_THINKING: form }),
@@ -256,12 +260,12 @@ void test('the level of a step reaches its request and the log', async (t) => {
   });
   t.after(server.close);
   const logged: string[] = [];
-  const { thinking } = loadConfig({ CUTROOM_THINKING: 'fix=high' });
+  const { steps } = loadConfig({ CUTROOM_THINKING: 'fix=high' });
   const onCall = (entry: { thinking: string }) => logged.push(entry.thinking);
   const model = createModel({
     ...options,
     model: COMMANDCODE,
-    thinking,
+    steps,
     endpoint: server.url,
     onCall,
   });
@@ -292,10 +296,10 @@ void test('a call cut off while it thinks is made once more without thinking', a
     secondsAsked: 20,
     model: 'MiniMax-M3',
   });
-  const { thinking } = loadConfig({ CUTROOM_THINKING: 'scene' });
+  const { steps } = loadConfig({ CUTROOM_THINKING: 'scene' });
   const model = createModel({
     ...options,
-    thinking,
+    steps,
     endpoint: server.url,
     onCall: run.addCall,
     onNote: run.addNote,

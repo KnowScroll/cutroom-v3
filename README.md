@@ -24,6 +24,10 @@ read from left to right: `stage,scene`, `stage=high,scene=low`, `all`, `all,look
 `log.json` keeps the level asked for in each call. A call whose thinking reaches the token limit is
 made once more without thinking, with a note in `log.json`.
 
+The other choices are in one JSON file, named by `--settings <file>` or `CUTROOM_SETTINGS`:
+[settings/default.json](settings/default.json) shows every option with its default, and design §9 says
+what each does. A `CUTROOM_` variable wins over the file.
+
 `CUTROOM_WRITER=reel` has one call draw the shared stage and write all scenes, instead of a call for
 each (`scenes`, the default); only a scene with something wrong is written again. It thinks when `scene`
 does, and `log.json` says which of the two made a reel. `--plan <plan.json>` makes a reel from the plan of

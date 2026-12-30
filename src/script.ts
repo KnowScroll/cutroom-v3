@@ -210,9 +210,6 @@ const worthACall = (found: Finding[]) =>
 /** Of two answers the one with less of it is kept. */
 const weightOf = (found: Finding[]) =>
   found.reduce((sum, { small }) => sum + (small ? 0.01 : 1), 0);
-/** One for the form, or for what cannot be built, and one for what a viewer would miss. */
-const RETURNS = 2;
-
 /** Writes the script in two calls, the story and then its picture, and saves it as plan.json. */
 export async function makeScript(options: {
   model: Model;
@@ -220,15 +217,18 @@ export async function makeScript(options: {
   brief: string;
   seconds: number;
   look: Look;
+  /** Where one is null or left out, it is worked out from the seconds. */
+  scenes?: { fewestScenes: number | null; mostScenes: number | null };
 }): Promise<Script> {
   const { model, run, brief, seconds, look } = options;
   const between = (n: number) => Math.min(10, Math.max(2, Math.round(n)));
-  const most = between(seconds / 3);
+  const most =
+    options.scenes?.mostScenes ?? Math.max(between(seconds / 3), options.scenes?.fewestScenes ?? 0);
   const numbers = {
     ...FRAME,
     ...limitsOf(look),
     seconds,
-    fewest: between(seconds / 5),
+    fewest: options.scenes?.fewestScenes ?? Math.min(between(seconds / 5), most),
     most,
     // A scene for each, and one more for the question.
     sentences: Math.min(6, Math.max(2, most - 1)),
@@ -244,7 +244,6 @@ export async function makeScript(options: {
     check: (answer) => storyFaults(answer, seconds),
     wish: (answer) => worthACall(storyFindings(answer, look)),
     weigh: (answer) => weightOf(storyFindings(answer, look)),
-    returns: RETURNS,
     onCheck: run.addCheck,
   });
 
@@ -272,7 +271,6 @@ export async function makeScript(options: {
     check: faults,
     wish: (answer) => (faults(answer).length > 0 ? [] : worthACall(findings(answer))),
     weigh: (answer) => weightOf(findings(answer)),
-    returns: RETURNS,
     onCheck: run.addCheck,
   });
   const script = joined(story, picture);

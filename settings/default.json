@@ -1,0 +1,44 @@
+{
+  "all": {
+    "model": "MiniMax-M3",
+    "thinking": "off",
+    "tries": 1,
+    "returns": 1,
+    "maxTokens": 64000,
+    "thinkingLimit": null
+  },
+  "steps": {
+    "plan": {
+      "returns": 2
+    },
+    "picture": {
+      "returns": 2
+    },
+    "describe": {
+      "thinking": "low",
+      "thinkingLimit": 20000
+    },
+    "draw": {
+      "tries": 2
+    },
+    "choose": {},
+    "stage": {},
+    "scene": {},
+    "fix": {},
+    "look": {}
+  },
+  "reel": {
+    "seconds": 20,
+    "fewestScenes": null,
+    "mostScenes": null,
+    "writer": "scenes",
+    "secondLook": true,
+    "fixes": {
+      "check": 2,
+      "look": 2,
+      "secondLook": 1
+    },
+    "wholeReelMaxTokens": null,
+    "concurrency": 4
+  }
+}

@@ -1,12 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import {
-  NO_THINKING,
+  DEFAULTS,
   readApiKey,
+  usedSteps,
   type Config,
   type Level,
   type Step,
-  type Thinking,
+  type StepSettings,
 } from './config.ts';
 import type { CallEntry } from './job.ts';
 import { llmHeaders, resolveLlm, type Llm, type Service } from './llm.ts';
@@ -21,7 +22,7 @@ export interface Message {
 }
 
 export interface ModelRequest {
-  /** Its first word is the step, which decides how much the model thinks: "fix s2 again". */
+  /** Its first word is the step, which decides the settings of the call: "fix s2 again". */
   step: Step | `${Step} ${string}`;
   system: string;
   messages: Message[];
@@ -44,9 +45,9 @@ export interface ModelResult {
 export class ModelError extends Error {
   /** True for a 429, a server error or a broken connection: the same call may work later. */
   readonly retryable: boolean;
-  /** True for an answer that reached the token limit. */
-  readonly cutOff: boolean;
-  constructor(message: string, retryable: boolean, cutOff = false) {
+  /** Why the same call without thinking may work: what thinking did to this one. */
+  readonly cutOff: string | undefined;
+  constructor(message: string, retryable: boolean, cutOff?: string) {
     super(message);
     this.name = 'ModelError';
     this.retryable = retryable;
@@ -54,7 +55,13 @@ export class ModelError extends Error {
   }
 }
 
-export type Model = (request: ModelRequest) => Promise<ModelResult>;
+export type Model = ((request: ModelRequest) => Promise<ModelResult>) & {
+  /** How often an answer to this step goes back. */
+  returns?: (step: ModelRequest['step']) => number;
+};
+
+/** The type of a step's name says that its first word is a step. */
+const stepOf = (step: ModelRequest['step']) => step.split(' ')[0] as Step;
 
 const usage = z.object({
   input_tokens: z.number().nullish(),
@@ -71,7 +78,11 @@ const events = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message_start'), message: z.object({ usage: usage.optional() }) }),
   z.object({
     type: z.literal('content_block_delta'),
-    delta: z.object({ type: z.string(), text: z.string().optional() }),
+    delta: z.object({
+      type: z.string(),
+      text: z.string().optional(),
+      thinking: z.string().optional(),
+    }),
   }),
   z.object({
     type: z.literal('message_delta'),
@@ -84,6 +95,8 @@ const READ = new Set<string>(events.options.map((o) => o.shape.type.value));
 
 interface Answer {
   text: string;
+  /** How many characters of thinking have come. */
+  thought: number;
   inputTokens: number | null;
   cachedTokens: number | null;
   cacheWriteTokens: number;
@@ -131,7 +144,9 @@ function readLine(line: string, answer: Answer): void {
     throw new ModelError(`error in the stream: ${data}`, retryable);
   }
   if (event.type === 'content_block_delta') {
-    if (event.delta.type === 'text_delta') answer.text += event.delta.text ?? '';
+    const { type, text, thinking } = event.delta;
+    if (type === 'text_delta') answer.text += text ?? '';
+    if (type === 'thinking_delta') answer.thought += thinking?.length ?? 0;
     return;
   }
   const used = event.type === 'message_start' ? event.message.usage : event.usage;
@@ -154,7 +169,11 @@ function finished(llm: Llm, answer: Answer): string {
   }
   if (stop === null) throw new ModelError('the answer was cut off: the stream ended early', true);
   if (stop === 'max_tokens') {
-    throw new ModelError('the answer was cut off at the token limit', false, true);
+    throw new ModelError(
+      'the answer was cut off at the token limit',
+      false,
+      'with it, the answer was cut off at the token limit',
+    );
   }
   if (stop !== 'end_turn' && stop !== 'stop_sequence') {
     throw new ModelError(`the answer did not finish (stop reason ${stop})`, false);
@@ -182,13 +201,11 @@ function httpError(llm: Llm, status: number, body: string): ModelError {
 }
 
 /** The request body. 'off' is no thinking; any other effort is adaptive thinking at that effort. */
-function body(llm: Llm, request: ModelRequest, effort: Level): object {
-  let { maxTokens = 64000 } = request;
-  // Claude Sonnet 5.6 refuses 'disabled' (HTTP 400): 'off' is its lowest effort, with room for
-  // that thinking beside the answer.
-  if (effort === 'off' && llm.model === 'claude-sonnet-5-6') {
-    effort = 'low';
-    maxTokens += 8000;
+function body(llm: Llm, request: ModelRequest, effort: Level, maxTokens: number): object {
+  // Where a model cannot have thinking off, its lowest effort gets room beside the answer.
+  if (effort === 'off' && llm.off) {
+    effort = llm.off;
+    maxTokens = Math.min(maxTokens + 8000, llm.most);
   }
   return {
     model: llm.id,
@@ -233,8 +250,8 @@ export function createModel(options: {
   apiKey: string;
   model: string;
   maxInFlight: number;
-  /** Left out, no step thinks. */
-  thinking?: Thinking;
+  /** Left out, every step has its default. */
+  steps?: Record<Step, StepSettings>;
   retryWaits?: number[];
   /** Shared with other clients of the same service; left out, this client has its own. */
   limit?: Limit;
@@ -245,9 +262,9 @@ export function createModel(options: {
   /** Told of every step that went on without thinking, and why. */
   onNote?: (note: string) => void;
 }): Model {
-  const { apiKey, onCall, onNote, thinking = NO_THINKING } = options;
-  // The type of a step's name says that its first word is a step.
-  const levelOf = ({ step }: ModelRequest) => thinking[step.split(' ')[0] as Step];
+  const { apiKey, onCall, onNote, steps } = options;
+  const settingsOf = (step: ModelRequest['step']): StepSettings =>
+    steps?.[stepOf(step)] ?? { ...DEFAULTS.all, ...DEFAULTS.steps[stepOf(step)] };
   const llm = resolveLlm(options.model);
   const limit = options.limit ?? limiter(inFlight(llm.service, options.maxInFlight));
 
@@ -256,13 +273,17 @@ export function createModel(options: {
       method: 'POST',
       redirect: 'error',
       headers: llmHeaders(llm, apiKey),
-      body: JSON.stringify(body(llm, request, level)),
+      body: JSON.stringify(
+        body(llm, request, level, request.maxTokens ?? settingsOf(request.step).maxTokens),
+      ),
     });
     if (!res.ok) throw httpError(llm, res.status, await res.text());
     if (!res.headers.get('content-type')?.includes('text/event-stream')) {
       throw new ModelError(`the answer is not a stream: ${await res.text()}`, false);
     }
 
+    // Not where the level is off: there is no call without thinking to make then.
+    const limit = level === 'off' ? null : settingsOf(request.step).thinkingLimit;
     const decoder = new TextDecoder();
     let buffer = '';
     for await (const chunk of res.body ?? []) {
@@ -270,6 +291,13 @@ export function createModel(options: {
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
       for (const line of lines) readLine(line.trim(), answer);
+      // Leaving the loop by a throw ends the stream.
+      if (limit !== null && answer.thought > limit) {
+        // What the stopped call used is not said: better unknown than the count it began with.
+        answer.outputTokens = null;
+        const past = `it thought past the thinkingLimit of ${String(limit)} characters`;
+        throw new ModelError(`stopped: ${past}`, false, past);
+      }
     }
     readLine(buffer.trim(), answer);
   }
@@ -278,6 +306,7 @@ export function createModel(options: {
     const started = performance.now();
     const answer: Answer = {
       text: '',
+      thought: 0,
       inputTokens: null,
       cachedTokens: null,
       cacheWriteTokens: 0,
@@ -304,7 +333,7 @@ export function createModel(options: {
     } catch (e) {
       let detail = String(e);
       let retryable = true;
-      let cutOff = false;
+      let cutOff: string | undefined;
       if (e instanceof ModelError) ({ message: detail, retryable, cutOff } = e);
       else if (e instanceof Error) {
         const cause = e.cause instanceof Error ? ` (${e.cause.message})` : '';
@@ -347,47 +376,63 @@ export function createModel(options: {
     return call(request, level);
   }
 
-  return (request) =>
+  const model: Model = (request) =>
     // A call keeps its place while it waits, so a busy service gets fewer calls and not more.
     limit(async () => {
-      const level = levelOf(request);
+      const level = settingsOf(request.step).thinking;
+      let why: string;
       try {
         return await callWithRetries(request, level);
       } catch (e) {
-        if (level === 'off' || !(e instanceof ModelError && e.cutOff)) throw e;
+        if (level === 'off' || !(e instanceof ModelError && e.cutOff !== undefined)) throw e;
+        why = e.cutOff;
       }
       // Real run 10: a scene thought for all of its 64,000 tokens. MiniMax-M3 has no lower level.
-      onNote?.(
-        `${request.step} went on without thinking: with it, the answer was cut off at the token limit`,
-      );
+      onNote?.(`${request.step} went on without thinking: ${why}`);
+      // The same question, asked fresh: nothing of the thinking goes back.
       return callWithRetries(request, 'off');
     });
+  model.returns = (step) => settingsOf(step).returns;
+  return model;
 }
 
 /**
- * The main model and the look step's model, from the settings. Only the keys their services need
- * are read, and two models of one service share its limit.
+ * The models of the steps, from the settings, behind one function. Only the keys their services need
+ * are read, and the models of one service share its limit.
  */
 export function createModels(
   config: Config,
   onCall?: (entry: CallEntry) => void,
   onNote?: (note: string) => void,
-): { main: Model; look: Model } {
+  /** For tests only, as in createModel. */
+  endpoint?: string,
+): Model {
   const limits = new Map<Service, Limit>();
+  const { concurrency } = config.reel;
   const client = (model: string): Model => {
     const { service, keyName } = resolveLlm(model);
-    const limit = limits.get(service) ?? limiter(inFlight(service, config.maxInFlight));
+    const limit = limits.get(service) ?? limiter(inFlight(service, concurrency));
     limits.set(service, limit);
     return createModel({
       apiKey: readApiKey(config.envFile, keyName),
       model,
-      maxInFlight: config.maxInFlight,
-      thinking: config.thinking,
+      maxInFlight: concurrency,
+      steps: config.steps,
       limit,
+      ...(endpoint === undefined ? {} : { endpoint }),
       ...(onCall ? { onCall } : {}),
       ...(onNote ? { onNote } : {}),
     });
   };
-  const main = client(config.model);
-  return { main, look: config.lookModel === config.model ? main : client(config.lookModel) };
+  // All at once, so that a missing key stops the run before it starts.
+  const names = new Set(usedSteps().map((step) => config.steps[step].model));
+  const clients = new Map([...names].map((name) => [name, client(name)]));
+  const models: Model = (request) => {
+    const name = config.steps[stepOf(request.step)].model;
+    const one = clients.get(name) ?? client(name);
+    clients.set(name, one);
+    return one(request);
+  };
+  models.returns = (step) => config.steps[stepOf(step)].returns;
+  return models;
 }

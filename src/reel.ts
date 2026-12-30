@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { ask } from './ask.ts';
 import type { Piece } from './catalog.ts';
+import { WHOLE_REEL_TOKENS } from './config.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
 import { ModelError, type Model } from './model.ts';
@@ -11,12 +12,6 @@ import type { Look, SceneCode, Stage } from './page.ts';
 import { drawStage, stageTask, task, values, writeScenes } from './scene.ts';
 import type { Script } from './script.ts';
 import { statesOf } from './states.ts';
-
-/**
- * For the whole reel and all the thinking before it: with 64,000 one scene of real run 10 was cut
- * off. MiniMax gives M3 at most 512K (platform.minimax.io/docs/guides/text-models-matrix).
- */
-const MAX_TOKENS = 128_000;
 
 /** How the rules for a scene name what differs from scene to scene; guide/reel.md says so. */
 const ANY_SCENE = { id: 'sN', start: 'S', end: 'E' };
@@ -57,15 +52,17 @@ export async function writeReel(options: {
   script: Script;
   look: Look;
   pieces: Map<string, Piece>;
+  maxTokens?: number | null;
 }): Promise<{ stage: Stage; scenes: Map<string, SceneCode>; cards: Set<string> }> {
   const { model, run, script, look, pieces } = options;
+  const maxTokens = options.maxTokens ?? WHOLE_REEL_TOKENS;
   const answers = await ask({
     model,
     request: {
       step: 'scene all',
       system: guide('reel', { ...values(look), ...ANY_SCENE }),
       messages: [{ role: 'user', content: request(script, look, pieces) }],
-      maxTokens: MAX_TOKENS,
+      maxTokens,
     },
     read: (text) => {
       writeFileSync(path.join(run.dir, 'reel.txt'), text);
@@ -82,7 +79,7 @@ export async function writeReel(options: {
   }).catch((e: unknown) => {
     if (!(e instanceof ModelError)) throw e;
     throw new Error(
-      `the one call for the whole reel, with max_tokens ${String(MAX_TOKENS)}, failed: ${e.message}`,
+      `the one call for the whole reel, with max_tokens ${String(maxTokens)}, failed: ${e.message}`,
     );
   });
 

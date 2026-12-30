@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import type { Level, Writer } from './config.ts';
+import type { Config, Level, Writer } from './config.ts';
 
 export interface CallEntry {
   step: string;
@@ -62,6 +62,8 @@ export interface RunLog {
   model: string;
   /** Version A, "scenes", or version B, "reel". */
   writer: Writer;
+  /** What the run was set to. No key and no path of a key file is among them. */
+  settings?: Pick<Config, 'steps' | 'reel'>;
   started: string;
   /** From the start to the last thing written here. */
   seconds: number;
@@ -130,6 +132,7 @@ export function createRun(options: {
   secondsAsked: number;
   model: string;
   writer?: Writer;
+  settings?: RunLog['settings'];
   kind?: RunLog['kind'];
 }): Run {
   const clock = performance.now();
@@ -147,6 +150,7 @@ export function createRun(options: {
     secondsAsked: options.secondsAsked,
     model: options.model,
     writer: options.writer ?? 'scenes',
+    ...(options.settings ? { settings: options.settings } : {}),
     started,
     seconds: 0,
     steps: [],

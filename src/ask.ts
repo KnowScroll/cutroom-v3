@@ -28,7 +28,7 @@ interface Question<T> {
   wish?: ((answer: T) => string[]) | undefined;
   /** How much is wrong with an answer that can be used; else it is the number of wishes. */
   weigh?: ((answer: T) => number) | undefined;
-  /** How many answers may go back, each for another kind of thing; else one. */
+  /** How many answers may go back, each for another kind of thing; else as the step is set. */
   returns?: number | undefined;
   /** Gets the answer too when something is wrong with it. */
   onCheck: (entry: CheckEntry, refused?: string) => void;
@@ -59,7 +59,8 @@ function formFaults({ issues }: z.ZodError, answer: unknown): string[] {
  * the lightest answer that can be used is taken; without any it is a RefusedError.
  */
 export async function ask<T>(options: Question<T> & { read: (text: string) => unknown }) {
-  const { model, request, first, read, schema, check, wish, weigh, returns = 1, onCheck } = options;
+  const { model, request, first, read, schema, check, wish, weigh, onCheck } = options;
+  const returns = options.returns ?? model.returns?.(request.step) ?? 1;
   const messages: Message[] = [...request.messages];
   let best: { answer: T; weight: number } | undefined;
   const wentBack = new Set<'form' | 'use' | 'wish'>();
@@ -99,7 +100,7 @@ export async function ask<T>(options: Question<T> & { read: (text: string) => un
     const isOver = wentBack.size >= returns || wentBack.has(wrong);
     if (best && (ok || isOver)) return best.answer;
     if (isOver) {
-      const times = wentBack.size > 1 ? 'three times' : 'twice';
+      const times = ['once', 'twice', 'three times', 'four times'][wentBack.size] ?? '';
       throw new RefusedError(
         `the ${request.step} step was refused ${times}:\n${findings.join('\n')}`,
       );

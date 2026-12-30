@@ -1,5 +1,6 @@
 import { gaveUp } from './ask.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
+import { DEFAULTS, type ReelSettings } from './config.ts';
 import { secondsSince, type LookFinding, type Run, type TryEntry } from './job.ts';
 import { lookAtPage, SCRIPT, type Changed } from './look.ts';
 import type { Model } from './model.ts';
@@ -8,9 +9,6 @@ import { drawingFindings, hidesStage, pictureFindings } from './picture.ts';
 import { drawStage, plainCard, saveStage, useCard, writeScene } from './scene.ts';
 import type { Script } from './script.ts';
 import { statesOf } from './states.ts';
-
-/** How often a part can go back, by what found something wrong with it. */
-const TRIES: Record<TryEntry['after'], number> = { check: 2, look: 2, 'second look': 1 };
 
 /** One scene, or the stage, with what was found in it. */
 interface Version<T> {
@@ -61,6 +59,8 @@ export function pageFixer(options: {
   cards: Set<string>;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string;
+  /** How often a part can go back, by what found something wrong with it. */
+  fixes?: ReelSettings['fixes'];
 }): {
   check: () => Promise<Finding[]>;
   /**
@@ -72,6 +72,12 @@ export function pageFixer(options: {
   picture: () => string[];
 } {
   const { run, script, look, scenes, cards, chrome } = options;
+  const { fixes = DEFAULTS.reel.fixes } = options;
+  const most: Record<TryEntry['after'], number> = {
+    check: fixes.check,
+    look: fixes.look,
+    'second look': fixes.secondLook,
+  };
   let { stage } = options;
   const states = statesOf(script);
   /** What is on the page before a scene draws anything. */
@@ -175,7 +181,7 @@ export function pageFixer(options: {
       return { part, first: now, now, best: now, told: new Set<string>() };
     });
 
-    for (let round = 1; round <= TRIES[after]; round += 1) {
+    for (let round = 1; round <= most[after]; round += 1) {
       const open = all.filter(({ now }) => now.open);
       if (open.length === 0) break;
       const answers = await Promise.all(
@@ -282,7 +288,7 @@ export function pageFixer(options: {
             scenes.set(id, best);
           },
           giveUp(findings) {
-            const why = `it still has errors after ${String(TRIES[after])} tries:\n${findings.join('\n')}`;
+            const why = `it still has errors after ${String(most[after])} tries:\n${findings.join('\n')}`;
             scenes.set(id, useCard(run, one, look, why));
             cards.add(id);
           },
@@ -324,6 +330,8 @@ export async function lookAndFix(options: {
   run: Run;
   script: Script;
   say: (line: string) => void;
+  /** Left out, it does. */
+  secondLook?: boolean;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string;
 }): Promise<void> {
@@ -335,7 +343,7 @@ export async function lookAndFix(options: {
     if (scene === SCRIPT) say(`what the script itself does not show: ${problem}`);
   }
   const changed = await run.timed('fix what the look found', () => page.fix(first.problems));
-  if (changed.length === 0) return;
+  if (changed.length === 0 || options.secondLook === false) return;
 
   const again = { changed, before: first.stills };
   const { problems } = await run.timed('look after the fixes', () =>
