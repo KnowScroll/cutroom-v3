@@ -233,7 +233,11 @@ export const renamed = (svg: string, from: string, to: string) =>
   svg.replace(new RegExp(`((?<![\\w-])id\\s*=\\s*["']?|#)${from}-`, 'g'), `$1${to}-`);
 
 /** A drawing with numbers of its own laid into the box that its thing is drawn in. */
-export function fitted({ svg, view }: Drawing, box: Box | undefined): string {
+export function fitted({ svg: bare, view, joints = {} }: Drawing, box: Box | undefined): string {
+  // The checks go by them: a part turns around its joint.
+  const svg = bare.replace(/<g\b[^>]*?\sid="([^"]*)"/g, (tag, id: string) =>
+    joints[id] ? `${tag} data-joint="${joints[id].join(' ')}"` : tag,
+  );
   if (!view || !box) return svg;
   const [left, top, width, height] = view;
   const [x, y] = [box.middle[0] - box.size[0] / 2, box.middle[1] - box.size[1] / 2];

@@ -1,10 +1,15 @@
-// Whether what the script has happen can be seen on the page. HyperFrames has the author write down
-// what must appear and when (`*.motion.json`, lint-validate-inspect.md); here the script says it.
+// Whether what the script has happen can be seen on the page, and whether anything jumps. HyperFrames
+// has the author write down what must appear and when (`*.motion.json`, lint-validate-inspect.md);
+// here the script says it.
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { Raw } from './audit.ts';
 import { boxesOf, originalsOf } from './follow.ts';
 import { FPS } from './frame.ts';
+import { callsOf } from './moves.ts';
+import type { Look, SceneCode } from './page.ts';
+import { LEAST_TURN, OFF_JOINT } from './picture.ts';
+import { onceOf, readTweens } from './refusals.ts';
 import type { Place, Script, Step, Thing } from './script.ts';
 import {
   after,
@@ -13,6 +18,7 @@ import {
   pointsOf,
   redrawn,
   standing,
+  startsAnew,
   stateAt,
   statesOf,
   thingsIn,
@@ -24,6 +30,15 @@ import {
 const POINTS = 12;
 /** In px: further than this from its thing the end of a line is loose, as HyperFrames has it. */
 const LOOSE_END = 32;
+/**
+ * In px: what moves less at once is no jump. At its cut at 11 s a mark in run 17 goes 34 px, and the
+ * owner watched that reel and called it perfect; the least that is wrong in runs 12, 13 and 16 is 76.
+ */
+const JUMP = 50;
+/** Fewer movements than this may well share a curve. A guess: the saved reels have 13 to 81. */
+const MANY_MOVES = 10;
+/** Of its opacity: what changes by less at once does not pop on or off. A guess. */
+const POP = 0.5;
 
 /** A line that ends at the point which a thing stands on. */
 interface Tie {
@@ -73,9 +88,57 @@ function tiesIn(state: State): { line: Thing; end: 0 | 1; thing: Thing }[] {
   );
 }
 
-/** What of the script has to be seen, and when. A deed and a new mood are not asked for yet. */
-export function asksOf(script: Script): Ask[] {
+/** A scene that goes on with the picture of the one before, and what stays as it is by the script. */
+interface Cut {
+  scene: string;
+  before: string;
+  time: number;
+  things: string[];
+}
+function cutsOf(states: SceneStates[]): Cut[] {
+  return states.flatMap((one, i) => {
+    const before = states[i - 1];
+    if (!before || one.scene.way || startsAnew(one, before)) return [];
+    const [old, now] = [stateAt(before, before.scene.duration), stateAt(one, 0)];
+    const others = redrawn(old, now);
+    const isSame = (id: string) =>
+      now.seen.has(id) && !others.includes(id) && standing(old, id).mood === standing(now, id).mood;
+    const { id: scene, start: time } = one.scene;
+    return [{ scene, before: before.scene.id, time, things: [...old.seen].filter(isSame) }];
+  });
+}
+
+/** All that a page is asked for. */
+export interface Asked {
+  asks: Ask[];
+  cuts: Cut[];
+  /** When each call that the script gives starts and ends: what it does is no fault of a writer. */
+  given: { target: string; time: number }[];
+  /** What the scenes' own code moves with any other call. */
+  written: string[];
+}
+export function askedOf(script: Script, scenes: Map<string, SceneCode>, look: Look): Asked {
   const states = statesOf(script);
+  const given = states.flatMap((one) =>
+    [...callsOf(one, look).values()].flat().flatMap(({ targets, vars, at }) =>
+      targets.flatMap((target) => [
+        { target, time: at },
+        { target, time: at + onceOf(vars.at(-1) ?? {}) },
+      ]),
+    ),
+  );
+  const written = [...scenes.values()].flatMap(({ js }) =>
+    readTweens(js).tweens.flatMap(({ targets, at }) =>
+      targets.filter((target) => !isGiven(given, target, at)),
+    ),
+  );
+  return { asks: asksOf(script, states), cuts: cutsOf(states), given, written };
+}
+const isGiven = (given: Asked['given'], target: string | undefined, at: number) =>
+  given.some((one) => one.target === target && Math.abs(one.time - at) < 0.01);
+
+/** What of the script has to be seen, and when. */
+function asksOf(script: Script, states: SceneStates[]): Ask[] {
   const [boxes, originals] = [boxesOf(script, states), originalsOf(script)];
   return states.flatMap((one) => {
     const { id: scene, start, duration, steps } = one.scene;
@@ -91,7 +154,6 @@ export function asksOf(script: Script): Ask[] {
       return ask;
     };
     for (const step of moving) {
-      if (step.do === 'act' || step.do === 'become') continue;
       const at = step.do === 'leave' ? step.at : endOf(step);
       const { seen } = stateAt(one, at);
       const goes = (id: string) =>
@@ -129,6 +191,23 @@ export function asksOf(script: Script): Ask[] {
   });
 }
 
+/** A reel of which every movement speeds up and slows down alike. No writer sees more than a scene. */
+export function oneCurve(scenes: Map<string, SceneCode>): Raw[] {
+  const eases = [...scenes.values()].flatMap(({ js }) =>
+    readTweens(js).tweens.flatMap(({ call, vars }) => {
+      const how = vars.at(-1) ?? {};
+      if (call.startsWith('tl.set(') || onceOf(how) === 0) return [];
+      // GSAP's own default.
+      return typeof how['ease'] === 'string' ? how['ease'] : 'power1.out';
+    }),
+  );
+  const [first = ''] = eases;
+  if (eases.length < MANY_MOVES || eases.some((ease) => ease !== first)) return [];
+  const message = `All ${String(eases.length)} movements of the scenes have one curve: ${first}.`;
+  const at = { time: 0, selector: '', containerSelector: '', text: '' };
+  return [{ severity: 'warning', code: 'one_curve', ...at, message }];
+}
+
 const sightShape = z.object({
   selector: z.string(),
   /** On top somewhere, or why not; `nothing` is a drawing without a line or a fill. */
@@ -147,15 +226,67 @@ const WHY = {
   nothing: () => 'it has no line and no fill that can be seen',
 };
 
-/** What is wrong at the seconds that were asked for. */
+const jumpShape = z.object({
+  px: z.number(),
+  /** It comes or goes at once. */
+  pops: z.enum(['', 'in', 'out']).default(''),
+  time: z.number(),
+  joint: z.string().default(''),
+  /** The scene that it is in; at a cut the new one, then the one before. */
+  sides: z
+    .array(
+      z.object({
+        scene: z.string(),
+        selector: z.string(),
+        /** Who moves it, or what holds it, at that moment. */
+        movers: z.array(
+          z.object({ selector: z.string(), by: z.enum(['writer', 'figure', 'page']) }),
+        ),
+      }),
+    )
+    .min(1),
+});
+type Jump = z.infer<typeof jumpShape>;
+
+function jumpSaid({ px, pops, time, joint }: Jump, scene: string, cuts: Cut[]) {
+  const far = `${px.toFixed(0)} px`;
+  if (joint) {
+    const message = `It goes ${far} away from where it is fixed.`;
+    return { message, fixHint: `The call that turns it needs svgOrigin: "${joint}".` };
+  }
+  const cut = cuts.find((one) => one.time === time);
+  if (cut) {
+    const isNew = cut.scene === scene;
+    const what = { '': `jumps ${far}`, in: 'is there at once', out: 'is gone at once' }[pops];
+    return {
+      message: `At the cut from ${cut.before} to ${cut.scene} it ${what}, and by the script it stays as it is.`,
+      fixHint: isNew ? 'Begin with it as it is drawn.' : `End with it as ${cut.scene} has it.`,
+    };
+  }
+  if (pops === 'in') {
+    const fixHint = 'Let it come: from opacity 0, or from outside of the frame.';
+    return { message: 'It is there at once.', fixHint };
+  }
+  if (pops === 'out') {
+    const fixHint = 'Let it go: to opacity 0, or out of the frame.';
+    return { message: 'It is gone at once.', fixHint };
+  }
+  return {
+    message: `It jumps ${far} at once.`,
+    fixHint: 'Every call on it goes on from where it then is, a tl.to or a tl.fromTo from there.',
+  };
+}
+
+/** What is wrong on the page with what was asked for. */
 export async function movementIn(options: {
-  asks: Ask[];
+  asked: Asked;
   go: (time: number) => Promise<unknown>;
   /** Asks a function of src/inpage/movement.js. */
   ask: <T>(shape: z.ZodType<T>, name: string, ...given: unknown[]) => Promise<T>;
   picture: () => Promise<string>;
 }): Promise<Raw[]> {
-  const { asks, go, ask, picture } = options;
+  const { asked, go, ask, picture } = options;
+  const { asks, cuts, given, written } = asked;
   /** One for each thing, or for all that one cover of a writer lies over. */
   const unseen = new Map<string, Raw & { reads: Set<string> }>();
   /** The worst of each line. */
@@ -212,10 +343,45 @@ export async function movementIn(options: {
       });
     }
   }
+  const jumps = await ask(z.array(jumpShape), '__movementCuts', cuts, JUMP, POP);
+  jumps.push(...(await ask(z.array(jumpShape), '__movementJoints', OFF_JOINT, LEAST_TURN)));
+  /** Whether the picture changes there, of the thing `alone` or of all: a pen line has no ink yet. */
+  const changes = async (nr: number, alone: boolean) => {
+    const beside: string[] = [];
+    for (const side of [-1, 1]) {
+      await ask(z.unknown(), '__movementBeside', nr, side, alone);
+      beside.push(await picture());
+    }
+    return beside[0] !== beside[1];
+  };
+  const inside = await ask(z.array(jumpShape), '__movementJumps', JUMP, POP);
+  for (const [nr, one] of inside.entries()) {
+    if (isGiven(given, one.sides[0]?.selector, one.time)) continue;
+    if ((await changes(nr, true)) && (await changes(nr, false))) jumps.push(one);
+  }
+  await ask(z.unknown(), '__movementHide', []);
+  // What figures do is one sequence for each part (`acting.ts`): a jump in it is a fault of ours, as
+  // is one that the given calls make.
+  const isOurs = (selector: string, by: string) =>
+    by === 'figure' || given.some(({ target }) => target === selector);
+  const isWriters = ({ movers }: Jump['sides'][number]) =>
+    movers.some(
+      ({ selector, by }) => by !== 'page' && (!isOurs(selector, by) || written.includes(selector)),
+    );
   return [
+    ...jumps.flatMap((one) => {
+      const { time, joint, sides } = one;
+      const writers = sides.find(isWriters);
+      const kind = joint ? 'joint_loose' : 'jump';
+      return (writers ? [writers] : sides.slice(0, 1)).map(({ scene, selector }) => ({
+        ...{ severity: 'warning' as const, code: writers ? kind : `${kind}_by_page` },
+        ...{ scene, time, selector, containerSelector: '', text: '' },
+        ...jumpSaid(one, scene, cuts),
+      }));
+    }),
     ...[...unseen.values()].map(({ reads, fixHint, ...one }) => ({
       ...one,
-      fixHint: [`The script has this then: ${[...reads].join('; ')}.`, fixHint]
+      fixHint: [`The script has this then: ${[...reads].join('; ').replace(/\.$/, '')}.`, fixHint]
         .filter(Boolean)
         .join(' '),
     })),

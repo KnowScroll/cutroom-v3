@@ -6,7 +6,7 @@ import type { Page } from 'puppeteer-core';
 import { z } from 'zod';
 import { frameOf, inChrome, type OpenPage, type Part } from './chrome.ts';
 import { FPS, FRAME } from './frame.ts';
-import { movementIn, type Ask } from './movement.ts';
+import { movementIn, type Asked } from './movement.ts';
 import type { ScriptScene } from './script.ts';
 import { LONGEST_STILL } from './script-check.ts';
 
@@ -372,12 +372,12 @@ export async function auditPage(options: {
   scenes: Timed[];
   groups: number[][];
   /** What the script has happen, to be found on the page. */
-  asks: Ask[];
+  asked: Asked;
   /** Whether a picture of this finding is wanted. */
   isPictured: (one: Raw) => boolean;
   chrome?: string | undefined;
 }): Promise<Audit> {
-  const { dir, scenes, groups, asks, isPictured, chrome } = options;
+  const { dir, scenes, groups, asked, isPictured, chrome } = options;
   const seconds = Math.max(...scenes.map(endOf));
   let now = 0;
   const runtime: Raw[] = [];
@@ -453,7 +453,7 @@ export async function auditPage(options: {
     }
     const still = await stillStretches({ scenes, moments: swept, pictures, take });
     await page.evaluate(inPage('movement'));
-    const movement = await movementIn({ asks, go, ask, picture: seenNow });
+    const movement = await movementIn({ asked, go, ask, picture: seenNow });
     const audit: Audit = {
       runtime,
       layout: [

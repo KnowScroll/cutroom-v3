@@ -36,6 +36,15 @@ const moved = (source: string, now: number) =>
 
 /** What a script of src/inpage finds in a page at this second. */
 function measured(source: string, now: number, script: string): unknown {
+  // Of the whole reel: one by the writer's code, and one by the page's own.
+  if (script === '__movementJumps') {
+    return [...source.matchAll(/id="(\w+)-jolt"/g)].flatMap(([, scene = '']) =>
+      ['writer', 'page'].map((by) => {
+        const selector = `#${scene}-thing`;
+        return { px: 120, time: 4, sides: [{ scene, selector, movers: [{ selector, by }] }] };
+      }),
+    );
+  }
   const sections = source.matchAll(
     /<section[^>]* id="(\w+)" data-start="([\d.]+)" data-duration="([\d.]+)"[\s\S]*?<\/section>/g,
   );
@@ -131,7 +140,10 @@ async function answer({ id, method, params = {}, sessionId }: Asked): Promise<vo
       return { result: { type: 'boolean', value: !pages.get(page)?.includes('unstarted') } };
     },
     'Runtime.evaluate': () => {
-      const script = /^window\.(\w+)\(/.exec(String(params['expression']))?.[1] ?? '';
+      const [, script = '', given = ''] =
+        /^window\.(\w+)\((.*)\)/.exec(String(params['expression'])) ?? [];
+      // Before a jump the page shows another second than after it.
+      if (script === '__movementBeside') shown.set(page, given.includes('-1') ? 3 : 4);
       const value = measured(pages.get(page) ?? '', shown.get(page) ?? 0, script);
       return { result: { type: 'object', value } };
     },

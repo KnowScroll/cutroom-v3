@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { auditPage, type Audit, type Raw } from './audit.ts';
 import { lintFindings } from './lint.ts';
-import { asksOf } from './movement.ts';
+import { askedOf, oneCurve } from './movement.ts';
 import { show } from './frame.ts';
 import type { Look, SceneCode, Stage } from './page.ts';
 import { readMarkup } from './refusals.ts';
@@ -39,6 +39,8 @@ const SENT_WARNINGS = new Set([
   'container_overflow',
   'contrast_aa_failure',
   'escaped_container',
+  'joint_loose',
+  'jump',
   'line_loose',
   'panel_out_of_canvas',
   'step_unseen',
@@ -78,6 +80,7 @@ async function auditOf(
   dir: string,
   script: Script,
   look: Look,
+  codes: Map<string, SceneCode>,
   isPictured: (one: Raw) => boolean,
   chrome?: string,
 ): Promise<{ lint: Raw[] } & Audit> {
@@ -90,8 +93,9 @@ async function auditOf(
     const over = overAt(scene, look);
     return { id: scene.id, start: scene.start + over, duration: scene.duration - over };
   });
-  const [groups, asks] = [momentsIn(script), asksOf(script)];
-  return { lint, ...(await auditPage({ dir, scenes, groups, asks, isPictured, chrome })) };
+  const [groups, asked] = [momentsIn(script), askedOf(script, codes, look)];
+  const audit = await auditPage({ dir, scenes, groups, asked, isPictured, chrome });
+  return { lint: [...lint, ...oneCurve(codes)], ...audit };
 }
 
 /**
@@ -147,7 +151,7 @@ export async function checkPage(options: {
 }): Promise<Finding[]> {
   const { dir, script, look, stage, stages, scenes, chrome } = options;
   const isPictured = (one: Raw) => options.readsPictures === true && isSent(one);
-  const found = await auditOf(dir, script, look, isPictured, chrome);
+  const found = await auditOf(dir, script, look, scenes, isPictured, chrome);
   const shared = new Set(
     [...stages.values()].flatMap((svg) =>
       [...svg.matchAll(/\bid\s*=\s*["']?([\w-]+)/g)].map(([, one]) => one),

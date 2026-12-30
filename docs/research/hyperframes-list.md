@@ -12,25 +12,24 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 179 | 91 | 74 | 14 | 0 |
+| TAKEN | 181 | 92 | 75 | 14 | 0 |
 | STARTED | 10 | 6 | 4 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
 | IN NAME ONLY | 15 | 6 | 7 | 2 | 0 |
-| LEFT OUT | 97 | 9 | 26 | 31 | 31 |
+| LEFT OUT | 95 | 8 | 25 | 31 | 31 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 179 | 91 | 74 | 14 | 0 |
+| done | 181 | 92 | 75 | 14 | 0 |
 | #37 | 6 | 1 | 4 | 1 | 0 |
 | #47 | 1 | 1 | 0 | 0 | 0 |
 | #50 | 20 | 6 | 13 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
-| #61 | 2 | 1 | 1 | 0 | 0 |
 | later (plan) | 16 | 4 | 5 | 4 | 3 |
 | not for us | 43 | 1 | 7 | 7 | 28 |
 | open | 21 | 0 | 2 | 19 | 0 |
@@ -311,7 +310,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | C6 | A stranger names every object first | review:18 | TAKEN | HIGH | asked before the look (`guide/stranger.md`), its answer set beside the sentence | done |
 | C7 | Read the beats in order as a story | review:18 | TAKEN | HIGH |  | done |
 | C8 | Reads as what it is, separates from ground, framing and contact | review:24-26 | TAKEN | HIGH |  | done |
-| C9 | Timing as a first-time viewer: pops, jumps, one curve | review:27 | LEFT OUT | HIGH | the look now sees both sides of a change of picture and is asked whether a thing stays the same; pops and everything on one curve no still shows | #61 |
+| C9 | Timing as a first-time viewer: pops, jumps, one curve | review:27 | TAKEN | HIGH | `src/movement.ts` finds what jumps, comes or goes at once, in a scene and at a cut; all movements on one curve are noted in the log; the look sees both sides of a change of picture | done |
 | C10 | Which tells are on screen | review:28 | LEFT OUT | MEDIUM | the look and the eases are fixed by the look file; about 700 calls of movement in 17 saved runs held one loop and one bounce | not for us: hardly any to find |
 | C11 | With the words covered, is the story still told? | review:29 | TAKEN | HIGH |  | done |
 | C12 | Numbers over your eye | review:14 | TAKEN | LOW |  | done |
@@ -348,11 +347,11 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | D12 | Over 15 s and no sound | lint:55 | TAKEN | HIGH | effects are on by default, so no rule asks for them | done |
 | D13 | Blank span | lint:56 | TAKEN | LOW | on the script | done |
 | D14 | Audio file checks | lint:57-65 | LEFT OUT | LOW | the settings are refused when the file of a sound is not there; nothing else of a file is checked | open |
-| D15 | Movement asserted on the page | lint:92-118 | TAKEN | MEDIUM | the script is what they have an author write down: `src/movement.ts` asks the page for what each step shows, and `movesFindings` holds the calls to their numbers; `act` and `become` follow with #61 | done |
+| D15 | Movement asserted on the page | lint:92-118 | TAKEN | MEDIUM | the script is what they have an author write down: `src/movement.ts` asks the page for what each step shows, and `movesFindings` holds the calls to their numbers | done |
 | D16 | Measure at every start and end of a movement | lint:37 | TAKEN | MEDIUM | what a step shows is looked for as it ends (`leave`: as it begins), the ends of lines midway too; texts and boxes are not measured there: on seven saved pages that found nothing new for up to 0.5 s more, and theirs is off unless asked for | done |
 | D17 | Findings that last are errors, passing ones notes | lint:69 | TAKEN | MEDIUM |  | done |
 | D18 | A line that lost its end | lint:69 | TAKEN | MEDIUM | the script says which line leads to which thing, and the page is measured with their 32 px; theirs guesses by names and nearness, and was wrong on 17 axes of runs 15 and 17 | done |
-| D19 | Turning points that drift | installed CLI | LEFT OUT | MEDIUM | `src/picture.ts` finds a turn around the wrong point in the code; a joint that drifts on the page is not measured | #61 |
+| D19 | Turning points that drift | installed CLI | TAKEN | MEDIUM | for parts that have a joint: `src/picture.ts` finds a turn around another point in the code, and `src/movement.ts` measures it on the page | done |
 | D20 | Crops of each finding for the fixer | lint:149-161 | TAKEN | MEDIUM | for a scene's writer whose model reads pictures, also for the warnings that go back; who mends a drawing gets the words only | done |
 | D21 | Look at the pictures before tuning warnings | lint:11 | TAKEN | LOW |  | done |
 | D22 | Opt-out marks for wanted overlap | lint:71-77 | TAKEN | LOW |  | done |

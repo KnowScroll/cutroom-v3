@@ -425,10 +425,10 @@ function boxOf(on: Reader, tag: Tag) {
   return { points, left, top, width: right - left, height: bottom - top };
 }
 
-/** How far the end of a thing is from the point that a tween turns it around; NaN when not certain. */
-function reachOf(on: Reader, tag: Tag, tween: Tween): number {
+/** The point that a tween turns a thing around, in px of the frame; NaN when not certain. */
+function pivotOf(on: Reader, tag: Tag, tween: Tween): Point {
   const box = boxOf(on, tag);
-  if (!box) return NaN;
+  if (!box) return [NaN, NaN];
   const said = (key: string) =>
     [...valuesIn(tween, [key]), ...on.given(tag, [key])].find((one) => typeof one === 'string');
   const asDrawn = said('svgOrigin');
@@ -443,10 +443,14 @@ function reachOf(on: Reader, tag: Tag, tween: Tween): number {
       // In px it is often a point of the frame, which is told as a fault of its own.
       return one.endsWith('%') ? from + (amount(one) / 100) * size : NaN;
     });
-  const middle = asDrawn ? on.onFrame(tag, [x, y]) : ([x, y] as const);
-  return Math.max(
-    ...box.points.map((point) => Math.hypot(point[0] - middle[0], point[1] - middle[1])),
-  );
+  return asDrawn ? on.onFrame(tag, [x, y]) : [x, y];
+}
+
+/** How far the end of a thing is from the point that a tween turns it around; NaN when not certain. */
+function reachOf(on: Reader, tag: Tag, tween: Tween): number {
+  const middle = pivotOf(on, tag, tween);
+  const { points } = boxOf(on, tag) ?? { points: [middle] };
+  return Math.max(...points.map((point) => Math.hypot(...subtract(point, middle))));
 }
 
 const subtract = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
@@ -531,13 +535,34 @@ function tooFast(own: Reader, stage: Reader): string[] {
   return [...found.values()].map(({ text }) => text);
 }
 
+/**
+ * In px, or a tenth of its size where that is more: a part whose joint goes further than this comes
+ * off. This and the turn from which it is asked, in degrees, are HyperFrames' (`rotation_pivot_drift`).
+ */
+export const OFF_JOINT = 0.02 * FRAME.width;
+export const LEAST_TURN = 20;
+
 /** GSAP counts a transformOrigin from the corner of the thing's box: one outside it is of the frame. */
 function wrongTurns(on: Reader): string[] {
   return on.tags.flatMap((tag) => {
+    const joint = attribute(tag, 'data-joint');
+    const { width, height } = boxOf(on, tag) ?? { width: Infinity, height: Infinity };
+    const isOff = (tween: Tween) => {
+      const [right = NaN, down = NaN] = joint?.split(' ').map(Number) ?? [];
+      const turns = valuesIn(tween, ['rotation']).map((turn) => Math.abs(amount(turn)));
+      const turn = Math.min(180, Math.max(0, ...turns));
+      const away = subtract(pivotOf(on, tag, tween), on.onFrame(tag, [right, down]));
+      const drift = 2 * Math.sin((turn * Math.PI) / 360) * Math.hypot(...away);
+      return turn >= LEAST_TURN && drift > Math.max(OFF_JOINT, 0.1 * width, 0.1 * height);
+    };
+    if (joint && on.tweensOn(tag).some(isOff)) {
+      return [
+        `${nameOf(tag)} turns, and not around its joint. For that write svgOrigin: "${joint}"`,
+      ];
+    }
     if (on.given(tag, ['svgOrigin']).length > 0) return [];
     const origin = on.given(tag, ['transformOrigin']).map(String).join();
     const [px, x, y] = /^\s*([\d.]+)px\s+([\d.]+)px/.exec(origin) ?? [];
-    const { width, height } = boxOf(on, tag) ?? { width: Infinity, height: Infinity };
     return px && (Number(x) > width + 1 || Number(y) > height + 1)
       ? [
           `${nameOf(tag)}: transformOrigin "${px.trim()}" counts from the corner of the thing itself. For that point write svgOrigin: "${String(x)} ${String(y)}"`,

@@ -153,6 +153,19 @@ void test('a step that nobody sees is told to the writer who drew over it', asyn
   );
 });
 
+void test('a jump is told to the writer whose code makes it, and one of the page is only logged', async (t) => {
+  const { page } = await setUp(t, 'jump', { s2: 'jolt' }, () => '');
+  const found = await page.check();
+  assert.deepEqual(
+    found.map(({ where, sent }) => [where, sent]),
+    [
+      ['s2', true],
+      ['s2', false],
+    ],
+  );
+  assert.match(found[0]?.text ?? '', /jump on #s2-thing at 4 s: It jumps 120 px at once/);
+});
+
 void test('a scene is looked at as it starts, along its main movement and after a new picture', () => {
   const reel = scriptOf(4, { s3: { steps: [turn] } });
   const seconds = (first: string[] | undefined) => {
