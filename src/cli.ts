@@ -150,9 +150,14 @@ function checked(
   { given, plan, config, seconds }: ReturnType<typeof asked>,
   script: Script | Tale,
 ) {
-  const { reel } = config;
+  const { reel, checks } = config;
+  const { longestStill } = checks;
   const findings = isTale(script)
-    ? taleFindings(script, look, limitsFor({ seconds, scenes: reel, story: reel.story }))
+    ? taleFindings(
+        script,
+        look,
+        limitsFor({ seconds, scenes: reel, story: reel.story, longestStill }),
+      )
     : findingsOf(script, look);
   if (given && plan !== undefined) {
     savePlan(run.dir, given);
@@ -196,9 +201,11 @@ async function script(args: string[]): Promise<void> {
   noted(run, config);
 
   const { story } = config.reel;
+  const { longestStill } = config.checks;
   const write = async () => {
     if (!model) throw new Error('a given script needs no model');
-    return makeStory({ model, run, brief, seconds, look, scenes: config.reel, story });
+    const asked = { brief, seconds, scenes: config.reel, story, longestStill };
+    return makeStory({ model, run, look, ...asked });
   };
   const made = given ? { script: given } : await run.timed('plan', write);
   const findings = checked(run, look, what, made.script);

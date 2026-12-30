@@ -18,6 +18,7 @@ export const STEPS = [
   'logic',
   'facts',
   'cast',
+  'acts',
   'words',
   'plan',
   'picture',
@@ -72,6 +73,8 @@ export interface StorySettings {
   mostCast: number;
   mostPlaces: number;
   mostOnGround: number;
+  /** Steps in a scene: each has to be seen and taken in. A guess, as the others. */
+  mostSteps: number;
   /** `slide` stands in for any other, so it is always there. */
   ways: (typeof WAYS)[number][];
   /** The share of the changes of picture that may be plain cuts: HyperFrames' third (motion.md). */
@@ -177,6 +180,7 @@ export const DEFAULTS: {
     logic: { thinking: 'low', thinkingLimit: 8000 },
     facts: { thinking: 'low', thinkingLimit: 8000 },
     cast: { returns: 2 },
+    acts: {},
     words: {},
     plan: { returns: 2 },
     picture: { returns: 2 },
@@ -202,6 +206,7 @@ export const DEFAULTS: {
       mostCast: 6,
       mostPlaces: 3,
       mostOnGround: 3,
+      mostSteps: 4,
       // The page cannot do the other two yet (#50).
       ways: ['cut', 'slide', 'dive', 'pull-out'],
       cuts: 0.34,
@@ -249,6 +254,8 @@ export const DEFAULTS: {
         copy: ['pop'],
         turn: [],
         travel: [],
+        become: [],
+        act: [],
         push: [],
         pull: [],
         shake: ['impact'],
@@ -373,6 +380,7 @@ const fileShape = closed({
       mostCast: some,
       mostPlaces: some,
       mostOnGround: some,
+      mostSteps: some,
       ways: z.array(z.enum(WAYS)).refine((ways) => ways.includes('slide'), 'it needs "slide"'),
       cuts: share,
       biggestFrom: share,

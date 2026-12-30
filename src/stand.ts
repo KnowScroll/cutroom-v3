@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { throughOf } from './acts.ts';
 import type { Look } from './page.ts';
 import { roomOf } from './room.ts';
 import type { Plan, PlanScene, Standings } from './tale.ts';
@@ -37,6 +38,8 @@ export const figuresShape = z.object({
   overlap: z.number(),
   /** To leave every face free, all may be less large: until a tall one is only so high. */
   least: z.number(),
+  /** All of a picture are down to this part as large where then nobody has to step aside in it. */
+  steady: z.number(),
   /** In the biggest scene its main one is so much larger than anybody else in the reel. */
   nearest: z.number(),
   /** The row behind: how large it is, and how much higher it stands. */
@@ -62,11 +65,6 @@ export interface Stand {
   body: Sides;
   /** What has to be seen of it: its face, or the whole of a small thing. */
   face: Sides;
-}
-/** The start or the end of a scene, back to front. */
-export interface Still {
-  scene: number;
-  stands: Stand[];
 }
 
 /** The names in the scenes of one of the cast: "cook-1" and "cook-2" when there are two. */
@@ -103,7 +101,7 @@ export const actorOf = ({ main, last }: PlanScene) => {
   return at in last ? at : main;
 };
 
-/** The start of a scene, or its end. */
+/** The start of a scene, or the end of one of its steps. */
 interface Moment {
   scene: PlanScene;
   all: Standings;
@@ -136,6 +134,12 @@ interface Piece {
   moments: Moment[];
 }
 
+/** Whether the same ones are at the same spots of one scene. */
+const isAlike = (a: Moment, b: Moment) => {
+  const [one, other] = [a, b].map(({ all }) => Object.entries(all).map(([id, { at }]) => id + at));
+  return a.scene === b.scene && String(one?.toSorted()) === String(other?.toSorted());
+};
+
 /** From left to right: behind the one at a side is nearer to the middle than he. */
 const ORDER = [/^(high )?left/, /^behind left/, /middle/, /^behind right/, /^(high )?right/];
 /** What is tried: places across for each, heights, and places in all before a height is given up. */
@@ -145,11 +149,12 @@ const heights = (from: number, to: number) =>
   Array.from({ length: HEIGHTS }, (_, i) => from * Math.min(1, to / from) ** (i / (HEIGHTS - 1)));
 
 /**
- * Where everybody stands at the start and at the end of every scene, worked out from names alone: as
- * large as all of a picture can be with every face and hand seen, and as near to their spots.
+ * Where everybody stands at the start of every scene and after each of its steps, back to front,
+ * worked out from names alone: as large as all of a picture can be with every face and hand seen,
+ * and as near to their spots.
  */
-export function stillsOf(plan: Plan, look: Look): Still[] {
-  const { ground, alone, together, overlap, least, nearest, behind, hand, hidden, sizes } =
+export function stillsOf(plan: Plan, look: Look): Stand[][][] {
+  const { ground, alone, together, overlap, least, nearest, behind, hand, hidden, steady, sizes } =
     look.figures;
   const { names: clear, ...room } = roomOf(look);
   const [upper] = room.picture(false);
@@ -162,11 +167,13 @@ export function stillsOf(plan: Plan, look: Look): Still[] {
   const rowOf = (moment: Moment, row: RegExp) =>
     Object.keys(moment.all).filter((id) => row.test(spotOf(moment, id) ?? ''));
 
-  // The scenes in which one picture goes on: what is seen first, and the end of each of them.
+  // The scenes in which one picture goes on: what is seen first, and after each of their steps.
   const pictures: Moment[][] = [];
-  for (const scene of plan.scenes) {
-    if (scene.first || pictures.length === 0) pictures.push([{ scene, all: scene.first ?? {} }]);
-    pictures.at(-1)?.push({ scene, all: scene.last });
+  for (const [i, start] of startsOf(plan.scenes).entries()) {
+    const scene = plan.scenes[i];
+    if (!scene) continue;
+    if (scene.first || pictures.length === 0) pictures.push([{ scene, all: start }]);
+    pictures.at(-1)?.push(...throughOf(scene, start).map((all) => ({ scene, all })));
   }
 
   /** The front spots that a place ever uses: one alone is in the middle, two are at the sides. */
@@ -190,7 +197,7 @@ export function stillsOf(plan: Plan, look: Look): Still[] {
     const pieces = new Map<string, Piece>();
     const add = (moment: Moment, id: string): Piece => {
       const { scene, all } = moment;
-      const nearer = near?.moment === moment ? near : undefined;
+      const nearer = near && isAlike(near.moment, moment) ? near : undefined;
       const [isNear, spot = '', at = ''] = [nearer?.id === id, spotOf(moment, id), all[id]?.at];
       const holder = spot === '' && at in all ? add(moment, at) : undefined;
       const isBehind = BEHIND.test(spot);
@@ -353,7 +360,11 @@ export function stillsOf(plan: Plan, look: Look): Still[] {
   function layOut(
     picture: Moment[],
     tall: number,
-    { near, isForced = false }: { near?: Near; isForced?: boolean } = {},
+    {
+      near,
+      isForced = false,
+      calm = false,
+    }: { near?: Near; isForced?: boolean; calm?: boolean } = {},
   ): Stand[][] | undefined {
     // One ground for all of a size: so high that what any of them holds stays in the free part, too.
     const parts = new Map(Object.values(sizes).map((size) => [size, size.clear]));
@@ -373,6 +384,7 @@ export function stillsOf(plan: Plan, look: Look): Still[] {
     const place = (moments: Moment[], force: boolean) =>
       placeAll(piecesOf(moments, tall, near), footOf, force);
     const always = place(picture, false);
+    if (calm && !always) return undefined;
     const stills = picture.map((moment) => {
       const placed =
         always ?? place([moment], false) ?? (isForced ? place([moment], true) : undefined);
@@ -409,16 +421,21 @@ export function stillsOf(plan: Plan, look: Look): Still[] {
         ),
       ),
     );
-    const made = new Map<number, Stand[][] | undefined>();
-    /** As large as it can be, nobody over `most`. */
+    const made = new Map<string, Stand[][] | undefined>();
+    /** As large as it can be, nobody over `most`; a little smaller where then nobody has to step aside. */
     const within = (most: number) => {
-      for (const tall of all) {
-        if (tall * largest > most * 1.0001) continue;
-        if (!made.has(tall)) made.set(tall, layOut(picture, tall));
-        const stands = made.get(tall);
-        if (stands) return { tall, stands };
-      }
-      return undefined;
+      const first = (calm: boolean, from: number) => {
+        for (const tall of all) {
+          if (tall * largest > most * 1.0001 || tall < from) continue;
+          const key = [tall, calm].join(' ');
+          if (!made.has(key)) made.set(key, layOut(picture, tall, { calm }));
+          const stands = made.get(key);
+          if (stands) return { tall, stands };
+        }
+        return undefined;
+      };
+      const large = first(false, 0);
+      return large && (first(true, steady * large.tall) ?? large);
     };
     return { picture, within, all };
   });
@@ -453,9 +470,12 @@ export function stillsOf(plan: Plan, look: Look): Still[] {
       k === i ? way.stands : (one.within(way.others)?.stands ?? plainly(one)),
     );
   }
-  return plan.scenes.flatMap((scene, i) => {
+  return plan.scenes.map((scene, i) => {
     const which = pictures.findIndex((one) => one.some((other) => other.scene === scene));
-    const end = pictures[which]?.findLastIndex((one) => one.scene === scene) ?? 0;
-    return [end - 1, end].map((k) => ({ scene: i, stands: made[which]?.[k] ?? [] }));
+    const all = pictures[which] ?? [];
+    const own = all.flatMap((one, k) => (one.scene === scene ? [k] : []));
+    // Where the picture goes on, it starts as the scene before has ended.
+    if (!scene.first && i > 0) own.unshift((own[0] ?? 1) - 1);
+    return own.map((k) => made[which]?.[k] ?? []);
   });
 }

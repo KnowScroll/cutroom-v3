@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { act, name, plainActs, scriptOf, text, timed, withWholes, type Act } from './acts.ts';
 import { askJson, gaveUp } from './ask.ts';
 import type { StorySettings } from './config.ts';
 import { guide } from './guide.ts';
@@ -12,22 +13,25 @@ import {
   MOST_AT_ONCE,
   readScript,
   sizeFor,
+  thingName,
   way,
   weightOf,
   worthACall,
   type Asked,
   type Script,
 } from './script.ts';
-import { wordsFindings, type Finding } from './script-check.ts';
-import { SIZES, SPOTS } from './stand.ts';
-import { planFaults, planFindings, secondsFor, withWays, type Limits } from './tale-check.ts';
-
-const text = z.string().min(1);
-/** "wall clock" is taken as "wall-clock": a space is not worth a call. */
-const name = z
-  .string()
-  .transform((said) => said.trim().replace(/\s+/g, '-'))
-  .pipe(z.string().regex(/^[a-z][\w-]*$/i, 'use letters, digits and "-", a letter first'));
+import { nearFindings, wordsFindings, type Finding } from './script-check.ts';
+import { namesOf, SIZES, SPOTS, startsOf, stillsOf } from './stand.ts';
+import {
+  paceFindings,
+  planFaults,
+  planFindings,
+  sceneFindings,
+  secondsFor,
+  spentIn,
+  withWays,
+  type Limits,
+} from './tale-check.ts';
 
 const storyline = z.object({
   name: text,
@@ -63,6 +67,8 @@ const claimsShape = z.object({
     }),
   ),
 });
+const steps = z.array(act).min(1);
+const actsAnswer = z.object({ steps });
 const wordsShape = z.object({ versions: z.array(z.array(text)).min(1) });
 
 /** Who is seen at a moment: at a spot of the place, or held by another one. */
@@ -79,6 +85,8 @@ const planScene = z.object({
   /** Only at a new place or after a jump in time: else all is as the scene before left it. */
   first: standings.nullish(),
   last: standings,
+  /** What happens between the two; a call of its own writes it. */
+  steps: steps.nullish(),
 });
 export type PlanScene = z.infer<typeof planScene>;
 const planShape = z.object({
@@ -86,7 +94,7 @@ const planShape = z.object({
   cast: z
     .array(
       z.object({
-        id: name,
+        id: name.pipe(thingName),
         /** What it stands for, and what it may not be seen to do. */
         is: text,
         never: text,
@@ -104,14 +112,22 @@ const planShape = z.object({
 /** Who is in a story, where it happens, and who stands where at both ends of every scene. */
 export type Plan = z.infer<typeof planShape>;
 
-/** A story with figures, as plan.json has it. How it moves is not in it yet (#47, #50). */
+/** A story with figures, as plan.json has it: `scriptOf` gives it its places in px. */
 const taleShape = z
   .object({
     ...planShape.shape,
     kind: z.literal('figures'),
     /** The facts, in full sentences; the last is the answer to the brief. */
     explanation: facts,
-    scenes: z.array(planScene.extend({ text, duration: z.number().positive() })).min(2),
+    scenes: z
+      .array(
+        planScene.extend({
+          ...{ text, duration: z.number().positive() },
+          /** With their seconds, from the start of the scene. */
+          steps: z.array(act.and(z.object({ begins: z.number(), seconds: z.number() }))).min(1),
+        }),
+      )
+      .min(2),
   })
   .transform((tale) => {
     let end = 0;
@@ -127,6 +143,8 @@ export const isTale = (plan: Script | Tale): plan is Tale => 'cast' in plan;
 
 interface Options extends Asked {
   story: StorySettings;
+  /** In seconds: how long nothing may happen. */
+  longestStill: number;
 }
 
 /** What still is wrong with a story that is there, its words included. */
@@ -134,11 +152,19 @@ export function taleFindings(tale: Tale, look: Look, limits: Limits): Finding[] 
   const seconds = tale.scenes.reduce((sum, { duration }) => sum + duration, 0);
   return [
     ...planFindings(tale, { facts: tale.explanation, seconds, look, limits }),
+    ...tale.scenes.flatMap((scene, i, { length }) => {
+      const isLast = i === length - 1;
+      const { longestStill } = limits;
+      return paceFindings(scene, startsOf(tale.scenes)[i] ?? {}, { i, isLast, look, longestStill });
+    }),
+    ...nearFindings(scriptOf(tale, look), look),
     ...wordsFindings(tale.scenes, look),
   ];
 }
-export const limitsFor = (asked: Pick<Options, 'seconds' | 'scenes' | 'story'>): Limits => ({
-  ...asked.story,
+export const limitsFor = (
+  asked: Pick<Options, 'seconds' | 'scenes' | 'story' | 'longestStill'>,
+): Limits => ({
+  ...{ ...asked.story, longestStill: asked.longestStill },
   ...sizeFor(asked),
 });
 
@@ -287,6 +313,67 @@ async function findStory(options: Options) {
   };
 }
 
+/** The steps of one scene, in a call that writes no other; without an answer, code writes them. */
+async function actsFor(options: Options, plan: Plan, i: number, facts: string[]) {
+  const { model, run, seconds, look, story, longestStill } = options;
+  const [scene, start = {}] = [plan.scenes[i], startsOf(plan.scenes)[i]];
+  if (!scene) return undefined;
+  const isLast = i === plan.scenes.length - 1;
+  const planOf = (one: PlanScene): Plan => ({ ...plan, scenes: plan.scenes.with(i, one) });
+  const faultsOf = (steps: Act[]) => planFaults(planOf({ ...scene, steps }), facts.length);
+  const longOf = (one: PlanScene) => secondsFor(planOf(one), { seconds, look })[i] ?? 0;
+  const { lands, stays } = spentIn(scene, isLast, look);
+  const free = Math.max(1, longOf(scene) - lands - stays);
+  // Never fewer than it takes from the one end to the other.
+  const most = Math.max(
+    plainActs(scene, start).length,
+    Math.min(story.mostSteps, Math.ceil(free / look.motion.acts.act)),
+  );
+  const { happens, main, biggest, last, says } = scene;
+  const asked = {
+    cast: plan.cast.map((one) => ({ ...one, id: undefined, names: namesOf(one) })),
+    place: plan.places.find(({ id }) => id === scene.in),
+    ...{ before: plan.scenes[i - 1]?.happens, happens, after: plan.scenes[i + 1]?.happens },
+    goesOn: !scene.first,
+    ...{ fact: facts[says - 1], main, biggest, most, start, last },
+  };
+  const found = await answered(
+    run,
+    askJson({
+      ...{ model, schema: actsAnswer, onCheck: run.addCheck },
+      request: {
+        ...{ step: `acts s${String(i + 1)}`, system: guide('acts', {}) },
+        messages: [{ role: 'user', content: json(asked) }],
+      },
+      check: ({ steps }) => faultsOf(steps),
+      wish: ({ steps }) => {
+        // Nobody can be placed by names that are not there.
+        if (faultsOf(steps).length > 0) return [];
+        const one = { ...scene, steps };
+        const duration = longOf(one);
+        const spent = { lands, stays };
+        const paced = timed({ scene: one, start, duration }, spent, look, longestStill);
+        const alone = { ...plan, scenes: [{ ...one, first: start }] };
+        const [stands = []] = stillsOf(alone, look);
+        const [has, may] = [String(steps.length), String(most)];
+        return [
+          ...(steps.length > most ? [`it has ${has} steps, and ${may} is the most`] : []),
+          ...[
+            ...paceFindings({ ...one, duration, steps: paced }, start, {
+              i,
+              isLast,
+              look,
+              longestStill,
+            }),
+            ...sceneFindings(planOf(one), i, stands, look, story, true),
+          ].map(({ exact }) => exact),
+        ];
+      },
+    }),
+  );
+  return found?.steps;
+}
+
 /** Writes the script of a reel and saves it as plan.json: a story with figures, or a drawing. */
 export async function makeStory(
   options: Options,
@@ -323,13 +410,21 @@ export async function makeStory(
   const { plan, notes } = withWays(asked, story);
   for (const note of notes) run.addNote(note);
 
-  const { scenes } = plan;
+  let { scenes } = plan;
+  const starts = startsOf(scenes);
   const { words } = roomOf(look);
   const withWords = (version: string[]) => {
-    const long = secondsFor(plan, { seconds, look, words: version });
-    return scenes.map((scene, i) => ({
-      ...{ ...scene, text: version[i] ?? '', duration: long[i] ?? 0 },
-    }));
+    const long = secondsFor({ ...plan, scenes }, { seconds, look, words: version });
+    return scenes.map((scene, i) => {
+      const [duration, start] = [long[i] ?? 0, starts[i] ?? {}];
+      const steps = timed(
+        { scene, start, duration },
+        spentIn(scene, i === scenes.length - 1, look),
+        look,
+        options.longestStill,
+      );
+      return { ...scene, text: version[i] ?? '', duration, steps };
+    });
   };
   /** What is wrong with a version, and how many of its lines are too long for the largest type. */
   const weighed = (version: string[]) => {
@@ -342,7 +437,7 @@ export async function makeStory(
       .filter((version) => version.length === scenes.length)
       .map(weighed)
       .toSorted((a, b) => a.weight - b.weight)[0] ?? weighed([]);
-  const { versions } = await askJson({
+  const wording = askJson({
     ...{ model, schema: wordsShape, onCheck: run.addCheck },
     request: {
       step: 'words',
@@ -368,10 +463,19 @@ export async function makeStory(
     wish: ({ versions: all }) => worthACall(lightest(all).found),
     weigh: ({ versions: all }) => lightest(all).weight,
   });
-  const tale = taleShape.parse({
-    ...{ kind: 'figures', ...plan, explanation: facts },
-    scenes: withWords(lightest(versions).version),
-  });
+  const [{ versions }, ...acts] = await Promise.all([
+    wording,
+    ...scenes.map((_, i) => actsFor(options, plan, i, facts)),
+  ]);
+  scenes = scenes.map((scene, i) => ({ ...scene, steps: acts[i] }));
+  const { tale, notes: wholes } = withWholes(
+    taleShape.parse({
+      ...{ kind: 'figures', ...plan, explanation: facts },
+      scenes: withWords(lightest(versions).version),
+    }),
+    look,
+  );
+  for (const note of wholes) run.addNote(note);
   savePlan(run.dir, tale);
   return { script: tale, told };
 }

@@ -17,12 +17,13 @@ import {
   storyFindings,
   type Finding,
 } from './script-check.ts';
+import { SIZES } from './stand.ts';
 import { inOrder, thingsIn } from './states.ts';
 import { withWays } from './ways.ts';
 
 const name = z.string().regex(/^[a-z][\w-]*$/i, 'use letters, digits and "-", a letter first');
 /** Of a thing or a copy. The page gives these ids to something of its own. */
-const thingName = name.refine(
+export const thingName = name.refine(
   (id) => !/^(backdrop|words)$|-shape$/i.test(id),
   'it may not be "backdrop" or "words", or end in "-shape": give it another name',
 );
@@ -197,7 +198,7 @@ const pictureScene = z.object({
  * What a step brings in is not there before, whether `first` names it or the scene before left it.
  * Only what a step uses earlier is there from the start: it leaves and comes back.
  */
-function withoutComing<T extends Pick<z.infer<typeof pictureScene>, 'first' | 'steps'>>(
+function withoutComing<T extends Pick<z.infer<typeof pictureScene>, 'first'> & { steps: Step[] }>(
   scenes: T[],
 ): T[] {
   let left: string[] = [];
@@ -234,17 +235,52 @@ const pictureShape = z.object({
   scenes: z.array(pictureScene).min(1).transform(withoutComing),
 });
 
+const [brings, ...others] = step.options;
+const [line, shape, solid, angle] = thing.options;
+/** With what only a story with figures has, as `scriptOf` (acts.ts) makes it: no model writes this. */
+const figuresStep = z.discriminatedUnion('do', [
+  ...others,
+  /** A side of the frame, or a thing: from there it appears, and there it leaves to. */
+  brings.extend({ from: name.optional(), to: name.optional() }),
+  /** Its mood is another one from then on; with 0 seconds at 0 it begins in it. */
+  z.object({ ...when, do: z.literal('become'), what: ids, mood: name }),
+  /** Something is done, in words, and it ends as it began. */
+  z.object({ ...when, do: z.literal('act'), what: ids, how: text }),
+]);
+const figuresThing = z.discriminatedUnion('kind', [
+  line,
+  shape,
+  angle,
+  solid.extend({
+    /** Of one of the cast: what it stands for, its size word, what is different when. */
+    is: z.string().optional(),
+    figure: z.enum(SIZES).optional(),
+    moods: z.record(name, text).nullish(),
+  }),
+]);
+const figuresScene = pictureScene.extend({
+  steps: z.array(figuresStep),
+  /** Things back to front, where that is not their order in `things`. */
+  order: z.array(name).optional(),
+  /** What is seen from its beginning to its end. */
+  happens: z.string().optional(),
+  /** The second at which the biggest moment of the reel comes, where it is in this scene. */
+  biggest: z.number().optional(),
+});
+const figuresPicture = pictureShape.extend({
+  places: z.array(z.object({ id: name, look: text, ground: z.number().nullish() })).nullish(),
+  things: z.array(figuresThing).min(1),
+  scenes: z.array(figuresScene).min(1).transform(withoutComing),
+});
+
 const tight = (one: string) => one.replace(/\s+/g, '');
 
 /** Ids and starts are worked out, never written: so they cannot be wrong. */
 const scriptShape = z
   .object({
     ...storyShape.shape,
-    ...pictureShape.shape,
-    scenes: z
-      .array(z.object({ ...storyScene.shape, ...pictureScene.shape }))
-      .min(1)
-      .transform(withoutComing),
+    ...figuresPicture.shape,
+    scenes: z.array(figuresScene.extend(storyScene.shape)).min(1).transform(withoutComing),
   })
   .transform((script) => {
     let end = 0;
@@ -262,10 +298,10 @@ const scriptShape = z
 export type Place = z.infer<typeof place>;
 export type PointIs = z.infer<typeof point>;
 export type Extent = z.infer<typeof extent>;
-export type Thing = z.infer<typeof thing>;
-export type Step = z.infer<typeof step>;
+export type Thing = z.infer<typeof figuresThing>;
+export type Step = z.infer<typeof figuresStep>;
 export type Story = z.infer<typeof storyShape>;
-export type Picture = z.infer<typeof pictureShape>;
+export type Picture = z.infer<typeof figuresPicture>;
 export type Script = z.infer<typeof scriptShape>;
 export type ScriptScene = Script['scenes'][number];
 

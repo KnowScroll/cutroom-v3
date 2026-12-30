@@ -2,7 +2,7 @@
 // hands the builder of a frame the recipes that its frame names, and no other, a scene's writer gets
 // those of its scene and types them (guide/moves.md has what is said about each).
 import { isCamera } from './camera.ts';
-import { show } from './frame.ts';
+import { FRAME, show } from './frame.ts';
 import { guide } from './guide.ts';
 import type { Look } from './page.ts';
 import { isValues, type Tween, type Value, type Values } from './refusals.ts';
@@ -39,6 +39,22 @@ export function fadeOf({ seconds }: Step, { faded, leave }: Look['motion']): Val
   const each = round(Math.min(leave.seconds, seconds / 3));
   const back = { opacity: 1, duration: each, delay: round(seconds - 2 * each) };
   return { keyframes: [{ opacity: faded, duration: each }, back] };
+}
+
+/** How far off some things are, as one, when they are just outside of a side, or within a thing. */
+function asideOf(state: State, things: string[], where: string | undefined, within: number) {
+  if (where === undefined) return undefined;
+  const box = boxOf(state, things);
+  if (state.things.has(where)) {
+    const [[x, y], [toX, toY]] = [half(box), half(boxOf(state, [where]))];
+    return { x: toX - x, y: toY - y, scale: within };
+  }
+  const far: Record<string, Place> = {
+    ...{ left: [-box.right, 0], right: [FRAME.width - box.left, 0] },
+    ...{ above: [0, -box.bottom], below: [0, FRAME.height - box.top] },
+  };
+  const [x, y] = far[where] ?? [];
+  return x === undefined || y === undefined ? undefined : { x, y, scale: 1 };
 }
 
 /** Whether a thing has been seen in a scene by then, so that it comes back and does not come. */
@@ -119,6 +135,19 @@ export function callsOf(one: SceneStates, { motion }: Look): Map<Step, Call[]> {
       ]);
     };
     const things = thingsIn(step);
+    /** As it is just outside of a side of the frame, or within another thing. */
+    const away = (id: string, where: string | undefined): Values | undefined => {
+      const far = asideOf(before, things, where, motion.acts.within);
+      if (!far) return undefined;
+      const { x, y, scale } = was(id);
+      const svgOrigin = origin(id, half(boxOf(before, [id])));
+      return {
+        svgOrigin,
+        x: round(x + far.x),
+        y: round(y + far.y),
+        scale: round(scale * far.scale),
+      };
+    };
     const goal = (to: Place | string | undefined, from: Place) =>
       typeof to === 'string' ? where(before, to) : (to ?? from);
 
@@ -127,6 +156,21 @@ export function callsOf(one: SceneStates, { motion }: Look): Map<Step, Call[]> {
       case 'draw':
         for (const [i, id] of things.entries()) {
           const at = step.at + i * (step.stagger ?? 0);
+          const far = away(id, step.from);
+          if (far) {
+            const { x, y, scale } = was(id);
+            const there = { x: round(x), y: round(y), scale: round(scale), opacity: 1 };
+            const rest = { duration, ease: motion.arrive.ease, immediateRender: false };
+            add(
+              id,
+              [
+                { ...far, opacity: 1 },
+                { ...there, ...rest },
+              ],
+              at,
+            );
+            continue;
+          }
           if (isPenned(one, step, id)) {
             add(`${id}-shape`, [{ strokeDashoffset: 0, duration, ease: 'power2.out' }], at);
             continue;
@@ -153,7 +197,8 @@ export function callsOf(one: SceneStates, { motion }: Look): Map<Step, Call[]> {
           const at = step.at + i * (step.stagger ?? 0);
           // One that ends on the very cut is taken for one that is never over.
           const most = round(Math.min(duration, scene.duration - at - 0.04));
-          add(id, [{ opacity: 0, duration: most, ease: motion.leave.ease }], at);
+          const rest = { opacity: 0, duration: most, ease: motion.leave.ease };
+          add(id, [{ ...away(id, step.to), ...rest }], at);
         }
         break;
       case 'point-out':
@@ -224,7 +269,7 @@ function told(step: Step, one: SceneStates): string {
     case 'shake':
       return 'a jolt goes through the picture';
     case 'appear':
-      return `${what} comes in`;
+      return `${what} comes in${step.from ? `, from ${step.from}` : ''}`;
     case 'draw': {
       const penned = step.what.filter((id) => isPenned(one, step, id));
       const others = step.what.filter((id) => !penned.includes(id));
@@ -235,7 +280,11 @@ function told(step: Step, one: SceneStates): string {
       return said.filter(Boolean).join(', and ');
     }
     case 'leave':
-      return `${what} goes away`;
+      return `${what} goes away${step.to ? `, to ${step.to}` : ''}`;
+    case 'become':
+      return `${what} becomes ${step.mood}`;
+    case 'act':
+      return `${what} acts, and then is as before: ${step.how}`;
     case 'point-out':
       return `all but ${what} fades for a moment`;
     case 'move':

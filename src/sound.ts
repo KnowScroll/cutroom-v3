@@ -26,6 +26,8 @@ export const EVENTS = [
   'copy',
   'turn',
   'travel',
+  'become',
+  'act',
   'push',
   'pull',
   'shake',
@@ -105,8 +107,10 @@ function changesAt(state: SceneStates, before: SceneStates, look: Look): number 
 
 function momentsOf(script: Script, look: Look): Moment[] {
   const states = statesOf(script);
-  // Until a script says which scene is its biggest (a story with figures does, #47): the answer's.
-  const answer = script.scenes.find(({ says }) => says === script.explanation.length);
+  // A drawing does not say which scene is its biggest: the answer's.
+  const biggest =
+    script.scenes.find((scene) => scene.biggest !== undefined) ??
+    script.scenes.find(({ says }) => says === script.explanation.length);
   return states.flatMap((state, i) => {
     const { scene } = state;
     const found: Moment[] = [];
@@ -128,9 +132,10 @@ function momentsOf(script: Script, look: Look): Moment[] {
         );
       } else add(step.do, at);
     }
-    if (scene === answer) {
+    if (scene === biggest) {
       // Never before its picture stands.
-      const first = seen.length === 0 ? 0 : Math.min(...seen.map(({ at }) => at));
+      const first =
+        scene.biggest ?? Math.min(...(seen.length > 0 ? seen.map(({ at }) => at) : [0]));
       add('payoff', scene.start + Math.max(first, landsAt(scene, look)));
     }
     return found;

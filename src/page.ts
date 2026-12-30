@@ -19,6 +19,7 @@ import { fadeOf, faintIn } from './moves.ts';
 import { readTweens } from './refusals.ts';
 import { linesOf, roomOf, roomShape } from './room.ts';
 import type { Place, Script, ScriptScene, Step } from './script.ts';
+import { actsShape } from './acts.ts';
 import { figuresShape } from './stand.ts';
 import { afterAll, endOf, statesOf, thingsIn, type SceneStates, type Sides } from './states.ts';
 import { changeTo, landsAt, waysShape, type Change } from './ways.ts';
@@ -98,6 +99,7 @@ const lookShape = z.object({
     /** In px a second, eases aside: along a path, and of the far end of what turns. */
     fastest: z.object({ path: z.number(), turn: z.number() }),
     stagger: z.number(),
+    acts: actsShape,
     /** What is left of all else while something is pointed out. */
     faded: z.number(),
     camera: cameraShape,

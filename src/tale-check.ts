@@ -1,10 +1,13 @@
+import { pacedBy, stillsIn, throughOf, whoIn } from './acts.ts';
 import type { StorySettings } from './config.ts';
+import { SIDES } from './frame.ts';
 import type { Look } from './page.ts';
 import type { Way } from './script.ts';
 import {
   A_WORD,
   countFindings,
   LAST_STILL,
+  LITTLE,
   listOf,
   named,
   orderFindings,
@@ -21,7 +24,7 @@ import {
   SPOTS,
   startsOf,
   stillsOf,
-  type Still,
+  type Stand,
 } from './stand.ts';
 import type { Plan, PlanScene, Standings } from './tale.ts';
 import { landsAt, whyNot } from './ways.ts';
@@ -29,10 +32,82 @@ import { landsAt, whyNot } from './ways.ts';
 export interface Limits extends StorySettings {
   fewest: number;
   most: number;
+  /** In seconds: how long nothing may happen. */
+  longestStill: number;
 }
 
 /** Words of a line, as long as none is written: a guess. */
 const WORDS = 6;
+
+/** Who is not in the cast, stands nowhere or has a mood that nobody gave him, at one moment. */
+function standingFaults(plan: Plan, scene: PlanScene, all: Standings, when: string): string[] {
+  const place = plan.places.find((one) => one.id === scene.in);
+  const spots = Object.keys(place?.spots ?? {});
+  return Object.entries(all).flatMap(([one, { at, mood }]) => {
+    const member = memberOf(plan, one);
+    if (!member) {
+      return `"${one}" ${when} is not in the cast, which has ${named(plan.cast.flatMap(namesOf))}`;
+    }
+    const [moods, holder] = [Object.keys(member.moods ?? {}), all[at]];
+    const isPlaced = spots.includes(at) || (holder && spots.includes(holder.at));
+    return [
+      ...(isPlaced
+        ? []
+        : [
+            `"${one}" is at "${at}" ${when}: that is no spot of "${scene.in}", which has ${named(spots)}, and nobody who stands at one`,
+          ]),
+      ...(moods.length > 0 && !moods.includes(mood ?? '')
+        ? [`"${one}" ${when} needs one of its moods: ${named(moods)}`]
+        : []),
+      ...(moods.length === 0 && mood
+        ? [`"${one}" ${when} has the mood "${mood}", and the cast gives it none`]
+        : []),
+    ];
+  });
+}
+
+/** What cannot be done in the steps of a scene, and where they do not lead to its end. */
+function stepFaults(plan: Plan, scene: PlanScene, start: Standings): string[] {
+  const found: string[] = [];
+  const gone = new Set<string>();
+  let all = start;
+  /** Who is on his way already, of those that go together. */
+  let going: string[] = [];
+  for (const [k, after] of throughOf(scene, start).entries()) {
+    const step = scene.steps?.[k];
+    if (!step) break;
+    const say = (what: string) => found.push(`step ${String(k + 1)}, "${step.do}": ${what}`);
+    if (step.when !== 'with') going = [];
+    const isWay = ['come', 'go', 'leave'].includes(step.do);
+    for (const id of step.do === 'push' ? [step.to] : whoIn(step)) {
+      if (step.do !== 'come' && !(id in all))
+        say(`"${id}" is not there then: let it "come" before`);
+      if (step.do === 'come' && id in all) say(`"${id}" is there already: let it "go" or "act"`);
+      if (isWay && going.includes(id)) {
+        say(`"${id}" cannot go two ways at once: leave out "when", or one of the two steps`);
+      }
+      if (isWay) going.push(id);
+      if (gone.has(id)) say(`"${id}" has left: it can come again only in another scene`);
+    }
+    const aside = step.do === 'come' ? step.from : step.do === 'leave' ? step.to : undefined;
+    if (aside && !SIDES.includes(aside) && !(aside in all)) {
+      say(`"${aside}" is no side (${named(SIDES)}) and nobody who is there`);
+    }
+    const old = new Set(standingFaults(plan, scene, all, 'then'));
+    for (const one of standingFaults(plan, scene, after, 'then')) if (!old.has(one)) say(one);
+    for (const id of Object.keys(all)) if (!(id in after)) gone.add(id);
+    all = after;
+  }
+  const said = (one: Standings[string] | undefined) =>
+    one ? `at "${one.at}"${one.mood ? `, ${one.mood}` : ''}` : 'not there';
+  for (const id of new Set([...Object.keys(all), ...Object.keys(scene.last)])) {
+    const [has, wants] = [said(all[id]), said(scene.last[id])];
+    if (has !== wants) {
+      found.push(`after all steps "${id}" is ${has}, and the scene ends with it ${wants}`);
+    }
+  }
+  return found;
+}
 
 /** What is named and is not there, or named twice: as long as there is any, nobody can be placed. */
 export function planFaults(plan: Plan, facts: number): string[] {
@@ -64,32 +139,12 @@ export function planFaults(plan: Plan, facts: number): string[] {
       say(`it is in another place than the scene before, so it needs "first": who is seen there`);
       continue;
     }
-    const spots = Object.keys(place.spots);
-    const standings: [string, Standings][] = [['last', scene.last]];
-    if (scene.first) standings.unshift(['first', scene.first]);
-    for (const [when, all] of standings) {
-      for (const [one, { at, mood }] of Object.entries(all)) {
-        const member = memberOf(plan, one);
-        if (!member) {
-          say(`"${one}" in "${when}" is not in the cast, which has ${named(figures)}`);
-          continue;
-        }
-        const holder = all[at];
-        if (!spots.includes(at) && (!holder || !spots.includes(holder.at))) {
-          say(
-            `"${one}" is at "${at}" in "${when}": that is no spot of "${place.id}", which has ${named(spots)}, and nobody who stands at one`,
-          );
-        }
-        const moods = Object.keys(member.moods ?? {});
-        if (mood ? !moods.includes(mood) : moods.length > 0) {
-          say(
-            moods.length > 0
-              ? `"${one}" in "${when}" needs one of its moods: ${named(moods)}`
-              : `"${one}" in "${when}" has the mood "${mood ?? ''}", and the cast gives it none`,
-          );
-        }
-      }
-    }
+    const wrong = [
+      ...(scene.first ? standingFaults(plan, scene, scene.first, 'in "first"') : []),
+      ...standingFaults(plan, scene, scene.last, 'in "last"'),
+    ];
+    for (const one of wrong) say(one);
+    if (scene.steps && wrong.length === 0) stepFaults(plan, scene, starts[i] ?? {}).forEach(say);
     const known = new Set([...Object.keys(starts[i] ?? {}), ...Object.keys(scene.last)]);
     if (!known.has(scene.main)) say(`its "main", "${scene.main}", is not in it`);
   }
@@ -97,7 +152,7 @@ export function planFaults(plan: Plan, facts: number): string[] {
 }
 
 /** The faces that somebody stands before, and who that is. */
-const hiddenIn = ({ stands }: Still, { figures: { hidden } }: Look) =>
+const hiddenIn = (stands: Stand[], { figures: { hidden } }: Look) =>
   stands.flatMap((one, k) => {
     const by = stands.slice(k + 1).filter((other) => hiddenPart(one, [other]) > hidden);
     return by.length > 0 ? [{ id: one.id, by: by.map(({ id }) => id) }] : [];
@@ -114,12 +169,97 @@ function otherSpot(plan: Plan, look: Look, scene: PlanScene, all: Standings, ids
       const moved = { ...all, [id]: { ...all[id], at: `to ${spot}` } };
       const scenes = [{ ...scene, first: moved, last: moved }];
       const stills = stillsOf({ ...plan, places, scenes }, look);
-      if (stills.every((still) => hiddenIn(still, look).length === 0)) {
+      if (stills.flat().every((stands) => hiddenIn(stands, look).length === 0)) {
         return `give "${id}" a spot "${spot}"`;
       }
     }
   }
   return 'let one of them leave';
+}
+
+/**
+ * What a viewer would miss in one scene: at its start, after each of its steps and at its end. Of
+ * its steps alone, only what is between the two and is not so at one of them: that they cannot change.
+ */
+export function sceneFindings(
+  plan: Plan,
+  i: number,
+  stands: Stand[][],
+  look: Look,
+  { mostOnGround }: Pick<Limits, 'mostOnGround'>,
+  isStepsOnly = false,
+): Finding[] {
+  const { found, say } = listOf();
+  const [scene, start = {}] = [plan.scenes[i], startsOf(plan.scenes)[i]];
+  if (!scene) return found;
+  const id = `s${String(i + 1)}`;
+  const spots = plan.places.find((one) => one.id === scene.in)?.spots ?? {};
+  if (!isStepsOnly && !Object.hasOwn(scene.last, scene.main)) {
+    const exact = `its main one, "${scene.main}", is not seen at its end`;
+    say(id, 'What the scene is about is gone at its end.', exact, 'most');
+  }
+  const moments = [start, ...throughOf(scene, start)];
+  const onGround = (all: Standings) =>
+    Object.entries(all).filter(([, { at }]) => /^(left|middle|right|behind)/.test(spots[at] ?? ''));
+  const ends = isStepsOnly ? [0, moments.length - 1] : [];
+  const most = Math.max(mostOnGround, ...ends.map((k) => onGround(moments[k] ?? {}).length));
+  const hiddenAtEnds = ends.flatMap((k) => hiddenIn(stands[k] ?? [], look).map(({ id }) => id));
+  for (const [k, all] of moments.entries()) {
+    // It begins as the scene before it ended: what is wrong there is said there.
+    if (ends.includes(k) || (k === 0 && !scene.first)) continue;
+    const isEnd = k === moments.length - 1;
+    const when = k === 0 ? 'at its start' : isEnd ? 'at its end' : `after its step ${String(k)}`;
+    const standing = onGround(all);
+    if (standing.length > most) {
+      const names = named(standing.map(([one]) => one));
+      const exact = `${when} ${names} stand on the ground, and ${String(mostOnGround)} is the most: let one leave, hang or be held`;
+      say(id, 'Too many stand beside each other to be seen well.', exact, 'most');
+    }
+    const low = standing.filter(
+      ([one, { at }]) =>
+        memberOf(plan, one)?.size === 'small' &&
+        !ends.some((end) => moments[end]?.[one]?.at === at),
+    );
+    if (low.length > 0) {
+      const exact = `${when} ${named(low.map(([one]) => one))} is small and lies on the ground, where the apps cover it: let somebody hold it, or give it a spot "high"`;
+      say(id, 'Something small lies where the apps cover it.', exact);
+    }
+    const [worst] = hiddenIn(stands[k] ?? [], look).filter(({ id }) => !hiddenAtEnds.includes(id));
+    if (worst) {
+      const other = otherSpot(plan, look, scene, all, [worst.id, ...worst.by]);
+      const exact = `${when} ${named(worst.by)} stands before the face of "${worst.id}": ${other}`;
+      say(id, 'A face is hidden behind somebody.', exact);
+    }
+  }
+  return found;
+}
+
+/** Whether what happens in a scene fits its time, and whether something happens in all of it. */
+export function paceFindings(
+  scene: PlanScene & { duration: number; steps: { begins: number; seconds: number }[] },
+  start: Standings,
+  {
+    i,
+    isLast,
+    look,
+    longestStill,
+  }: { i: number; isLast: boolean; look: Look; longestStill: number },
+): Finding[] {
+  const { found, say } = listOf();
+  const id = `s${String(i + 1)}`;
+  const { duration, steps } = scene;
+  const { lands, stays } = spentIn(scene, isLast, look);
+  const needs = lands + pacedBy(scene, start, look).over + stays;
+  const tenth = (n: number) => String(Math.round(10 * n) / 10);
+  if (needs > duration + LITTLE) {
+    const exact = `its steps need ${tenth(needs)} s, and it has ${tenth(duration)}: leave out what one understands without it`;
+    say(id, 'More happens than there is time to see.', exact);
+  }
+  for (const { from, to } of stillsIn(steps, { lands, duration, longestStill })) {
+    const exact = `nothing happens from ${tenth(from)} to ${tenth(to)} s, and ${tenth(longestStill)} s is the most: one more step there, that shows more of what "happens" says`;
+    say(id, 'Nothing happens for too long.', exact);
+  }
+  return found;
 }
 
 /** What a viewer would miss in the plan of a story, before it has its words. */
@@ -191,49 +331,27 @@ export function planFindings(
   }
 
   const stills = stillsOf(plan, look);
-  const nearer = stills[2 * only + 1]?.stands ?? [];
+  const nearer = stills[only]?.at(-1) ?? [];
   const main = nearer.find(({ id }) => scenes[only] && id === actorOf(scenes[only]));
-  const others = stills.flatMap(({ stands }) => (stands === nearer ? [] : stands)).concat(nearer);
+  const others = stills
+    .flat()
+    .flatMap((stands) => (stands === nearer ? [] : stands))
+    .concat(nearer);
   if (large.length === 1 && main) {
     const bigger = others.find((one) => one !== main && bulkOf(one) > bulkOf(main));
     const exact = `there is no room to show "${main.id}" larger than "${bigger?.id ?? ''}": let somebody leave, or give the others spots "behind"`;
     if (bigger) say(nth(only), 'What is most important is not the largest.', exact);
   }
-  for (const [i, scene] of scenes.entries()) {
-    const id = nth(i);
-    const spots = places.find((one) => one.id === scene.in)?.spots ?? {};
-    if (!Object.hasOwn(scene.last, scene.main)) {
-      const exact = `its main one, "${scene.main}", is not seen at its end`;
-      say(id, 'What the scene is about is gone at its end.', exact, 'most');
-    }
-    for (const [end, all] of [starts[i] ?? {}, scene.last].entries()) {
-      // It begins as the scene before it ended: what is wrong there is said there.
-      if (end === 0 && !scene.first) continue;
-      const when = end === 0 ? 'start' : 'end';
-      const standing = Object.entries(all).filter(([, { at }]) =>
-        /^(left|middle|right|behind)/.test(spots[at] ?? ''),
-      );
-      if (standing.length > limits.mostOnGround) {
-        const names = named(standing.map(([one]) => one));
-        const exact = `${names} stand on the ground at its ${when}, and ${String(limits.mostOnGround)} is the most: let one leave, hang or be held`;
-        say(id, 'Too many stand beside each other to be seen well.', exact, 'most');
-      }
-      const low = standing.filter(([one]) => memberOf(plan, one)?.size === 'small');
-      if (low.length > 0) {
-        const exact = `${named(low.map(([one]) => one))} is small and lies on the ground at its ${when}, where the apps cover it: let somebody hold it, or give it a spot "high"`;
-        say(id, 'Something small lies where the apps cover it.', exact);
-      }
-      const still = stills[2 * i + end];
-      const [worst] = still ? hiddenIn(still, look) : [];
-      if (worst) {
-        const other = otherSpot(plan, look, scene, all, [worst.id, ...worst.by]);
-        const exact = `at its ${when} ${named(worst.by)} stands before the face of "${worst.id}": ${other}`;
-        say(id, 'A face is hidden behind somebody.', exact);
-      }
-    }
-  }
+  for (const i of scenes.keys())
+    found.push(...sceneFindings(plan, i, stills[i] ?? [], look, limits));
   return found;
 }
+
+/** Seconds of a scene in which nothing happens: until its picture stands, and at its end. */
+export const spentIn = ({ way, biggest }: PlanScene, isLast: boolean, look: Look) => ({
+  lands: landsAt({ way }, look),
+  stays: isLast ? LAST_STILL : biggest ? 2 * STILL : STILL,
+});
 
 /**
  * How long each scene is: until its picture stands, and then what its words need to be read, or what
@@ -245,18 +363,11 @@ export function secondsFor(
   { seconds, look, words }: { seconds: number; look: Look; words?: string[] },
 ): number[] {
   const starts = startsOf(plan.scenes);
-  const needs = plan.scenes.map(({ last, biggest, way }, i) => {
+  const needs = plan.scenes.map((scene, i) => {
     const count = words?.[i]?.trim().split(/\s+/).length ?? WORDS;
-    const start = starts[i] ?? {};
-    const changes = [...new Set([...Object.keys(start), ...Object.keys(last)])].filter(
-      (one) => start[one]?.at !== last[one]?.at || start[one]?.mood !== last[one]?.mood,
-    );
-    const isLast = i === plan.scenes.length - 1;
-    const stays = isLast ? LAST_STILL : biggest ? 2 * STILL : STILL;
-    return (
-      landsAt({ way }, look) +
-      Math.max(TO_READ + A_WORD * count, Math.max(1, changes.length) + stays)
-    );
+    const { lands, stays } = spentIn(scene, i === plan.scenes.length - 1, look);
+    const { over } = pacedBy(scene, starts[i] ?? {}, look);
+    return lands + Math.max(TO_READ + A_WORD * count, over + stays);
   });
   const all = needs.reduce((sum, one) => sum + one, 0);
   const long = needs.map((one) => Math.round((10 * one * seconds) / all) / 10);

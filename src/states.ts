@@ -15,6 +15,7 @@ const AS_DRAWN: Pose = [1, 0, 0, 0];
 export interface Standing {
   thing: Thing;
   pose: Pose;
+  mood?: string | undefined;
   /** Only of a copy: the points, for each time, and the size its original had, which it keeps. */
   kept?: { points: Place[][]; size: Place };
 }
@@ -237,6 +238,12 @@ export function after(before: State, step: Step, part = 1): State {
       for (const id of step.what) state.seen.delete(id);
       break;
     case 'point-out':
+    case 'act':
+      break;
+    case 'become':
+      for (const id of part < 0.5 ? [] : step.what) {
+        state.things.set(id, { ...standing(state, id), mood: step.mood });
+      }
       break;
     case 'move':
       if (step.to === 'home') {
@@ -371,12 +378,23 @@ export function startsAnew({ scene: { first } }: SceneStates, before?: SceneStat
 export function statesOf(script: Script): SceneStates[] {
   let state: State = {
     points: script.points,
-    things: new Map(script.things.map((thing) => [thing.id, { thing, pose: AS_DRAWN }])),
+    things: new Map(
+      script.things.map((thing) => {
+        const [mood] = Object.keys(('moods' in thing && thing.moods) || {});
+        return [thing.id, { thing, pose: AS_DRAWN, mood }];
+      }),
+    ),
     seen: new Set(),
     openings: {},
   };
   return script.scenes.map((scene) => {
     if (scene.first) state = { ...state, seen: new Set(scene.first) };
+    const { order } = scene;
+    if (order) {
+      const placeOf = (id: string) => order.indexOf(id);
+      const things = [...state.things].toSorted(([a], [b]) => placeOf(a) - placeOf(b));
+      state = { ...state, things: new Map(things) };
+    }
     const moments: Moment[] = [{ at: 0, state, steps: [] }];
     for (const step of inOrder(scene.steps)) {
       state = after(state, step);

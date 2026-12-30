@@ -1,6 +1,6 @@
 import { aimOf, camerasOf, isCamera, isPast, viewAt, WHOLE } from './camera.ts';
 import type { Look } from './page.ts';
-import { FRAME } from './frame.ts';
+import { FRAME, SIDES } from './frame.ts';
 import { linesOf, roomOf, wideOf } from './room.ts';
 import type { Picture, Place, Script, Step, Story, Thing } from './script.ts';
 import {
@@ -91,7 +91,7 @@ const SEEN_MOVE = 100;
  */
 export const [TO_READ, A_WORD, LAST_STILL, STILL, LONGEST_STILL] = [0.5, 0.3, 2, 1, 3];
 /** In seconds. A return costs minutes, and nobody sees so little. */
-const LITTLE = 0.25;
+export const LITTLE = 0.25;
 /** In seconds: when there has to be something to see. */
 const FIRST_SIGHT = 0.5;
 const MOST_NAMES = 3;
@@ -357,8 +357,11 @@ function missing({ points, things, scenes, places }: Picture): string[] {
       }
       if (step.do === 'turn') needPoint(step.around, by);
       const isHome = step.do === 'move' && step.to === 'home';
+      const sided = step.do === 'appear' ? step.from : step.do === 'leave' ? step.to : undefined;
+      if (sided && !SIDES.includes(sided)) needThing(sided, by);
       if (step.do === 'push') needThing(step.to, by);
-      else if ('to' in step && typeof step.to === 'string' && !isHome) needPoint(step.to, by);
+      else if ('to' in step && !sided && typeof step.to === 'string' && !isHome)
+        needPoint(step.to, by);
       if (step.do === 'copy') {
         if (kinds.has(step.as)) found.push(`${by} makes a copy "${step.as}", an id that is taken`);
         kinds.set(step.as, 'copy');
@@ -396,6 +399,8 @@ export function pictureFaults(picture: Picture, script: () => Script): string[] 
   const held = (one: Step) => {
     if (isCamera(one)) return ['the camera'];
     if (one.do === 'point-out') return ['all else'];
+    // A figure may do something, or change its mood, on its way.
+    if (one.do === 'act' || one.do === 'become') return one.what.map((id) => `${id} (${one.do})`);
     return one.do === 'travel' ? one.what.map((name) => `${name} (a point)`) : thingsIn(one);
   };
   const all = statesOf(script());
@@ -419,7 +424,9 @@ export function pictureFaults(picture: Picture, script: () => Script): string[] 
         found.push(`${by} ends at ${sec(endOf(step))} s, the scene at ${sec(scene.duration)} s`);
       }
       if (step.seconds === 0) {
-        if (step.at === 0 && ['move', 'turn', 'travel', 'push'].includes(step.do)) continue;
+        if (step.at === 0 && ['move', 'turn', 'travel', 'push', 'become'].includes(step.do)) {
+          continue;
+        }
         found.push(
           `${by} takes 0 s: only a move, a turn, a travel or a push at 0 may, for where all starts`,
         );
@@ -868,6 +875,13 @@ function nearness(one: SceneStates, look: Look, say: Say): void {
   if (large.length === 0) return;
   const exact = `${named(large)} is as large as the room already, so a "push" to it shows nothing: go to a smaller thing, or leave the step out`;
   say(id, `The camera cannot come nearer to this: ${named(large)}.`, exact);
+}
+
+/** The same of a story, whose other checks are its own (tale-check.ts). */
+export function nearFindings(script: Script, look: Look): Finding[] {
+  const { found, say } = listOf();
+  for (const one of statesOf(script)) nearness(one, look, say);
+  return found;
 }
 
 /** Steps that begin while the picture is still on its way in: they would not be seen. */

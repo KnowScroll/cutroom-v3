@@ -20,6 +20,7 @@
     "cast": {
       "returns": 2
     },
+    "acts": {},
     "words": {},
     "plan": {
       "returns": 2
@@ -52,6 +53,7 @@
       "mostCast": 6,
       "mostPlaces": 3,
       "mostOnGround": 3,
+      "mostSteps": 4,
       "ways": ["cut", "slide", "dive", "pull-out"],
       "cuts": 0.34,
       "biggestFrom": 0.6,
@@ -140,6 +142,8 @@
         "copy": ["pop"],
         "turn": [],
         "travel": [],
+        "become": [],
+        "act": [],
         "push": [],
         "pull": [],
         "shake": ["impact"],

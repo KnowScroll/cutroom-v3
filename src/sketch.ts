@@ -18,9 +18,9 @@ import {
   type Stage,
 } from './page.ts';
 import { coloursOf, strokesOf } from './paint.ts';
+import { scriptOf } from './acts.ts';
 import type { Finding } from './script-check.ts';
 import type { Place, Script, ScriptScene, Step, Way } from './script.ts';
-import { stillsOf, type Still } from './stand.ts';
 import { isTale, type Tale } from './tale.ts';
 import {
   after,
@@ -75,7 +75,7 @@ function handOf(script: Script, look: Look, stage?: Stage): Hand {
   const originals = originalsOf(script);
   const boxes = boxesOf(script, statesOf(script));
   return (state, id, faded) => {
-    const { thing } = standing(state, id);
+    const { thing, mood } = standing(state, id);
     const own = `ID-${id}`;
     if (thing.kind !== 'object') {
       const [wide] = sizeOf(state, id);
@@ -92,7 +92,17 @@ function handOf(script: Script, look: Look, stage?: Stage): Hand {
       const inside = renamed(fitted(made, box), original, own);
       return `<g id="${own}-shape"${faded}><g transform="${standsAs(state, id, box)}">${inside}</g></g>`;
     }
-    return `<path id="${own}-shape" class="ink" fill="none" d="${formOf(state, id)}"${faded}/>${saidIn(boxOf(state, [id]), thing.look, faded)}`;
+    const around = boxOf(state, [id]);
+    if (thing.figure) {
+      const [across, down] = look.figures.sizes[thing.figure].face;
+      const [wide, high] = [
+        ((around.right - around.left) * across) / 2,
+        ((around.bottom - around.top) * down) / 2,
+      ];
+      const face = `<ellipse cx="${show((around.left + around.right) / 2)}" cy="${show(around.top + high)}" rx="${show(wide)}" ry="${show(high)}" fill="var(--follow)" fill-opacity="0.35"/>`;
+      return `<path id="${own}-shape" class="ink" fill="var(--paper)" fill-opacity="0.9" d="${formOf(state, id)}"${faded}/>${face}${saidIn(around, [id, mood ?? []].flat().join(', '), faded)}`;
+    }
+    return `<path id="${own}-shape" class="ink" fill="none" d="${formOf(state, id)}"${faded}/>${saidIn(around, thing.look, faded)}`;
   };
 }
 
@@ -154,54 +164,41 @@ function momentsOf(script: Script, look: Look, stage?: Stage): Moment[] {
         caption,
       });
     };
-    const said = (step: Step) =>
-      `<b>${show(step.at)} to ${show(step.at + step.seconds)} s</b> ${plain(step.reads)}`;
-    for (const { at, state, steps } of moments) {
+    // What several do as one step is told once, with the picture in which all of them have done it.
+    const said = ({ reads, ...step }: Step) => {
+      const all = scene.steps.filter((one) => one.reads === reads && one.seconds > 0);
+      const from = Math.min(...all.map(({ at }) => at));
+      const to = Math.max(...all.map(({ at, seconds }) => at + seconds));
+      const deed = step.do === 'act' ? `${step.what.join(', ')} ${step.how}: ` : '';
+      return `<b>${show(from)} to ${show(to)} s</b> ${plain(deed + reads)}`;
+    };
+    let passed: Step[] = [];
+    for (const [k, { at, state, steps }] of moments.entries()) {
+      const next = moments[k + 1]?.steps ?? [];
+      passed.push(...steps);
+      if (at > 0 && steps.every(({ reads }) => next.some((one) => one.reads === reads))) continue;
       for (const step of steps) {
         const before = stateAt(one, step.at);
         const pointed = step.do === 'point-out' ? thingsIn(step) : undefined;
         // Where a step ends as it began, only its middle shows what it does.
-        const same =
-          !isCamera(step) && drawing(after(before, step), hand) === drawing(before, hand);
-        if (step.seconds > 0 && same) {
-          add(after(before, step, 0.5), `<b>In the middle of the next:</b>`, pointed);
+        const now = drawing(before, hand);
+        const middle = after(before, step, 0.5);
+        const isBack = !isCamera(step) && drawing(after(before, step), hand) === now;
+        if (step.seconds > 0 && isBack && (pointed || drawing(middle, hand) !== now)) {
+          add(middle, `<b>In the middle of the next:</b>`, pointed);
         }
       }
-      const captions = steps.filter(({ seconds }) => seconds > 0).map(said);
+      const captions = [...new Set(steps.filter(({ seconds }) => seconds > 0).map(said))];
       if (at === 0) captions.unshift('<b>At its start</b>');
       if (at === moments.at(-1)?.at) {
         captions.push(`<b>Then still for ${show(scene.duration - at)} s</b>`);
       }
-      const ways = steps.map((step) => wayOfDots(one, step, look)).join('');
+      const ways = passed.map((step) => wayOfDots(one, step, look)).join('');
+      passed = [];
       const seen = camera ? cameraLine(viewAt(camera, at)) : '';
       add(state, captions.join('<br>'), undefined, ways + seen);
     }
     return found;
-  });
-}
-
-/** Everybody of a story as a box with a face in it, and the ground they stand on. */
-function drawingOf({ stands }: Still, { figures }: Look): string {
-  // It begins where the row behind stands.
-  const ground = `M0 ${String(figures.ground - figures.behind.up)}H${String(FRAME.width)}V${String(FRAME.height)}H0Z`;
-  const all = stands.map(({ id, mood, box, face }) => {
-    const [wide, high] = [box.right - box.left, box.bottom - box.top];
-    const [across, down] = [(face.right - face.left) / 2, (face.bottom - face.top) / 2];
-    const paper = `<rect class="ink" x="${show(box.left)}" y="${show(box.top)}" width="${show(wide)}" height="${show(high)}" fill="var(--paper)" fill-opacity="0.9"/>`;
-    const round = `<ellipse cx="${show(face.left + across)}" cy="${show(face.top + down)}" rx="${show(across)}" ry="${show(down)}" fill="var(--follow)" fill-opacity="0.35"/>`;
-    return `${paper}${round}${saidIn(box, mood ? `${id}, ${mood}` : id)}`;
-  });
-  return `<path d="${ground}" fill="var(--ink)" fill-opacity="0.12"/>${all.join('')}`;
-}
-
-/** A story at both ends of each scene; where the picture goes on, its start was seen before. */
-function stillMoments(tale: Tale, look: Look): Moment[] {
-  return stillsOf(tale, look).flatMap((still, i) => {
-    const scene = tale.scenes[still.scene];
-    const isStart = i % 2 === 0;
-    if (!scene || (isStart && !scene.first)) return [];
-    const caption = isStart ? '<b>At its start</b>' : '<b>At its end</b>';
-    return [{ scene, drawing: drawingOf(still, look), names: [], caption }];
   });
 }
 
@@ -312,9 +309,8 @@ function htmlOf(
   const about = stage
     ? 'The script with its things as they are drawn for the reel: what is seen, where and when. How they move comes later.'
     : 'A sketch of the script: what is seen, where and when. How things are drawn comes later. The dashed line holds what the apps leave free of their own buttons and texts.';
-  const marks = isTale(script)
-    ? ''
-    : ' Red dots are the way of what moves, one for every tenth of a second; a red frame is what the camera shows.';
+  const marks =
+    ' Red dots are the way of what moves, one for every tenth of a second; a red frame is what the camera shows.';
   const undrawn = (stage?.plain ?? []).map(
     (id) => `<p class="wrong">Nobody could draw "${plain(id)}": a plain shape stands for it.</p>`,
   );
@@ -513,7 +509,7 @@ export async function sketchScript(options: {
   chrome?: string | undefined;
 }): Promise<{ page: string; pictures: number }> {
   const { dir, script, look, findings, stage, told = [], chrome } = options;
-  const moments = isTale(script) ? stillMoments(script, look) : momentsOf(script, look, stage);
+  const moments = momentsOf(isTale(script) ? scriptOf(script, look) : script, look, stage);
   const page = path.join(dir, 'script.html');
   const ground = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
   const own = sketchPage(script.title, moments, look, stage ?? { backdrop: ground });

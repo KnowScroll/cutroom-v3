@@ -12,6 +12,7 @@ import {
   half,
   put,
   scaleOf,
+  standing,
   stateAt,
   statesOf,
   type Pose,
@@ -82,6 +83,17 @@ const middleOf = ({ left, right, top, bottom }: Sides, part: number): Sides => {
   return { left: left + wide, right: right - wide, top: top + high, bottom: bottom - high };
 };
 
+/** Of a figure, what has to be seen: its face, or all but its legs. */
+function seenOf(state: State, id: string, part: 'face' | 'clear', look: Look): Sides | undefined {
+  const { thing } = standing(state, id);
+  if (thing.kind !== 'object' || !thing.figure) return undefined;
+  const { face, clear } = look.figures.sizes[thing.figure];
+  const [across, down] = part === 'face' ? face : [1, clear];
+  const { left, right, top, bottom } = boxOf(state, [id]);
+  const air = ((1 - across) * (right - left)) / 2;
+  return { left: left + air, right: right - air, top, bottom: top + down * (bottom - top) };
+}
+
 /**
  * Whether something is seen of an object while the frame or the words cut through its middle, which
  * the whole picture has free.
@@ -96,7 +108,8 @@ function isCutting(view: Pose, state: State, thing: string, look: Look): boolean
     const box = boxOf(state, [id]);
     const near = seenIn(view, box);
     const isGone = !meets(near, frame) || past(near, words) === 0;
-    return isFree(middleOf(box, middle)) && !isFree(middleOf(near, middle)) && !isGone;
+    const known = seenOf(state, id, 'face', look) ?? middleOf(box, middle);
+    return isFree(known) && !isFree(seenIn(view, known)) && !isGone;
   });
 }
 
@@ -106,7 +119,7 @@ function isCutting(view: Pose, state: State, thing: string, look: Look): boolean
  */
 function nearTo(state: State, thing: string, formula: boolean, look: Look): Pose {
   const { nearest, aside } = look.motion.camera;
-  const box = boxOf(state, [thing]);
+  const box = seenOf(state, thing, 'clear', look) ?? boxOf(state, [thing]);
   const [upper, lower] = roomOf(look).picture(formula);
   const room = {
     left: Math.max(upper.left, lower.left),
