@@ -246,7 +246,7 @@ function sketchPage(
     return {
       scene: { id, start: i, duration: 1, formula },
       own: {
-        stage: drawing.replaceAll('"ID-', `"${id}-`),
+        stage: [drawing.replaceAll('"ID-', `"${id}-`)],
         words: text && wordsLine({ id, text }, look),
         names: tags.join(''),
         calls: '',

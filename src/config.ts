@@ -207,8 +207,7 @@ export const DEFAULTS: {
       mostPlaces: 3,
       mostOnGround: 3,
       mostSteps: 4,
-      // The page cannot do the other two yet (#50).
-      ways: ['cut', 'slide', 'dive', 'pull-out'],
+      ways: ['cut', 'slide', 'dive', 'pull-out', 'open', 'carry'],
       cuts: 0.34,
       biggestFrom: 0.6,
       biggestTo: 0.8,

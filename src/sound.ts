@@ -95,14 +95,14 @@ function isAnother(before: SceneStates, { scene, moments }: SceneStates): boolea
 }
 
 /**
- * The second of a scene at which another picture is heard: a slide when it moves fastest, a dive or
- * a pull-out when the new picture is first seen, a cut at the start.
+ * The second of a scene at which another picture is heard: a dive or a pull-out when the new picture
+ * is first seen, a cut at the start, any other when it moves fastest.
  */
 function changesAt(state: SceneStates, before: SceneStates, look: Look): number {
   // Its times are the same whatever the camera shows.
   const change = changeTo(state, before, { old: WHOLE, now: WHOLE }, look);
   if (!change) return 0;
-  return state.scene.way?.kind === 'slide' ? change.until / 2 : change.from;
+  return change.from || change.until / 2;
 }
 
 function momentsOf(script: Script, look: Look): Moment[] {

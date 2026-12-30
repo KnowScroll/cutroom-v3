@@ -22,7 +22,7 @@ import type { Place, Script, ScriptScene, Step } from './script.ts';
 import { actsShape } from './acts.ts';
 import { figuresShape } from './stand.ts';
 import { afterAll, endOf, statesOf, thingsIn, type SceneStates, type Sides } from './states.ts';
-import { changeTo, landsAt, waysShape, type Change } from './ways.ts';
+import { changeTo, landsAt, layerOf, wayOf, waysShape, type Change } from './ways.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
 const letters = z.object({ size: z.number(), weight: z.number() });
@@ -239,7 +239,8 @@ export function shaped(
 
 /** What the page itself brings to a scene. */
 interface Brought {
-  stage: string;
+  /** One layer; or what is below a thing that is carried into the scene, that, and what is above. */
+  stage: string[];
   words: string;
   names: string;
   calls: string;
@@ -295,6 +296,8 @@ function broughtTo(
   states: SceneStates,
   { things, follow }: { things: Shown[]; follow: Follow | undefined },
   camera: Camera,
+  /** The things that are carried into it, and out of it into the next. */
+  [into, out]: (string | undefined)[],
   stage: Stage,
   boxes: Map<string, Box>,
   look: Look,
@@ -313,8 +316,12 @@ function broughtTo(
     const own = renamed(fitted(made, boxes.get(drawing)), drawing, idOf(id));
     const inside = kind === 'object' ? own : shaped(own, idOf(id), one);
     const whole = `<g id="${idOf(id)}"${isHidden ? ' opacity="0"' : ''}><g transform="${transform}">${inside}</g></g>`;
-    return carried ? `<g>${whole}</g>` : whole;
+    const outer = carried ? `<g>${whole}</g>` : whole;
+    return id === into || id === out ? `<g data-way="${wayOf(scene.id, id)}">${outer}</g>` : outer;
   });
+  const at = things.findIndex(({ id }) => id === into);
+  const layers =
+    at < 0 ? [drawn] : [drawn.slice(0, at), drawn.slice(at, at + 1), drawn.slice(at + 1)];
   const calls = things.flatMap(({ id, kind, comes }) => {
     if (comes?.do === 'copy') return [call('set', idOf(id), comes.at, { opacity: 1 })];
     if (comes?.do !== 'draw' || (kind !== 'shape' && kind !== 'circle')) return [];
@@ -344,10 +351,14 @@ function broughtTo(
     return `\n<p id="${id}" class="tag" data-part="${idOf(of)}"${first ? '' : ' style="opacity: 0"'}>${plain(text)}</p>`;
   });
   if (!isStill(camera)) {
-    const layers = `#camera-${scene.id}, #place-${scene.id} > svg`;
-    calls.push(...cameraCalls(camera, layers, scene.start, look));
+    const all = layers.map((_, i) => `#${layerOf('camera', scene.id, i)}`);
+    const near = [...all, `#place-${scene.id} > svg`].join(', ');
+    calls.push(...cameraCalls(camera, near, scene.start, look));
   }
-  return { stage: drawn.join('\n'), names: names.join(''), calls: calls.join('\n'), follow };
+  return {
+    stage: layers.map((some) => some.join('\n')),
+    ...{ names: names.join(''), calls: calls.join('\n'), follow },
+  };
 }
 
 function broughtBy(script: Script, look: Look, stage: Stage) {
@@ -357,19 +368,20 @@ function broughtBy(script: Script, look: Look, stage: Stage) {
     all.map(({ states }) => states),
     look,
   );
+  const changes = all.map(({ states }, i) => {
+    const [old, now] = [cameras[i - 1], cameras[i]];
+    const views = { old: old ? viewAt(old, Infinity) : WHOLE, now: now?.from ?? WHOLE };
+    return changeTo(states, all[i - 1]?.states, views, look);
+  });
   return all.map(({ states, ...one }, i) => {
     const camera = cameras[i] ?? { from: WHOLE, near: undefined, moves: [] };
-    const before = all[i - 1]?.states;
-    const views = {
-      old: viewAt(cameras[i - 1] ?? camera, Infinity),
-      now: camera.from,
-    };
     const { words, call } = wordsOf(script, i, states.scene, look);
-    const own = broughtTo(states, one, camera, stage, boxes, look);
+    const carried = [changes[i]?.carried, changes[i + 1]?.carried];
+    const own = broughtTo(states, one, camera, carried, stage, boxes, look);
     return {
       scene: states.scene,
       own: { ...own, words, calls: call + own.calls },
-      change: changeTo(states, before, views, look),
+      change: changes[i],
       near: !isStill(camera),
     };
   });
@@ -401,7 +413,7 @@ function wordsOf(script: Script, i: number, scene: ScriptScene, look: Look) {
 
 /** What each scene has on the page before its writer adds anything, by its id. */
 export const stagesOf = (script: Script, look: Look, stage: Stage): Map<string, string> =>
-  new Map(broughtBy(script, look, stage).map(({ scene, own }) => [scene.id, own.stage]));
+  new Map(broughtBy(script, look, stage).map(({ scene, own }) => [scene.id, own.stage.join('\n')]));
 
 /** A text as html shows it. */
 export const plain = (text: string) =>
@@ -595,8 +607,8 @@ ${parts
 <div id="root" data-composition-id="main" data-start="0" data-duration="${show(seconds)}" ${size}>
 <div id="backdrop" data-layout-ignore><svg viewBox="${VIEW_BOX}">${ARROW_HEAD}${backdrop}</svg></div>
 ${parts
-  .map(({ scene, code, own, place, near }, i) => {
-    const { from = 0 } = parts[i]?.change ?? {};
+  .map(({ scene, code, own, place, near, change }, i) => {
+    const { from = 0 } = change ?? {};
     const until = scene.duration + (parts[i + 1]?.change?.until ?? 0);
     const seen = `data-start="${show(scene.start + from)}" data-duration="${show(until - from)}"`;
     const behind =
@@ -604,17 +616,25 @@ ${parts
         ? ''
         : // No id of a scene's own starts like this one, so its writer cannot reach it.
           `<div class="frame" id="place-${scene.id}" ${seen} data-layout-ignore style="overflow: hidden"><svg class="frame" viewBox="${VIEW_BOX}">${place}</svg></div>\n`;
-    const drawn = `<div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
-${own.stage}
+    const layers = own.stage.map((stage, k, { length }) => {
+      const drawn = `<div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
+${stage}
 </svg></div>`;
-    const picture = [drawn, code.html.trim().replace(IMPORTANT, '')].filter(Boolean).join('\n');
-    const all = near
-      ? `<div class="frame" id="camera-${scene.id}" data-layout-allow-overflow>\n${picture}\n</div>`
-      : picture;
-    // Beside another scene, what sticks out of one would lie on the other.
-    const cut = place === undefined ? '' : ' style="overflow: clip"';
+      const html = k === length - 1 ? code.html.trim().replace(IMPORTANT, '') : '';
+      const picture = [drawn, html].filter(Boolean).join('\n');
+      const all = near
+        ? `<div class="frame" id="${layerOf('camera', scene.id, k)}" data-layout-allow-overflow>\n${picture}\n</div>`
+        : picture;
+      const overflow = k === 1 ? 'visible' : 'clip';
+      return length > 1
+        ? `<div class="frame" id="${layerOf('layer', scene.id, k)}" style="overflow: ${overflow}">\n${all}\n</div>`
+        : all;
+    });
+    // Beside another scene, what sticks out of one would lie on the other; what is carried has to.
+    const isCut = place !== undefined && layers.length === 1;
+    const cut = isCut ? ' style="overflow: clip"' : '';
     return `${behind}<section class="clip" id="${scene.id}" ${seen} data-track-index="0"${cut}>
-${[all, own.words].filter(Boolean).join('\n')}${own.names}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
+${[...layers, own.words].filter(Boolean).join('\n')}${own.names}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
 </section>`;
   })
   .join('\n')}

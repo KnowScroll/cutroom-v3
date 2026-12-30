@@ -323,6 +323,15 @@ void test('a change of picture lies over the start of the next scene, and a plai
   assert.equal(540 + (360 - 540) * dive.out.scale + Number(x), 360);
   assert.equal(960 + (700 - 960) * dive.out.scale + Number(y), 700);
   assert.deepEqual([moved('s2', 8)?.['x'], moved('s3', 8)?.['x']], [-1080, 0]);
+  // Its new scene comes from 1080 px to the right, and what is carried stands where it stood.
+  const carries = pageWith(undefined, { kind: 'carry', to: 'flag' });
+  assert.match(carries, /'s2-flag'\]", \{"x":-1080,"y":0,"scaleX":1,"scaleY":1,"rotation":0\}/);
+  assert.match(carries, /tl\.set\("\[data-way='s1-flag'\]", \{ opacity: 0 \}, 4\);/);
+  // By a group with an id the checks of the picture would take that for the thing.
+  assert.match(
+    carries,
+    /id="layer-s2-2" style="overflow: visible">[^]*?<g data-way="s2-flag"><g id="s2-flag"/,
+  );
   assert.deepEqual(lintFindings(page), []);
 });
 
