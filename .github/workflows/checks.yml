@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+    # Saved often, and the commit hook has looked it over already.
+    paths-ignore: [PROGRESS.md]
 
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.sha }}
