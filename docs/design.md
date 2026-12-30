@@ -169,7 +169,9 @@ HyperFrames' guide (about 1,160 lines) is written for one strong model that read
 | look step   | `review.md`: its questions; list problems, no marks                            | short words         |
 | page rules  | `SKILL.md` contract, `format.md`, `runtimes.md`, the GSAP lint rules           | short words, code   |
 
-Not taken: three storylines for a person to pick, the Studio preview loop, brand and launch advice, talking-head overlays, HeyGen's services.
+What is taken and what is left out is listed row by row in `docs/research/hyperframes-list.md`. Three storylines are taken since 2026-12-30 (#47): nobody is there to pick, so the model picks the best one with HyperFrames' own rule.
+
+Not taken: the Studio preview loop, brand and launch advice, talking-head overlays, HeyGen's services.
 
 ## 8. Looks
 

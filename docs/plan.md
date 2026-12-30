@@ -52,6 +52,8 @@ Estimates are agent working time, not promises; none is measured.
 | 25  | M9        | Reels for real KnowScroll scrolls                                                       |        | 23         | `needs-user`: the list of scrolls                                  |
 | 26  | M9        | Switch KnowScroll over                                                                  |        | 25         | the owner's                                                        |
 
+M7's sound effects are #52, taken forward.
+
 ## Parallel lanes
 
 After #6 closes, these lanes are independent: (7, 8, 9, 11), (10), (13, 14), (15, 16, 17, 18, 19). Row 20 comes before them, and before version B of #6 (D23). At most three implementers at once. Real runs stay one at a time across all lanes.
