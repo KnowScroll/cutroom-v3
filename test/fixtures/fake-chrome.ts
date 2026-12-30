@@ -46,7 +46,7 @@ function measured(source: string, now: number, script: string): unknown {
   if (!scene) return [];
   const since = Math.round((now - scene.start) * 1000) / 1000;
   const marks = [
-    ...scene.html.matchAll(/id="([\w-]+-(overflow|glimpse|cut|crossing|unreadable|dark))"/g),
+    ...scene.html.matchAll(/id="([\w-]+-(overflow|glimpse|cut|crossing|unreadable|dark|sheet))"/g),
   ].map(([, id = '', kind = '']) => ({ id, kind }));
   const has = (wanted: string) => marks.some(({ kind }) => kind === wanted);
   const frame = { left: 0, top: 0, right: 1080, bottom: 1920, width: 1080, height: 1920 };
@@ -74,6 +74,13 @@ function measured(source: string, now: number, script: string): unknown {
           ? [issue(id, 'content_overlap', 'warning')]
           : [],
       );
+    case '__movementSeen':
+      // A sheet lies over the first thing that is asked for.
+      return marks
+        .filter(({ kind }) => kind === 'sheet')
+        .map(({ id }) => [
+          { selector: `#${scene.id}-thing`, on: 'under', cover: `#${id}`, writers: true },
+        ]);
     case '__contrastAuditFinish':
       // The dark is behind the words. An element without an id is named by its path in the page.
       return [

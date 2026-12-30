@@ -161,10 +161,11 @@ The check is ours too (#25), copied from HyperFrames or written after it (`THIRD
 
 - `src/lint.ts` reads the joined page for faults in how its code is written: every lint error of HyperFrames for a fault that a page of ours can have. With an error there the page is not opened.
 - `src/audit.ts` opens the page once and measures it at three moments of each scene (`src/inpage/`): script and network errors, texts and boxes out of place, contrast. Eight times a second in between it looks for texts on each other, and it compares small pictures to find where nothing changes for more than 3 s, or in a whole scene. That goes back to the writer only where the script has something happen then; else it is logged.
+- `src/movement.ts` asks the page for what the script has happen. As a step ends, 12 points on each of its shapes are asked what lies on top of them. Only where nothing of a thing is on top, two small pictures are compared, with it and without it: when they are the same, nobody sees it. It goes back to the writer who drew over it; what the script itself lays over it is logged. A line has to end at the thing it leads to by the script, within HyperFrames' 32 px. **[M]** 0.05 to 0.6 s a page.
 - A reel is judged in groups of at most five scenes, with contrast at five moments of each.
 - When the model of `fix` reads pictures, a scene's writer also gets the frame at each finding of the check that has a place on it, cut out and enlarged, at most 12 of them. **[M]** 50 ms and, by the usual count, 60 to 700 tokens each.
 - After a round of tries `log.json` says under `kept` which version of a scene stayed, and why it is not the last one.
-- Left out: HyperFrames' findings on connectors and on turning points, its lint rules for what our pages do not have, and its advice on code.
+- Left out: HyperFrames' own findings on connectors (they guess, and were wrong on our pages) and on turning points, its lint rules for what our pages do not have, and its advice on code.
 - On 18 saved pages it finds the same as HyperFrames **[M]**: in 2.3 to 3.6 s a page (about 1 s more since it compares pictures), where HyperFrames took 11 to 19 s a run, and two runs for a reel of more than five scenes.
 
 Nothing runs HyperFrames' CLI, and its package is not installed.

@@ -143,6 +143,17 @@ void test('a scene that stands still while its script moves it goes back to its 
   ]);
 });
 
+void test('a step that nobody sees is told to the writer who drew over it', async (t) => {
+  const reel = scriptOf(4, { s2: { steps: [turn] }, s3: { steps: [turn] } });
+  const { page } = await setUp(t, 'unseen', { s2: 'sheet' }, () => '', 'thing-mark', reel);
+  const [found, ...others] = await page.check();
+  assert.deepEqual([found?.where, found?.sent, others], ['s2', true, []]);
+  assert.match(
+    found?.text ?? '',
+    /step_unseen on #s2-thing at 5 s: .*#s2-sheet lies over it.*it falls on its side/,
+  );
+});
+
 void test('a scene is looked at as it starts, along its main movement and after a new picture', () => {
   const reel = scriptOf(4, { s3: { steps: [turn] } });
   const seconds = (first: string[] | undefined) => {

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { auditPage, type Audit, type Raw } from './audit.ts';
 import { DEFAULTS, type CheckSettings } from './config.ts';
 import { lintFindings } from './lint.ts';
+import { asksOf } from './movement.ts';
 import { show } from './frame.ts';
 import type { Look, SceneCode, Stage } from './page.ts';
 import { readMarkup } from './refusals.ts';
@@ -39,7 +40,9 @@ const SENT_WARNINGS = new Set([
   'container_overflow',
   'contrast_aa_failure',
   'escaped_container',
+  'line_loose',
   'panel_out_of_canvas',
+  'step_unseen',
 ]);
 
 const isSent = ({ severity, code }: Raw) =>
@@ -89,8 +92,8 @@ async function auditOf(
     const over = overAt(scene, look);
     return { id: scene.id, start: scene.start + over, duration: scene.duration - over };
   });
-  const asked = { dir, scenes, groups: momentsIn(script), checks, isPictured, chrome };
-  return { lint, ...(await auditPage(asked)) };
+  const [groups, asks] = [momentsIn(script), asksOf(script)];
+  return { lint, ...(await auditPage({ dir, scenes, groups, asks, checks, isPictured, chrome })) };
 }
 
 /**

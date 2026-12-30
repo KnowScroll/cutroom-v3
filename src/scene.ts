@@ -220,8 +220,8 @@ export async function writeScene(options: {
     );
     const before = [notes, ...blocks].filter(Boolean).join('\n\n');
     const crops = fix.crops.flatMap(({ text: found, crop }) => {
-      // Between the scene and what is wrong it says which thing, and when.
-      const [, what = ''] = found.split(': ');
+      // Between the scene and what is wrong it says which thing, and when; its text may have a colon.
+      const [, what = ''] = /: (.*? at [\d. to]+ s): /s.exec(found) ?? [];
       return pictured(`A part of the frame, enlarged, with the ${what}:`, crop);
     });
     const told = sentBack([...fix.findings, ON_STAGE], crops);

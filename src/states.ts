@@ -314,6 +314,13 @@ export function after(before: State, step: Step, part = 1): State {
   return state;
 }
 
+/** The things that look another way than before though no step names them: a point took them along. */
+export function redrawn(before: State, now: State): string[] {
+  const form = (state: State, id: string) =>
+    JSON.stringify([eachOf(state, id), boxOf(state, [id])]);
+  return [...before.seen].filter((id) => form(before, id) !== form(now, id));
+}
+
 /** How far a step moves what it moves, in px: the longest way that any part of it goes. */
 export function wayOf(before: State, step: Step): number {
   const done = after(before, step);

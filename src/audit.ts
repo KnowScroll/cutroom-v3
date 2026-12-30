@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { frameOf, inChrome, type OpenPage, type Part } from './chrome.ts';
 import type { CheckSettings } from './config.ts';
 import { FPS, FRAME } from './frame.ts';
+import { movementIn, type Ask } from './movement.ts';
 import type { ScriptScene } from './script.ts';
 
 const severity = z.enum(['error', 'warning', 'info']);
@@ -362,12 +363,14 @@ export async function auditPage(options: {
   dir: string;
   scenes: Timed[];
   groups: number[][];
+  /** What the script has happen, to be found on the page. */
+  asks: Ask[];
   checks: CheckSettings;
   /** Whether a picture of this finding is wanted. */
   isPictured: (one: Raw) => boolean;
   chrome?: string | undefined;
 }): Promise<Audit> {
-  const { dir, scenes, groups, checks, isPictured, chrome } = options;
+  const { dir, scenes, groups, asks, checks, isPictured, chrome } = options;
   const seconds = Math.max(...scenes.map(endOf));
   let now = 0;
   const runtime: Raw[] = [];
@@ -442,6 +445,8 @@ export async function auditPage(options: {
       if (!pictures.has(state)) pictures.set(state, await seenNow());
     }
     const still = await stillStretches({ scenes, moments: swept, pictures, checks, take });
+    await page.evaluate(inPage('movement'));
+    const movement = await movementIn({ asks, go, ask, picture: seenNow });
     const audit: Audit = {
       runtime,
       layout: [
@@ -454,6 +459,7 @@ export async function auditPage(options: {
           firstSeen: from,
           lastSeen: to,
         })),
+        ...movement,
       ],
       contrast: seen.flatMap(({ measured }) => tooPale(measured)),
     };

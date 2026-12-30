@@ -11,11 +11,11 @@ import type { Place, Step } from './script.ts';
 import {
   after,
   boxOf,
-  eachOf,
   endOf,
   half,
   pointsOf,
   rangeOf,
+  redrawn,
   scaleOf,
   standing,
   stateAt,
@@ -301,15 +301,12 @@ function told(step: Step, one: SceneStates): string {
       return `${what} turns by ${show(Math.abs(step.by))}° ${way}${goes ? `, the point "${step.around}", which travels meanwhile and takes it along` : ''}`;
     }
     case 'travel': {
-      const form = (state: State, id: string) =>
-        JSON.stringify([eachOf(state, id), boxOf(state, [id])]);
-      const redrawn = [...before.seen].filter((id) => form(before, id) !== form(done, id));
       const along = typeof step.to === 'number' ? ' along its circle' : '';
       const ways = step.what.map(
         (name) =>
           `the point "${name}" goes from ${at(where(before, name))} to ${at(where(done, name))}${along}`,
       );
-      return `${ways.join(', ')}, and with ${ways.length > 1 ? 'them' : 'it'} ${redrawn.join(', ') || 'nothing that is seen'}`;
+      return `${ways.join(', ')}, and with ${ways.length > 1 ? 'them' : 'it'} ${redrawn(before, done).join(', ') || 'nothing that is seen'}`;
     }
   }
 }

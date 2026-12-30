@@ -12,25 +12,25 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 172 | 89 | 69 | 14 | 0 |
+| TAKEN | 175 | 89 | 72 | 14 | 0 |
 | STARTED | 11 | 6 | 5 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
 | IN NAME ONLY | 15 | 6 | 7 | 2 | 0 |
-| LEFT OUT | 103 | 11 | 30 | 31 | 31 |
+| LEFT OUT | 100 | 11 | 27 | 31 | 31 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 172 | 89 | 69 | 14 | 0 |
+| done | 175 | 89 | 72 | 14 | 0 |
 | #37 | 6 | 1 | 4 | 1 | 0 |
 | #47 | 1 | 1 | 0 | 0 | 0 |
 | #50 | 24 | 8 | 15 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
-| #61 | 5 | 1 | 4 | 0 | 0 |
+| #61 | 2 | 1 | 1 | 0 | 0 |
 | later (plan) | 16 | 4 | 5 | 4 | 3 |
 | not for us | 43 | 1 | 7 | 7 | 28 |
 | open | 21 | 0 | 2 | 19 | 0 |
@@ -348,10 +348,10 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | D12 | Over 15 s and no sound | lint:55 | TAKEN | HIGH | effects are on by default, so no rule asks for them | done |
 | D13 | Blank span | lint:56 | TAKEN | LOW | on the script | done |
 | D14 | Audio file checks | lint:57-65 | LEFT OUT | LOW | the settings are refused when the file of a sound is not there; nothing else of a file is checked | open |
-| D15 | Movement asserted on the page | lint:92-118 | LEFT OUT | MEDIUM | a scene whose step nobody sees goes back when all stands still then; single movements are not asserted | #61 |
-| D16 | Measure at every start and end of a movement | lint:37 | LEFT OUT | MEDIUM | the page is measured at three moments of each scene and eight times a second for texts on each other, not where a movement starts and ends | #61 |
+| D15 | Movement asserted on the page | lint:92-118 | TAKEN | MEDIUM | the script is what they have an author write down: `src/movement.ts` asks the page for what each step shows, and `movesFindings` holds the calls to their numbers; `act` and `become` follow with #61 | done |
+| D16 | Measure at every start and end of a movement | lint:37 | TAKEN | MEDIUM | what a step shows is looked for as it ends (`leave`: as it begins), the ends of lines midway too; texts and boxes are not measured there: on seven saved pages that found nothing new for up to 0.5 s more, and theirs is off unless asked for | done |
 | D17 | Findings that last are errors, passing ones notes | lint:69 | TAKEN | MEDIUM |  | done |
-| D18 | A line that lost its end | lint:69 | LEFT OUT | MEDIUM | the page draws and moves what is made of points, so its ends hold; what a scene moves away from a line is not measured | #61 |
+| D18 | A line that lost its end | lint:69 | TAKEN | MEDIUM | the script says which line leads to which thing, and the page is measured with their 32 px; theirs guesses by names and nearness, and was wrong on 17 axes of runs 15 and 17 | done |
 | D19 | Turning points that drift | installed CLI | LEFT OUT | MEDIUM | `src/picture.ts` finds a turn around the wrong point in the code; a joint that drifts on the page is not measured | #61 |
 | D20 | Crops of each finding for the fixer | lint:149-161 | TAKEN | MEDIUM | for a scene's writer whose model reads pictures, also for the warnings that go back; who mends a drawing gets the words only | done |
 | D21 | Look at the pictures before tuning warnings | lint:11 | TAKEN | LOW |  | done |
