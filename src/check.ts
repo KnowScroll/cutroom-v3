@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { auditPage, type Audit, type Raw } from './audit.ts';
 import { lintFindings } from './lint.ts';
-import { stageIn, type SceneCode, type Stage } from './page.ts';
-import { show, type Plan, type Scene } from './plan.ts';
+import { show } from './frame.ts';
+import type { SceneCode, Stage } from './page.ts';
 import { readMarkup } from './refusals.ts';
+import type { Script, ScriptScene } from './script.ts';
 
 /** Where a finding in what the scenes share belongs; no scene has that id. */
 export const STAGE = 'stage';
@@ -37,7 +38,7 @@ const SENT_WARNINGS = new Set([
 ]);
 
 /** Moments in a scene, at these shares of its time and just before its end. */
-export function momentsOf({ start, duration }: Scene, shares: number[]): string[] {
+export function momentsOf({ start, duration }: ScriptScene, shares: number[]): string[] {
   return [...shares.map((share) => share * duration), duration - 0.1].map((at) => show(start + at));
 }
 
@@ -50,7 +51,7 @@ const MOMENTS = [0.5, 0.75];
 /** Contrast is measured at five moments of a group: one in each of five scenes, not of six. */
 const SCENES_A_GROUP = 5;
 
-function momentsIn({ scenes }: Plan): number[][] {
+function momentsIn({ scenes }: Script): number[][] {
   const groups = Math.ceil(scenes.length / SCENES_A_GROUP);
   const size = Math.ceil(scenes.length / groups);
   return Array.from({ length: groups }, (_, i) =>
@@ -61,13 +62,17 @@ function momentsIn({ scenes }: Plan): number[][] {
 }
 
 /** What is wrong with the page in `dir`. As HyperFrames does, it opens no page whose code is wrong. */
-async function auditOf(dir: string, plan: Plan, chrome?: string): Promise<{ lint: Raw[] } & Audit> {
+async function auditOf(
+  dir: string,
+  script: Script,
+  chrome?: string,
+): Promise<{ lint: Raw[] } & Audit> {
   const lint = lintFindings(readFileSync(path.join(dir, 'index.html'), 'utf8'));
   if (lint.some(({ severity }) => severity === 'error')) {
     return { lint, runtime: [], layout: [], contrast: [] };
   }
-  const seconds = Math.max(...plan.scenes.map(({ start, duration }) => start + duration));
-  return { lint, ...(await auditPage({ dir, seconds, groups: momentsIn(plan), chrome })) };
+  const seconds = Math.max(...script.scenes.map(({ start, duration }) => start + duration));
+  return { lint, ...(await auditPage({ dir, seconds, groups: momentsIn(script), chrome })) };
 }
 
 /** The stage in a section, where an element without an id is told by its path. */
@@ -96,17 +101,19 @@ function holds(message: string, html: string, js = ''): boolean {
 /** Checks the page in `dir` and sorts what is found to the scenes, the stage or the page. */
 export async function checkPage(options: {
   dir: string;
-  plan: Plan;
+  script: Script;
   stage: Stage;
+  /** What each scene shows of it, by its id. */
+  stages: Map<string, string>;
   scenes: Map<string, SceneCode>;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string | undefined;
 }): Promise<Finding[]> {
-  const { dir, plan, stage, scenes, chrome } = options;
-  const found = await auditOf(dir, plan, chrome);
+  const { dir, script, stage, stages, scenes, chrome } = options;
+  const found = await auditOf(dir, script, chrome);
   const shared = new Set(
-    plan.scenes.flatMap(({ id }) =>
-      [...stageIn(id, plan, stage).matchAll(/\bid\s*=\s*["']?([\w-]+)/g)].map(([, one]) => one),
+    [...stages.values()].flatMap((svg) =>
+      [...svg.matchAll(/\bid\s*=\s*["']?([\w-]+)/g)].map(([, one]) => one),
     ),
   );
 
@@ -116,14 +123,14 @@ export async function checkPage(options: {
     if (seen && STAGE_PATH.test(selector)) return [STAGE];
     for (const text of [selector, containerSelector, message]) {
       const id = /[#.](s\d+(?:-[\w-]+)?)/.exec(text)?.[1];
-      const scene = plan.scenes.find((one) => id === one.id || id?.startsWith(`${one.id}-`));
+      const scene = script.scenes.find((one) => id === one.id || id?.startsWith(`${one.id}-`));
       // The stage is drawings only. What the code does to them is the scene's.
       if (scene) return [seen && shared.has(id) ? STAGE : scene.id];
     }
     const moments = [firstSeen ?? time, lastSeen ?? time].filter((at) => at > 0);
     if (moments.length > 0) {
       return moments.flatMap(
-        (at) => plan.scenes.findLast(({ start }) => start <= at + 0.001)?.id ?? [],
+        (at) => script.scenes.findLast(({ start }) => start <= at + 0.001)?.id ?? [],
       );
     }
     const drawings = [stage.backdrop, ...stage.things.map(({ svg }) => svg)];

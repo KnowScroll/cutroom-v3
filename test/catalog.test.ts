@@ -6,24 +6,20 @@ import { after, test, type TestContext } from 'node:test';
 import { choosePieces } from '../src/catalog.ts';
 import { createRun } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
+import type { Step } from '../src/script.ts';
 import { pieces } from './fixtures/catalogue.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
+import { scriptOf } from './fixtures/script.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
 after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const scenes = ['s1', 's2'].map((id, i) => ({
-  id,
-  start: i * 5,
-  duration: 5,
-  text: 'Words',
-  visual: 'A line draws itself',
-  motion: 'It draws itself',
-  says: 1,
-  names: [],
-}));
+const step: Step = {
+  ...{ at: 0, seconds: 1, do: 'draw', what: ['bar'], reads: 'A line draws itself' },
+};
+const script = scriptOf(2, { s1: { steps: [step] }, s2: { steps: [step] } });
 
 const library = path.join(dir, 'library');
 for (const { name, type, source } of pieces) {
@@ -48,7 +44,7 @@ async function choose(t: TestContext, slug: string, answers: object[]) {
     maxInFlight: 4,
     endpoint: server.url,
   });
-  return { run, requests, chosen: choosePieces({ model, run, scenes, library }) };
+  return { run, requests, chosen: choosePieces({ model, run, script, library }) };
 }
 
 void test('the words of a scene find a piece, one that cannot run is left out, and the pick is read', async (t) => {

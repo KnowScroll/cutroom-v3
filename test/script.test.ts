@@ -88,6 +88,9 @@ const RIGHT: Record<string, Changes> = {
     'scenes.0.first': ['body', 'base', 'pin', 'half'],
     'scenes.0.main': ['body', 'half'],
   },
+  'the formula is no name as well': {
+    'scenes.2.names': [{ text: 'area=b×h÷2', of: 'body' }],
+  },
   'points may travel together': {
     'points.other': [500, 700],
     [step(2, 1, 'what')]: ['top', 'other'],
@@ -124,6 +127,15 @@ const WRONG: [Changes, RegExp][] = [
   [
     { ...turned('top', 90), 'things.4.size': [44, 80] },
     /s2: step 1 turns "pin", a circle that is not round/,
+  ],
+  [
+    {
+      'scenes.1.steps': [
+        slides(1),
+        { at: 2, seconds: 1, do: 'move', what: 'body', to: [450, 900], reads: 'it goes' },
+      ],
+    },
+    /step 1 and "move" at 2 s: a point travels while what is made of it/,
   ],
   // The picture.
   [{ 'points.top': [270, 400] }, /outside the room .*y 378 to 1080: make it/],

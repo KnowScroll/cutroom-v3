@@ -1,12 +1,13 @@
 import { gaveUp } from './ask.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
 import { secondsSince, type LookFinding, type Run, type TryEntry } from './job.ts';
-import { lookAtPage, type Changed } from './look.ts';
+import { lookAtPage, SCRIPT, type Changed } from './look.ts';
 import type { Model } from './model.ts';
-import { joinPage, saveScene, stageIn, type Look, type SceneCode, type Stage } from './page.ts';
+import { joinPage, saveScene, stagesOf, type Look, type SceneCode, type Stage } from './page.ts';
 import { drawingFindings, hidesStage, pictureFindings } from './picture.ts';
-import type { Plan } from './plan.ts';
-import { drawStage, plainCard, saveStage, sharedWith, useCard, writeScene } from './scene.ts';
+import { drawStage, plainCard, saveStage, useCard, writeScene } from './scene.ts';
+import type { Script } from './script.ts';
+import { statesOf } from './states.ts';
 
 /** How often a part can go back, by what found something wrong with it. */
 const TRIES: Record<TryEntry['after'], number> = { check: 2, look: 2, 'second look': 1 };
@@ -51,13 +52,11 @@ const errorsIn = (found: Finding[]) => found.filter(({ severity }) => severity =
 export function pageFixer(options: {
   model: Model;
   run: Run;
-  plan: Plan;
+  script: Script;
   look: Look;
   stage: Stage;
   /** The scenes as they were written; the fixer keeps this up to date. */
   scenes: Map<string, SceneCode>;
-  /** The same as `scenes` where one call wrote the whole reel: see `writeScene`. */
-  among?: Map<string, SceneCode>;
   /** The scenes that are plain cards: they are not sent back. */
   cards: Set<string>;
   /** For tests only: a script that stands in for Chrome. */
@@ -72,33 +71,42 @@ export function pageFixer(options: {
   /** The faults in the pictures, as they are now, that their code shows. */
   picture: () => string[];
 } {
-  const { run, plan, look, scenes, cards, chrome } = options;
+  const { run, script, look, scenes, cards, chrome } = options;
   let { stage } = options;
+  const states = statesOf(script);
+  /** What is on the page before a scene draws anything. */
+  const shared = (id: string, one = stage) => ({
+    stage: stagesOf(script, look, one).get(id) ?? '',
+    backdrop: one.backdrop,
+  });
   let checks = 0;
   const known = new Map<string, Finding[]>();
 
   /** Joins the page and checks it, unless this very page was checked before. */
   async function check(): Promise<Finding[]> {
-    const page = joinPage(run.dir, plan, look, stage);
+    const page = joinPage(run.dir, script, look, stage);
+    const asked = { dir: run.dir, script, stage, scenes, chrome };
+    const stages = stagesOf(script, look, stage);
     const before = known.get(page);
     if (before) return before;
 
     const started = performance.now();
-    let found = await checkPage({ dir: run.dir, plan, stage, scenes, chrome });
-    const blocking = plan.scenes.filter(({ id }) =>
+    let found = await checkPage({ ...asked, stages });
+    const blocking = states.filter(({ scene: { id } }) =>
       found.some(({ where, blocks }) => blocks && where === id),
     );
     if (blocking.length > 0) {
       // These hide what is wrong with the others, so the others are checked beside plain cards.
-      for (const scene of blocking) saveScene(run.dir, plainCard(scene, look));
-      joinPage(run.dir, plan, look, stage);
-      const rest = await checkPage({ dir: run.dir, plan, stage, scenes, chrome });
-      for (const { id } of blocking) {
+      for (const one of blocking) saveScene(run.dir, plainCard(one, look));
+      joinPage(run.dir, script, look, stage);
+      const rest = await checkPage({ ...asked, stages });
+      const ids = blocking.map(({ scene }) => scene.id);
+      for (const id of ids) {
         const code = scenes.get(id);
         if (code) saveScene(run.dir, code);
       }
-      joinPage(run.dir, plan, look, stage);
-      const others = rest.filter(({ where }) => !blocking.some(({ id }) => id === where));
+      joinPage(run.dir, script, look, stage);
+      const others = rest.filter(({ where }) => !ids.includes(where));
       found = [...new Map([...found, ...others].map((one) => [one.text, one])).values()];
     }
 
@@ -212,8 +220,8 @@ export function pageFixer(options: {
    * it too. When no scene leaves it in sight, its own writer can do nothing about it.
    */
   function sentTo(problems: LookFinding[]): LookFinding[] {
-    const showing = [...scenes].filter(([id]) => stageIn(id, plan, stage) !== '');
-    const hiding = showing.filter(([id, code]) => hidesStage(code, sharedWith(id, plan, stage)));
+    const showing = [...scenes].filter(([id]) => shared(id).stage !== '');
+    const hiding = showing.filter(([id, code]) => hidesStage(code, shared(id)));
     const inSight = hiding.length < showing.length || showing.length === 0;
     return problems.flatMap((one) =>
       one.scene === STAGE
@@ -248,22 +256,22 @@ export function pageFixer(options: {
     // The stage goes first and alone: the scenes are written on top of it.
     const told = new Map(last ? [] : await settle([drawing], after, problems));
 
-    const parts = plan.scenes.flatMap((scene): Part<SceneCode>[] => {
-      const { id } = scene;
+    const parts = states.flatMap((one): Part<SceneCode>[] => {
+      const { id } = one.scene;
       const code = scenes.get(id);
       if (!code || cards.has(id)) return [];
-      if (last && !problems?.some((one) => one.scene === id)) return [];
+      if (last && !problems?.some(({ scene }) => scene === id)) return [];
       return [
         {
           id,
           code,
-          picture: (now) => pictureFindings(scene, now, sharedWith(id, plan, stage)),
-          hides: (now) => hidesStage(now, sharedWith(id, plan, stage)),
+          picture: (now) => pictureFindings(id, now, shared(id)),
+          hides: (now) => hidesStage(now, shared(id)),
           async rewrite(before, findings) {
             const made = await writeScene({
               ...options,
               stage,
-              scene,
+              states: one,
               fix: { code: before, findings },
             });
             scenes.set(id, made);
@@ -275,7 +283,7 @@ export function pageFixer(options: {
           },
           giveUp(findings) {
             const why = `it still has errors after ${String(TRIES[after])} tries:\n${findings.join('\n')}`;
-            scenes.set(id, useCard(run, scene, look, why));
+            scenes.set(id, useCard(run, one, look, why));
             cards.add(id);
           },
         },
@@ -283,11 +291,11 @@ export function pageFixer(options: {
     });
     for (const [id, sent] of await settle(parts, after, problems)) told.set(id, sent);
     // Whoever reads the page next finds what was kept, not what was tried last.
-    joinPage(run.dir, plan, look, stage);
+    joinPage(run.dir, script, look, stage);
 
-    const under = (id: string, one: Stage) => one.backdrop + stageIn(id, plan, one);
+    const under = (id: string, one: Stage) => JSON.stringify(shared(id, one));
     const drawn = (code?: SceneCode) => JSON.stringify([code?.html, code?.css, code?.js]);
-    return plan.scenes.flatMap(({ id }) => {
+    return script.scenes.flatMap(({ id }) => {
       if (cards.has(id)) return [];
       const redrawn = under(id, stage) !== under(id, before.stage);
       const rewritten = drawn(scenes.get(id)) !== drawn(before.scenes.get(id));
@@ -299,10 +307,7 @@ export function pageFixer(options: {
 
   const picture = () => [
     ...drawingFindings(stage),
-    ...plan.scenes.flatMap((scene) => {
-      const code = scenes.get(scene.id);
-      return code ? pictureFindings(scene, code, sharedWith(scene.id, plan, stage)) : [];
-    }),
+    ...[...scenes].flatMap(([id, code]) => pictureFindings(id, code, shared(id))),
   ];
 
   return { check, fix, picture };
@@ -317,7 +322,7 @@ export async function lookAndFix(options: {
   model: Model;
   page: ReturnType<typeof pageFixer>;
   run: Run;
-  plan: Plan;
+  script: Script;
   say: (line: string) => void;
   /** For tests only: a script that stands in for Chrome. */
   chrome?: string;
@@ -325,6 +330,10 @@ export async function lookAndFix(options: {
   const { page, run, say } = options;
   const first = await run.timed('look', () => lookAtPage(options));
   say(`look: ${String(first.problems.length)} problems`);
+  // No writer of a scene can mend these, and the reel does not wait for another script.
+  for (const { scene, problem } of first.problems) {
+    if (scene === SCRIPT) say(`what the script itself does not show: ${problem}`);
+  }
   const changed = await run.timed('fix what the look found', () => page.fix(first.problems));
   if (changed.length === 0) return;
 

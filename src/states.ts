@@ -1,3 +1,4 @@
+import { show } from './frame.ts';
 import type { Extent, Place, PointIs, Script, ScriptScene, Step, Thing } from './script.ts';
 
 export interface Sides {
@@ -24,6 +25,8 @@ export interface State {
   /** Back to front. */
   things: Map<string, Standing>;
   seen: Set<string>;
+  /** How far the signs between two lines open, in radians, once a point of theirs has travelled. */
+  openings: Record<string, number>;
 }
 
 /** A moment of a scene at which nothing moves on its own way any more: its start, or the end of steps. */
@@ -46,7 +49,7 @@ const put = ([a, b, e, f]: Pose, [x, y]: Place): Place => [a * x - b * y + e, b 
 /** How large it is, 1 being as drawn. */
 export const scaleOf = ([a, b]: Pose) => Math.hypot(a, b);
 export const distance = ([a, b]: Place, [c, d]: Place) => Math.hypot(a - c, b - d);
-const half = ({ left, right, top, bottom }: Sides): Place => [
+export const half = ({ left, right, top, bottom }: Sides): Place => [
   (left + right) / 2,
   (top + bottom) / 2,
 ];
@@ -70,6 +73,14 @@ export function where(state: State, name: string): Place {
   const [width, height] = [lengthOf(state, thing.size[0]), lengthOf(state, thing.size[1])];
   const angle = radians(is.at);
   return [x + (width / 2) * Math.cos(angle), y - (height / 2) * Math.sin(angle)];
+}
+
+/** From the one line to the other on the nearer side; above 0 it opens with the clock. */
+function nearer([one, corner, other]: Place[]): number {
+  if (!one || !corner || !other) return 0;
+  const [ax, ay] = [one[0] - corner[0], one[1] - corner[1]];
+  const [bx, by] = [other[0] - corner[0], other[1] - corner[1]];
+  return Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
 }
 
 const lengthOf = (state: State, one: Extent) =>
@@ -126,6 +137,13 @@ export function boxOf(state: State, ids: string[]): Sides {
   };
 }
 
+/** A box in px of the frame. */
+export function rangeOf({ left, right, top, bottom }: Sides): string {
+  const range = (from: number, to: number) =>
+    show(from, 0) === show(to, 0) ? show(from, 0) : `${show(from, 0)} to ${show(to, 0)}`;
+  return `x ${range(left, right)}, y ${range(top, bottom)}`;
+}
+
 export const thingsIn = ({ do: does, what }: Step): string[] =>
   does === 'travel' ? [] : [what].flat();
 
@@ -163,6 +181,7 @@ export function after(before: State, step: Step, part = 1): State {
     points: { ...before.points },
     things: new Map(before.things),
     seen: new Set(before.seen),
+    openings: { ...before.openings },
   };
   const between = (from: number, to: number) => from + (to - from) * part;
   const pose = (id: string, change: (now: Pose) => Pose) => {
@@ -208,6 +227,7 @@ export function after(before: State, step: Step, part = 1): State {
         pose: now,
         kept: { points, size: [size[0] ?? 0, size[1] ?? 0] },
       });
+      state.openings[step.as] = state.openings[step.what] ?? nearer(points);
       state.seen.add(step.as);
       move([step.as], step.to, step.scale);
       break;
@@ -226,18 +246,33 @@ export function after(before: State, step: Step, part = 1): State {
       }
       break;
     }
-    case 'travel':
-      for (const name of step.what) {
-        const is = known(state.points[name], `point "${name}"`);
-        if (typeof step.to === 'number') {
-          if (Array.isArray(is) || 'x' in is) throw new Error(`"${name}" is on no circle`);
-          state.points[name] = { ...is, at: between(is.at, step.to) };
-        } else {
-          const from = where(before, name);
-          const to = Array.isArray(step.to) ? step.to : where(before, step.to);
-          state.points[name] = [between(from[0], to[0]), between(from[1], to[1])];
+    case 'travel': {
+      const { what, to } = step;
+      const signs = [...state.things].filter(([, one]) => one.thing.kind === 'angle' && !one.kept);
+      for (const [id] of signs) state.openings[id] ??= nearer(pointsOf(state, id));
+      // A sign that opens past 180° stays on the side where it began, so it is followed on its way.
+      const stretches = signs.length > 0 ? 24 : 1;
+      for (let i = 1; i <= stretches; i += 1) {
+        const go = (a: number, b: number) => a + ((b - a) * part * i) / stretches;
+        for (const name of what) {
+          const is = known(before.points[name], `point "${name}"`);
+          if (typeof to === 'number') {
+            if (Array.isArray(is) || 'x' in is) throw new Error(`"${name}" is on no circle`);
+            state.points[name] = { ...is, at: go(is.at, to) };
+          } else {
+            const from = where(before, name);
+            const [x, y] = Array.isArray(to) ? to : where(before, to);
+            state.points[name] = [go(from[0], x), go(from[1], y)];
+          }
+        }
+        for (const [id] of signs) {
+          const [was, now] = [state.openings[id] ?? 0, nearer(pointsOf(state, id))];
+          const on = now + 2 * Math.PI * Math.round((was - now) / (2 * Math.PI));
+          // Where a side has shrunk to nothing and grows the other way, a new sign begins.
+          state.openings[id] = Math.abs(on - was) < Math.PI / 2 ? on : now;
         }
       }
+    }
   }
   return state;
 }
@@ -292,6 +327,7 @@ export function statesOf(script: Script): SceneStates[] {
     points: script.points,
     things: new Map(script.things.map((thing) => [thing.id, { thing, pose: AS_DRAWN }])),
     seen: new Set(),
+    openings: {},
   };
   return script.scenes.map((scene) => {
     if (scene.first) state = { ...state, seen: new Set(scene.first) };
@@ -308,11 +344,12 @@ export function statesOf(script: Script): SceneStates[] {
   });
 }
 
-const show = (n: number) => String(Math.round(n * 100) / 100);
+/** Of a path: a hundredth of a px is finer than anyone sees. */
+export const px = (n: number) => show(n, 2);
 
 /** The `d` of a line, a curve or a shape through its points. */
 export function pathOf(kind: 'line' | 'curve' | 'shape', points: Place[]): string {
-  const at = ([x, y]: Place) => `${show(x)} ${show(y)}`;
+  const at = ([x, y]: Place) => `${px(x)} ${px(y)}`;
   const [first, ...rest] = points;
   if (!first) return '';
   if (kind !== 'curve') {
@@ -333,7 +370,9 @@ export function pathOf(kind: 'line' | 'curve' | 'shape', points: Place[]): strin
 }
 
 /** The `d` of the sign between two lines: a corner for a right angle, else an arc. */
-export function signOf([one, corner, other]: Place[], [along, up]: Place): string {
+export function signOf(state: State, id: string): string {
+  const points = pointsOf(state, id);
+  const [one, corner, other] = points;
   if (!one || !corner || !other) return '';
   /** The point so far along a side; a sign never reaches past half of a short one. */
   const on = (end: Place, reach: number): Place => {
@@ -341,15 +380,15 @@ export function signOf([one, corner, other]: Place[], [along, up]: Place): strin
     const part = long === 0 ? 0 : Math.min(reach / long, 0.5);
     return [corner[0] + part * (end[0] - corner[0]), corner[1] + part * (end[1] - corner[1])];
   };
+  const [along, up] = sizeOf(state, id);
   const [a, b] = [on(one, along), on(other, up)];
-  const [ax, ay] = [a[0] - corner[0], a[1] - corner[1]];
-  const [bx, by] = [b[0] - corner[0], b[1] - corner[1]];
-  const [far, near] = [Math.hypot(ax, ay), Math.hypot(bx, by)];
-  if (Math.abs(ax * bx + ay * by) < 0.02 * far * near) {
-    return pathOf('line', [a, [a[0] + bx, a[1] + by], b]);
+  const open = (state.openings[id] ?? nearer(points)) % (2 * Math.PI);
+  // Within one degree.
+  if (Math.abs(Math.abs(open) - Math.PI / 2) < 0.02) {
+    return pathOf('line', [a, [a[0] + b[0] - corner[0], a[1] + b[1] - corner[1]], b]);
   }
-  const reach = Math.min(far, near);
+  const reach = Math.min(distance(corner, a), distance(corner, b));
   const [from, to] = [on(one, reach), on(other, reach)];
-  const turn = ax * by - ay * bx > 0 ? 1 : 0;
-  return `M${show(from[0])} ${show(from[1])}A${show(reach)} ${show(reach)} 0 0 ${String(turn)} ${show(to[0])} ${show(to[1])}`;
+  const [large, clockwise] = [Math.abs(open) > Math.PI, open > 0].map(Number);
+  return `M${px(from[0])} ${px(from[1])}A${px(reach)} ${px(reach)} 0 ${String(large)} ${String(clockwise)} ${px(to[0])} ${px(to[1])}`;
 }

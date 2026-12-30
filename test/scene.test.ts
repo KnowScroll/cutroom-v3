@@ -7,10 +7,11 @@ import { after, test, type TestContext } from 'node:test';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
-import type { Plan, Scene } from '../src/plan.ts';
 import { colourFindings, drawingFindings, pictureFindings } from '../src/picture.ts';
 import { drawStage, writeScene, writeScenes } from '../src/scene.ts';
+import { statesOf } from '../src/states.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
+import { scriptOf, turn } from './fixtures/script.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
 after(() => {
@@ -18,39 +19,36 @@ after(() => {
 });
 
 const ids = ['s1', 's2', 's3', 's4', 's5', 's6'];
-const scenes: Scene[] = ids.map((id, i) => ({
-  id,
-  start: i * 3,
-  duration: 3,
-  text: 'Words',
-  visual: 'A shape',
-  motion: 'It turns',
-  says: 1,
-  names: [],
-}));
-const plan: Plan = {
-  title: 'A title',
-  explanation: ['One', 'So two'],
-  example: 'It is in the middle',
-  place: 'A field',
-  stage: [{ id: 'thing', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: ids }],
-  scenes,
-};
+const script = scriptOf(6, {
+  s2: { formula: 'a < b', names: [{ text: 'a name', of: 'thing' }] },
+  s3: { steps: [turn] },
+});
+const states = statesOf(script);
 const stage: Stage = {
   backdrop: '<rect width="1080" height="1920" fill="var(--open-1)"/>',
-  things: [{ id: 'thing', svg: '<circle id="thing-body" class="ink" r="300"/>' }],
+  things: [{ id: 'thing', svg: '<circle id="thing-body" class="ink" cx="440" cy="860" r="300"/>' }],
 };
 const look = readLook();
+
+/** What the step of the third scene asks for. */
+const GIVEN =
+  'tl.to("#s3-thing", { rotation: -90, svgOrigin: "440 860", duration: 1.5, ease: "power2.inOut" }, 6.5);';
 
 const sceneOf = (i: number): SceneCode => ({
   id: ids[i] ?? '',
   notes: 'Moves: the thing',
   html: `<p id="${ids[i] ?? ''}-words" class="words">Words</p>`,
   css: `.${ids[i] ?? ''}-dot { fill: var(--follow); }`,
-  js: `tl.to("#${ids[i] ?? ''}-thing-body", { x: 9, duration: 1 }, ${String(i * 3)});`,
+  js: `tl.to("#${ids[i] ?? ''}-thing-body", { x: 9, yoyo: true, repeat: 1, duration: 1 }, ${String(i * 3)});${i === 2 ? GIVEN : ''}`,
 });
 const answerOf = ({ notes, html, css, js }: SceneCode) =>
   `${notes}\n\`\`\`html\n${html}\n\`\`\`\n\`\`\`css\n${css}\n\`\`\`\n\`\`\`js\n${js}\n\`\`\``;
+
+/** The text of a message as the service got it. */
+const textOf = (message: unknown) => {
+  const { content } = message as { content: string | { text?: string }[] };
+  return typeof content === 'string' ? content : content.map(({ text = '' }) => text).join('\n');
+};
 
 async function setUp(
   t: TestContext,
@@ -68,7 +66,7 @@ async function setUp(
     maxInFlight: 4,
     endpoint: server.url,
   });
-  return { url: server.url, options: { model, run, plan, look, stage } };
+  return { url: server.url, options: { model, run, script, look, stage } };
 }
 
 void test('six scenes are asked for together, four at a time, and joined into one page', async (t) => {
@@ -91,18 +89,17 @@ void test('six scenes are asked for together, four at a time, and joined into on
   }
   await written;
 
-  const stated = scenes.map((one) => (one.id === 's2' ? { ...one, formula: 'a < b' } : one));
-  joinPage(options.run.dir, { ...plan, scenes: stated }, look, stage);
+  joinPage(options.run.dir, script, look, stage);
   const page = readFileSync(path.join(options.run.dir, 'index.html'), 'utf8');
-  assert.deepEqual(page.match(/.*\n<p class="formula">.*\n.*/g), [
-    `${sceneOf(1).html}\n<p class="formula">a &lt; b</p>\n</section>`,
+  assert.deepEqual(page.match(/.*\n.*\n<p class="formula">.*\n.*/g), [
+    `${sceneOf(1).html}\n<p id="name-s2-1" class="tag" data-part="s2-thing">a name</p>\n<p class="formula">a &lt; b</p>\n</section>`,
   ]);
   assert.equal(page.match(/gsap\.timeline\(/g)?.length, 1);
   assert.match(page, /window\.__timelines\["main"\] = tl;/);
   const sections = [...page.matchAll(/<section class="clip" id="(\w+)" data-start="(\d+)"/g)];
   assert.deepEqual(
     sections.map(([, id, start]) => [id, Number(start)]),
-    scenes.map(({ id, start }) => [id, start]),
+    script.scenes.map(({ id, start }) => [id, start]),
   );
   const known = readFileSync(path.join(import.meta.dirname, '../looks/flat-ink.json'), 'utf8');
   const typed = page.match(/#[\da-f]{3,8}\b|\b(?:rgb|hsl)a?\([^)]*\)/gi) ?? [];
@@ -121,7 +118,7 @@ void test('a scene refused twice, or whose call fails for good, becomes a plain 
   const { cards } = await writeScenes({ ...options, pieces: new Map() });
   assert.deepEqual([...cards].sort(), ['s2', 's5']);
 
-  const page = joinPage(options.run.dir, plan, look, stage);
+  const page = joinPage(options.run.dir, script, look, stage);
   assert.match(page, /<p id="s2-words" class="words headline">Words<\/p>/);
   const log = JSON.parse(readFileSync(path.join(options.run.dir, 'log.json'), 'utf8')) as RunLog;
   assert.deepEqual(
@@ -232,6 +229,10 @@ void test('what a scene or the stage may not hold is refused with the exact find
     ],
     [{ css: '.s2-dot { fill: khaki; }' }, `s2: fill has "khaki": ${typed}`],
     [
+      { css: '.s2-dot { fill: var(--khaki); }' },
+      's2: fill has "var(--khaki)", and the look has no such colour',
+    ],
+    [
       { css: '.s2-dot { font-family: "Baloo 2"; }' },
       's2: font-family may not be set: the page has one typeface',
     ],
@@ -250,11 +251,11 @@ void test('what a scene or the stage may not hold is refused with the exact find
   const { options } = await setUp(t, 'refused', (res) => {
     sendAnswer(res, answers.shift() ?? '');
   });
-  const scene = scenes[1];
-  assert.ok(scene);
+  const [, one] = states;
+  assert.ok(one);
   for (const [change, finding] of refused) {
     const asked =
-      typeof change === 'string' ? drawStage(options) : writeScene({ ...options, scene });
+      typeof change === 'string' ? drawStage(options) : writeScene({ ...options, states: one });
     await assert.rejects(asked, (e: Error) => {
       assert.ok(
         e.message.split('\n').some((line) => line.startsWith(finding)),
@@ -265,33 +266,68 @@ void test('what a scene or the stage may not hold is refused with the exact find
   }
 });
 
-void test('a label with the id of a stage thing gets its own, and the scene keeps both', async (t) => {
-  const turn = 'tl.to("#s2-thing", { svgOrigin: "540 960", rotation: 9, duration: 1 }, 3);';
-  const fade = 'tl.from("#s2-thing-body", { opacity: 0, duration: 1 }';
-  const named = {
-    ...sceneOf(1),
-    html: `${sceneOf(1).html}\n<p id="s2-thing" class="tag">thing</p>\n<p id="s2-thing-body" class="tag">body</p>`,
-  };
-  // The fade has no time at first, so the answer goes back once.
-  const answers = [`${turn}\n${fade});`, `${turn}\n${fade}, 3);`].map((js) =>
-    answerOf({ ...named, js }),
+void test('a writer gets its own scene with the calls and recipes of its steps, and no other', async (t) => {
+  const [, still, turns] = states;
+  assert.ok(still && turns);
+  const html = '<p id="s3-words" class="words">Words</p>';
+  // Too late, then a part of the thing besides the given call: that is the writer's.
+  const answers = [
+    GIVEN.replace('6.5', '7'),
+    `${GIVEN}\ntl.to("#s3-thing-body", { x: 9, yoyo: true, repeat: 1, duration: 1 }, 7);`,
+    sceneOf(1).js,
+  ];
+  const requests: string[] = [];
+  const { options } = await setUp(t, 'given', (res, body) => {
+    requests.push((JSON.parse(body) as { messages: unknown[] }).messages.map(textOf).join('\n'));
+    const js = answers.shift() ?? '';
+    sendAnswer(res, answerOf({ ...sceneOf(1), css: '', js, ...(js.includes('s3') && { html }) }));
+  });
+  const made = await writeScene({ ...options, states: turns });
+  assert.equal(
+    made.js.trim(),
+    `${GIVEN}\ntl.to("#s3-thing-body", { x: 9, yoyo: true, repeat: 1, duration: 1 }, 7);`,
   );
-  const { options } = await setUp(t, 'named', (res) => {
+  await writeScene({ ...options, states: still });
+
+  const [first = '', again = '', other = ''] = requests;
+  assert.ok(first.includes(`The viewer reads: it falls on its side\n   ${GIVEN}`), first);
+  assert.deepEqual(first.match(/^## .*/gm), ['## turn', '## parts']);
+  assert.match(again, /tl\.to\("#s3-thing"\) at 7 s is no call of the script on "#s3-thing"/);
+  assert.ok(again.includes(`this call of the script is missing: ${GIVEN}`), again);
+  assert.doesNotMatch(other, /falls on its side|^## /m);
+});
+
+void test('a name, a thing of the page and an empty place are out of reach of a scene', async (t) => {
+  const page = (id: string) => `s2: tl.set("#${id}")`;
+  const wrong: [Partial<SceneCode>, string][] = [
+    [
+      { html: `${sceneOf(1).html}<p id="s2-far" class="tag">far</p>` },
+      's2: class="tag" is a name, and the page writes the names',
+    ],
+    [{ js: 'tl.set("#name-s2-1", { opacity: 0 }, 3);' }, page('name-s2-1')],
+    [
+      { js: 'tl.to("#s2-thing", { opacity: 0, duration: 1 }, 3);' },
+      's2: tl.to("#s2-thing") at 3 s is no call of the script on "#s2-thing": take it out',
+    ],
+  ];
+  const answers = wrong.flatMap(([change]) => {
+    const answer = answerOf({ ...sceneOf(1), ...change });
+    return [answer, answer];
+  });
+  const { options } = await setUp(t, 'reach', (res) => {
     sendAnswer(res, answers.shift() ?? '');
   });
-  const scene = scenes[1];
-  assert.ok(scene);
-  const made = await writeScene({ ...options, scene });
-  assert.equal(
-    made.html,
-    named.html
-      .replace('id="s2-thing"', 'id="s2-thing-name"')
-      .replace('id="s2-thing-body"', 'id="s2-thing-body-name"'),
-  );
-  // What turns is the stage's own; what fades in is the label.
-  assert.equal(made.js.trim(), `${turn}\n${fade.replace('-body', '-body-name')}, 3);`);
-  const file = path.join(options.run.dir, 'scenes/s2.json');
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), made);
+  const [, one] = states;
+  assert.ok(one);
+  for (const [, finding] of wrong) {
+    await assert.rejects(writeScene({ ...options, states: one }), ({ message }: Error) => {
+      assert.ok(
+        message.split('\n').some((line) => line.startsWith(finding)),
+        message,
+      );
+      return true;
+    });
+  }
 });
 
 void test('a scene written again changes only its own part of the page', async (t) => {
@@ -311,14 +347,14 @@ void test('a scene written again changes only its own part of the page', async (
   });
   const { dir: folder } = options.run;
   for (const i of ids.keys()) saveScene(folder, sceneOf(i));
-  const first = joinPage(folder, plan, look, stage);
+  const first = joinPage(folder, script, look, stage);
 
-  const scene = scenes[1];
-  assert.ok(scene);
+  const [, one] = states;
+  assert.ok(one);
   const fix = { code: before, findings: ['s2: the words are too small'] };
-  await writeScene({ ...options, scene, fix });
+  await writeScene({ ...options, states: one, fix });
   assert.match(requests[0] ?? '', /s2: the words are too small/);
-  const second = joinPage(folder, plan, look, stage);
+  const second = joinPage(folder, script, look, stage);
   const expected = [
     [before.html, now.html],
     [before.css, now.css],
@@ -333,15 +369,18 @@ void test('what a scene hides, repeats or turns around the wrong point is found 
     stage:
       '<g id="s2-disc"><circle id="s2-disc-body" cx="540" cy="1000" r="200" fill="var(--hero)"/></g><g id="s2-arm"><path id="s2-arm-line" fill="none" stroke="var(--ink)" d="M540 1000L800 900"/></g>',
     backdrop: '<rect width="1080" height="1920" fill="var(--open-1)"/>',
-    pivots: new Map([['s2-arm', '540 1000']]),
   };
   const svg = (inside: string) =>
-    `<svg class="frame" viewBox="0 0 1080 1920">${inside}</svg><p class="tag" data-part="s2-arm">far</p><p id="s2-words" class="words">Words</p>`;
+    `<svg class="frame" viewBox="0 0 1080 1920">${inside}</svg><p id="s2-words" class="words">Words</p>`;
   const wall = '<rect id="s2-a" x="0" y="600" width="1080" height="900" fill="var(--paper)"/>';
   const found: [Partial<SceneCode>, string][] = [
     [
       { js: 'tl.fromTo("#s2-words", { y: -40 }, { y: 30, duration: 1 }, 3);' },
       '"#s2-words" is left at y 30: words may come from anywhere, but they end where the page puts them, at y 0',
+    ],
+    [
+      { js: 'tl.to("#s2-disc-body", { rotation: -130, svgOrigin: "540 1000", duration: 1 }, 3);' },
+      '"#s2-disc-body" is left at rotation -130, and the next scene has it as it is drawn',
     ],
     [
       { html: svg('<circle id="s2-a" cx="540" cy="1000" r="200" fill="var(--hero)"/>') },
@@ -384,37 +423,27 @@ void test('what a scene hides, repeats or turns around the wrong point is found 
       '"#s2-a": a dash of 100 shows only pieces of the line',
     ],
     [
-      { js: 'tl.to("#s2-arm", { rotation: 40, transformOrigin: "50% 50%" }, 3);' },
-      '"#s2-arm" turns around a point of the frame: write svgOrigin: "540 1000"',
-    ],
-    [
       { js: 'tl.to("#s2-disc", { rotation: 40, transformOrigin: "540px 900px" }, 3);' },
       '"#s2-disc": transformOrigin "540px 900px" counts from the corner of the thing itself',
     ],
     [{ html: svg('<text x="9" y="9">far</text>') }, '<text> has not the look of the page'],
-    [{ html: '' }, 'the name "far" is missing'],
   ];
   const good = {
     html: svg('<path id="s2-a" class="thick" stroke="var(--follow)" d="M450 1000H620"/>'),
     css: '',
     js: 'tl.to("#s2-arm", { rotation: 40, svgOrigin: "540 1000" }, 3);',
   };
-  const scene = { id: 's2', names: [{ text: 'far' }].map((one) => ({ ...one, beside: 'arm' })) };
-  assert.deepEqual(pictureFindings(scene, good, shared), []);
+  assert.deepEqual(pictureFindings('s2', good, shared), []);
   // A small sign in the colour of the lines that it ends on can be seen.
   const legs = '<path class="thick" stroke="var(--other)" d="M540 900H796V708"/>';
   const sign =
     '<path id="s2-a" class="ink" fill="none" stroke="var(--other)" d="M772 900V876H796"/>';
   const cornered = { ...shared, stage: shared.stage + legs };
-  assert.deepEqual(pictureFindings(scene, { ...good, html: svg(sign) }, cornered), []);
+  assert.deepEqual(pictureFindings('s2', { ...good, html: svg(sign) }, cornered), []);
   const clipped = { ...good, html: svg(`<g clip-path="url(#s2-hole)">${wall}</g>`) };
-  assert.deepEqual(pictureFindings(scene, clipped, shared), []);
-  // A part may be made of copies.
-  const copies = svg('<g id="s2-b"><use href="#s2-disc-body" x="200"/></g>');
-  const named = { ...good, html: copies.replace('data-part="s2-arm"', 'data-part="s2-b"') };
-  assert.deepEqual(pictureFindings(scene, named, shared), []);
+  assert.deepEqual(pictureFindings('s2', clipped, shared), []);
   for (const [change, finding] of found) {
-    const all = pictureFindings(scene, { ...good, ...change }, shared);
+    const all = pictureFindings('s2', { ...good, ...change }, shared);
     assert.equal(all.length, 1, all.join('\n'));
     assert.ok(all[0]?.startsWith(`s2: ${finding}`), all[0]);
   }
@@ -424,19 +453,17 @@ void test('a movement too fast to follow is found by its way on the frame, an en
   const shared = {
     stage: '<g id="s2-arm"><path id="s2-arm-line" class="thick" d="M540 1000H840"/></g>',
     backdrop: '',
-    pivots: new Map([['s2-arm', '540 1000']]),
   };
-  const found = (js: string) =>
-    pictureFindings({ id: 's2', names: [] }, { html: '', css: '', js }, shared);
+  const found = (js: string) => pictureFindings('s2', { html: '', css: '', js }, shared);
   const turn = (seconds: number) =>
-    `tl.to("#s2-arm", { rotation: -360, svgOrigin: "540 1000", duration: ${String(seconds)} }, 3);`;
+    `tl.to("#s2-arm-line", { rotation: -360, svgOrigin: "540 1000", duration: ${String(seconds)} }, 3);`;
   assert.deepEqual(found(turn(1)), [
-    's2: tl.to("#s2-arm") turns it 360 degrees, its far end 1885 px in 1 s, too fast to follow: give it, and all that moves with it, 1.9 s or more, or make its way shorter',
+    's2: tl.to("#s2-arm-line") turns it 360 degrees, its far end 1885 px in 1 s, too fast to follow: give it, and all that moves with it, 1.9 s or more, or make its way shorter',
   ]);
   assert.deepEqual(found(turn(1.9)), []);
   const back = 'keyframes: [{ x: 300, y: 400, duration: 0.5 }, { x: 0, y: 0, duration: 0.5 }]';
-  assert.match(found(`tl.to("#s2-arm", { ${back} }, 3);`).join(), /moves it 1000 px in 1 s/);
-  const hidden = 'tl.fromTo("#s2-arm", { x: -500, opacity: 0 }, { x: 0, opacity: 1 }, 3);';
+  assert.match(found(`tl.to("#s2-arm-line", { ${back} }, 3);`).join(), /moves it 1000 px in 1 s/);
+  const hidden = 'tl.fromTo("#s2-arm-line", { x: -500, opacity: 0 }, { x: 0, opacity: 1 }, 3);';
   assert.deepEqual(found(`${hidden}\ntl.from("#s2-arm-line", { y: 1000 }, 4);`), []);
 });
 
@@ -462,7 +489,7 @@ void test('two things of a stage in one colour are found while another colour is
 void test('a scene with a fault in its picture goes back once, and the answer with fewer faults is used; all are kept', async (t) => {
   const requests: string[] = [];
   const words = '<p id="s2-words" class="words">Words</p>\n';
-  const lost = (id: string) => `<p id="s2-${id}" class="tag" data-part="s2-none">b</p>`;
+  const lost = (id: string) => `<p id="s2-${id}" style="opacity: 0">b</p>`;
   const html = `${words}<svg class="frame"><text x="9" y="9">a</text></svg>\n${lost('name')}`;
   // The model often leaves out the first fence.
   const answer = `Moves: nothing\n\n${html}\n\`\`\`\n\n\`\`\`js\n\`\`\``;
@@ -473,23 +500,19 @@ void test('a scene with a fault in its picture goes back once, and the answer wi
     requests.push(body);
     sendAnswer(res, answers.shift() ?? answerOf({ ...sceneOf(1), html: bothOldAndOneNew }));
   });
-  const scene = scenes[1];
-  assert.ok(scene);
-  const made = await writeScene({ ...options, scene });
+  const [, one] = states;
+  assert.ok(one);
+  const made = await writeScene({ ...options, states: one });
   assert.deepEqual([made.notes, made.html], ['Moves: nothing', html]);
   assert.equal(requests.length, 2);
   assert.match(requests[1] ?? '', /<text> has not the look of the page/);
-  assert.match(
-    requests[1] ?? '',
-    /"#s2-name\\" has data-part=\\"s2-none\\", and nothing drawn has that id/,
-  );
   const { dir: folder } = options.run;
   const log = JSON.parse(readFileSync(path.join(folder, 'log.json'), 'utf8')) as RunLog;
   assert.equal(readFileSync(path.join(folder, log.checks[0]?.answer ?? ''), 'utf8'), answer);
 
   // What a fix was told of and still has does not send it back, but weighs.
   const findings = log.checks[0]?.findings ?? [];
-  const fixed = await writeScene({ ...options, scene, fix: { code: made, findings } });
+  const fixed = await writeScene({ ...options, states: one, fix: { code: made, findings } });
   assert.equal(requests.length, 4);
   assert.equal(fixed.html, twoNew);
 });

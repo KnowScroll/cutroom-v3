@@ -16,7 +16,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { childEnv } from './env.ts';
-import { FPS, FRAME } from './plan.ts';
+import { FPS, FRAME } from './frame.ts';
 import { endTree, lastLines } from './process.ts';
 
 /** In ms, all as in HyperFrames: for Chrome to start, a page to load, its timeline to be there. */
@@ -114,16 +114,20 @@ async function fetchScript(address: string): Promise<string> {
   return script;
 }
 
+/** Where the page that was opened last has its names: to find that out takes a second or two. */
+let placed: { page: string; places: string } | undefined;
+
 /**
  * The page, whole: the font it names and the script it loads are in it, so that no page waits for
  * the network. Without `geometricPrecision` headless Chrome rounds the width of every letter. A
  * script that cannot be fetched is left to Chrome, and `lost` says so.
  */
-async function wholePage(dir: string): Promise<{ html: string; lost: string[] }> {
-  const page = readFileSync(path.join(dir, 'index.html'), 'utf8');
+async function wholePage(page: string): Promise<{ html: string; lost: string[] }> {
   const font = readFileSync(NUNITO).toString('base64');
   const added = `<style>@font-face { font-family: "Nunito"; src: url("data:font/ttf;base64,${font}"); font-weight: 200 1000; font-display: block; }
-html, body, * { text-rendering: geometricPrecision; }</style>`;
+html, body, * { text-rendering: geometricPrecision; }</style>${
+    placed?.page === page ? `<script>window.__places = ${placed.places};</script>` : ''
+  }`;
   const parts = page.replace('<head>', () => `<head>${added}`).split(/<script src="([^"]+)">/);
   const lost: string[] = [];
   const whole = await Promise.all(
@@ -150,6 +154,7 @@ type Reel = Window & {
     }
   >;
   shown?: string;
+  __places?: unknown;
 };
 
 /**
@@ -308,7 +313,8 @@ export async function inChrome<T>(
   work: (open: (scale?: number, before?: (page: Page) => void) => Promise<OpenPage>) => Promise<T>,
 ): Promise<T> {
   const { dir, limit, waitingFor, chrome, readyLimit = READY_LIMIT } = options;
-  const { html, lost } = await wholePage(dir);
+  const source = readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const { html, lost } = await wholePage(source);
   for (const one of lost) process.stderr.write(`warning: ${one}. Chrome tries it itself.\n`);
   const server = createServer((request, response) => {
     const found = request.url === '/';
@@ -333,8 +339,15 @@ export async function inChrome<T>(
       started.on('disconnected', () => {
         reject(new Error('Chrome ended in the middle of its work'));
       });
-      const open = (scale = 1, before?: (page: Page) => void) =>
-        openPage({ browser: started, url, lost, scale, before, readyLimit, onCrash: reject });
+      const open = async (scale = 1, before?: (page: Page) => void) => {
+        const more = { scale, before, readyLimit, onCrash: reject };
+        const opened = await openPage({ browser: started, url, lost, ...more });
+        const places = () => JSON.stringify((window as Reel).__places ?? {});
+        if (placed?.page !== source) {
+          placed = { page: source, places: await opened.page.evaluate(places) };
+        }
+        return opened;
+      };
       work(open).then(resolve, reject);
     });
   } finally {

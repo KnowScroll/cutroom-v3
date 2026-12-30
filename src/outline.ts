@@ -152,12 +152,15 @@ export function transformed(point: Point, transform: string): Point | undefined 
   const all = [...transform.matchAll(/(\w+)\(([^)]*)\)/g)];
   if (all.length === 0) return undefined;
   for (const [, name, inside = ''] of all.reverse()) {
-    const [a = 0, b, c = 0] = inside.split(/[\s,]+/).flatMap((one) => (one ? [Number(one)] : []));
+    const numbers = inside.split(/[\s,]+/).flatMap((one) => (one ? [Number(one)] : []));
+    const [a = 0, b, c = 0, d = 0, e = 0, f = 0] = numbers;
     if (name === 'translate') [x, y] = [x + a, y + (b ?? 0)];
     else if (name === 'rotate') {
       const [cos, sin] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
       const [dx, dy] = [x - (b ?? 0), y - c];
       [x, y] = [(b ?? 0) + dx * cos - dy * sin, c + dx * sin + dy * cos];
+    } else if (name === 'matrix') {
+      [x, y] = [a * x + c * y + e, (b ?? 0) * x + d * y + f];
     } else return undefined;
   }
   return [x, y];

@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+import { followed, followPoints, type Shown } from '../src/follow.ts';
+import { lintFindings } from '../src/lint.ts';
+import { callsOf, movesFindings, written } from '../src/moves.ts';
+import { joinPage, readLook, saveScene } from '../src/page.ts';
+import { readTweens } from '../src/refusals.ts';
+import { joined, type Script, type Step } from '../src/script.ts';
+import { statesOf } from '../src/states.ts';
+
+const look = readLook();
+const reads = 'it goes there';
+const script = (
+  first: string[],
+  ...scenes: { steps: Step[]; names?: [string, string][] }[]
+): Script =>
+  joined(
+    {
+      title: 'A title',
+      explanation: ['One', 'So two'],
+      scenes: scenes.map(() => ({ says: 1, text: 'Words', duration: 4 })),
+    },
+    {
+      place: 'a wall',
+      points: {
+        left: [220, 1200],
+        right: [860, 1200],
+        top: [360, 700],
+        foot: { x: 'top', y: 'left' },
+        rim: { on: 'ring', at: 30 },
+        east: { on: 'ring', at: 0 },
+      },
+      things: [
+        { id: 'body', kind: 'shape', points: ['left', 'right', 'top'], look: 'filled' },
+        { id: 'height', kind: 'line', points: ['top', 'foot'], look: 'thick' },
+        {
+          id: 'corner',
+          kind: 'angle',
+          points: ['right', 'foot', 'top'],
+          size: [40, 40],
+          look: 'thin',
+        },
+        { id: 'flag', kind: 'object', points: ['top'], size: [80, 60], look: 'a flag' },
+        { id: 'ring', kind: 'circle', points: ['left'], size: [200, 200], look: 'thin' },
+        {
+          id: 'opening',
+          kind: 'angle',
+          points: ['east', 'left', 'rim'],
+          size: [40, 40],
+          look: 'thin',
+        },
+      ],
+      scenes: scenes.map(({ steps, names = [] }, i) => ({
+        first: i === 0 ? first : undefined,
+        main: ['body'],
+        steps,
+        names: names.map(([text, of]) => ({ text, of })),
+      })),
+    },
+  );
+
+void test('all that is made of a point goes with it, and the next scene begins where one ends', () => {
+  const [one, two] = followed(
+    script(
+      ['body', 'height', 'corner', 'flag', 'ring', 'opening'],
+      {
+        steps: [
+          { at: 1, seconds: 1, do: 'travel', what: ['top'], to: [720, 800], reads },
+          { at: 2, seconds: 1, do: 'travel', what: ['rim'], to: 215, reads },
+        ],
+      },
+      { steps: [] },
+    ),
+    look,
+  );
+  assert.ok(one?.follow && two);
+  const { frames, parts } = one.follow;
+  assert.deepEqual([frames[0], frames.at(-1)], [30, 90], 'nothing changes outside the travels');
+  const valueOf = (find: string, frame: number) =>
+    parts.find((part) => part.find === find)?.to[frames.indexOf(frame)];
+  // Half of the time is half of the way.
+  assert.equal(valueOf('#s1-body-shape', 45), 'M220 1200L860 1200L540 750Z');
+  assert.equal(valueOf('#s1-height-shape', 45), 'M540 750L540 1200');
+  assert.equal(valueOf('#s1-corner-shape', 45), 'M580 1200L580 1160L540 1160');
+  assert.equal(valueOf('#s1-flag > g', 45), 'matrix(1 0 0 1 180 50)');
+  const signs = parts.find(({ find }) => find === '#s1-opening-shape')?.to ?? [];
+  assert.ok(signs.length > 0 && !signs.some((d) => d.includes('L')), 'no corner flashes up at 90°');
+  assert.match(signs.at(-1) ?? '', / 0 1 0 /, 'past 180° it grows on, on the same side');
+
+  for (const { find, set, to } of parts) {
+    const next: Shown | undefined = two.things.find(
+      ({ id }) => find === `#s1-${id}-shape` || find === `#s1-${id} > g`,
+    );
+    assert.equal(to.at(-1), next?.[set], find);
+  }
+});
+
+/** The calls that its first scene is given, as they are written. */
+const callsIn = (first: string[], steps: Step[]) => {
+  const [one] = statesOf(script(first, { steps }));
+  assert.ok(one);
+  return { one, js: [...callsOf(one, look).values()].flat().map(written) };
+};
+
+void test('what turns around a point on its way goes with that point, however its call eases', () => {
+  const steps: Step[] = [
+    { at: 1, seconds: 1, do: 'travel', what: ['left'], to: [460, 1200], reads },
+    { at: 1, seconds: 1, do: 'turn', what: ['ring'], around: 'left', by: -90, reads },
+    { at: 3, seconds: 0.5, do: 'turn', what: ['ring'], around: 'left', by: 45, reads },
+  ];
+  const [one] = followed(script(['ring'], { steps }), look);
+  const parts = one?.follow?.parts.map(({ find, to }) => [find, to[0], to.at(-1)]);
+  const group = ['g:has(> #s1-ring)', 'translate(0 0)', 'translate(240 0)'];
+  assert.deepEqual(parts, [group], 'the ring itself is not drawn anew');
+  const { js } = callsIn(['ring'], steps);
+  assert.equal(js.length, 2);
+  for (const call of js) assert.match(call, /svgOrigin: "220 1200"/);
+});
+
+void test('a call says where a thing goes when that is where it began', () => {
+  const { js } = callsIn(
+    ['flag'],
+    [
+      { at: 0.5, seconds: 1, do: 'move', what: ['flag'], to: [600, 900], scale: 0.5, reads },
+      { at: 2, seconds: 1, do: 'move', what: ['flag'], to: [360, 700], scale: 1, reads },
+    ],
+  );
+  assert.match(js[1] ?? '', /\{ x: 0, y: 0, scale: 1, /);
+});
+
+void test('all else grows faint for a moment, but not what leaves meanwhile, and no call may differ', () => {
+  const { one, js } = callsIn(
+    ['body', 'flag', 'ring'],
+    [
+      { at: 1, seconds: 2, do: 'point-out', what: ['body'], reads },
+      { at: 1.5, seconds: 1, do: 'leave', what: ['flag'], reads },
+    ],
+  );
+  assert.match(js[0] ?? '', /^tl\.to\("#s1-ring", \{ keyframes: \[\{ opacity: 0\.35, /);
+  const foundIn = (text: string) => movesFindings(one, look, readTweens(text).tweens);
+  assert.deepEqual(foundIn(js.join('\n')), []);
+  assert.equal(foundIn(js.join('\n').replace('opacity: 0.35', 'opacity: 0')).length, 2);
+});
+
+void test('the page shows the same at a moment whichever way it got there', () => {
+  const written = new Map<string, string>();
+  const document = {
+    querySelector: (find: string) => ({
+      setAttribute: (_: string, value: string) => written.set(find, value),
+    }),
+  };
+  let follower: { at: number } = { at: NaN };
+  const tl = { fromTo: (target: { at: number }) => (follower = target) };
+  // As in the page, where it is only its text.
+  const inPage = runInNewContext(`(${String(followPoints)})`, { document }) as typeof followPoints;
+  const part = { find: '#a', set: 'd' as const, to: ['at 30', 'at 31', 'at 32', 'at 50'] };
+  assert.equal(inPage(tl, [{ frames: [30, 31, 32, 50], parts: [part] }], 30).length, 1);
+  for (const [frame, value] of [
+    [50, 'at 50'],
+    [31, 'at 31'],
+    [40, 'at 32'],
+    [31.9999, 'at 32'],
+    [30, 'at 30'],
+  ] as const) {
+    follower.at = frame;
+    assert.equal(written.get('#a'), value);
+  }
+});
+
+void test('the page brings the start of a scene, its copies and its names', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
+  after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const made = script(
+    ['body'],
+    {
+      steps: [
+        { at: 0.5, seconds: 1, do: 'move', what: ['body'], to: [540, 1000], scale: 0.5, reads },
+        { at: 2, seconds: 1, do: 'copy', what: 'body', as: 'twin', to: [700, 1000], reads },
+      ],
+      names: [['a copy', 'twin']],
+    },
+    {
+      steps: [{ at: 1, seconds: 1, do: 'draw', what: ['height'], reads }],
+      names: [
+        ['shape', 'body'],
+        ['height', 'height'],
+      ],
+    },
+  );
+  for (const { id } of made.scenes) {
+    saveScene(dir, {
+      id,
+      notes: '',
+      html: `<p id="${id}-words" class="words">Words</p>`,
+      css: '',
+      js: '',
+    });
+  }
+  const page = joinPage(dir, made, look, {
+    backdrop: '<rect width="1080" height="1920" fill="var(--open-1)"/>',
+    things: [
+      {
+        id: 'body',
+        svg: '<polygon class="ink" id="body-shape" fill="var(--hero)" points="1,2 3,4 5,6"></polygon>',
+      },
+      { id: 'height', svg: '<line id="height-shape" class="thick" x1="4" y1="5"/>' },
+    ],
+  });
+  const lineOf = (start: string) => page.split('\n').find((line) => line.startsWith(start));
+  const body = 'fill="var(--hero)" pathLength="100" d="M220 1200L860 1200L360 700Z"/></g></g>';
+  // The copy is there from the start, where its original is when it comes out of it.
+  assert.equal(
+    lineOf('<g id="s1-twin"'),
+    `<g id="s1-twin" opacity="0"><g transform="matrix(0.5 0 0 0.5 270 525)"><path class="ink" id="s1-twin-shape" ${body}`,
+  );
+  assert.ok(lineOf('tl.set("#s1-twin", {"opacity":1}, 2);'));
+  // What one scene has left is how the next begins; the body has its place back to front.
+  assert.equal(
+    lineOf('<g id="s2-body"'),
+    `<g id="s2-body"><g transform="matrix(0.5 0 0 0.5 270 525)"><path class="ink" id="s2-body-shape" ${body}`,
+  );
+  assert.match(lineOf('<g id="s2-twin"') ?? '', /<g transform="matrix\(0\.5 0 0 0\.5 430 525\)">/);
+  assert.match(
+    lineOf('<g id="s2-height"') ?? '',
+    /^<g id="s2-height"><g [^>]*><path id="s2-height-shape" class="draw thick" fill="none"/,
+  );
+  // A name comes with its part.
+  assert.equal(
+    lineOf('<p id="name-s2-1"'),
+    '<p id="name-s2-1" class="tag" data-part="s2-body">shape</p>',
+  );
+  assert.match(
+    lineOf('<p id="name-s2-2"') ?? '',
+    /data-part="s2-height" style="opacity: 0">height</,
+  );
+  assert.match(lineOf('tl.to("#name-s2-2"') ?? '', /"opacity":1,.*, 5\);$/);
+  assert.deepEqual(lintFindings(page), []);
+});

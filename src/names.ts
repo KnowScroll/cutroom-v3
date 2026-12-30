@@ -27,6 +27,8 @@ export interface Name {
   /** How far its part is turned at each moment, in radians. */
   turns: number[];
   shown: boolean[];
+  /** How it stood as the scene before ended, when it was there then and is there at the start of this. */
+  was?: { size: Point; name: Point; part: Point } | undefined;
 }
 export interface Edges {
   left: number;
@@ -40,6 +42,11 @@ export interface Place {
   at: { name: Point; part: Point }[];
   /** It stands so far off that a line has to lead to its part. */
   line: boolean;
+}
+/** The places of a scene's names; `moments` says for each of its frames which one of `at` it is. */
+export interface Placed {
+  moments: number[];
+  places: Place[];
 }
 
 /**
@@ -68,8 +75,10 @@ export function placesFor(
   const COST = {
     /** Lying on its part, or on another name. */
     covers: 5000,
-    /** Standing as near to the part of another name as to its own, or its line running over one. */
+    /** Standing as near to the part of another name as to its own; with a line, nearer to it. */
     mistaken: 400,
+    /** Its line running over the part of another name. */
+    tangled: 200,
     /** Standing nearer to anything else than to its part. */
     unclear: 60,
     /** Each px of what it lies on. */
@@ -80,6 +89,8 @@ export function placesFor(
     twoLines: 30,
     /** Each px of its way. */
     moves: 0.1,
+    /** Standing elsewhere than the scene before has left it, and as much again on the other side. */
+    jumps: 150,
   };
 
   interface Try {
@@ -171,8 +182,11 @@ export function placesFor(
     });
   };
 
-  /** Gives a try its cost over some moments, and a line when that is cheaper or it stands far off. */
-  const judge = (name: Name, one: Try, moments: number[]) => {
+  /**
+   * Gives a try its cost over some moments, and a line when that is cheaper or it stands far off.
+   * `middle` is that of its part at the first of them.
+   */
+  const judge = (name: Name, one: Try, moments: number[], middle: number[]) => {
     const [width, height] = [one.size[0] / 2, one.size[1] / 2];
     const cost = (each: number, some: number[]) => each * share(some, moments);
     const middles = moments.map((moment) => one.way?.[moment] ?? besideAt(name, one, moment));
@@ -199,6 +213,7 @@ export function placesFor(
 
     const mistaken: number[] = [];
     const unclear: number[] = [];
+    const nearer: number[] = [];
     const tangled: number[] = [];
     let [crosses, away, most] = [0, 0, 0];
     for (const [step, moment] of moments.entries()) {
@@ -240,20 +255,31 @@ export function placesFor(
       if (other < near + GAP) mistaken.push(moment);
       if (any < near) unclear.push(moment);
       if (tangle) tangled.push(moment);
+      // Two parts that share a corner can be equally near.
+      if (other < near - 1) nearer.push(moment);
       if (near === Infinity) continue;
       away += frames * Math.max(0, near - GAP);
       most = Math.max(most, near);
     }
     const bare = cost(COST.mistaken, mistaken) + cost(COST.unclear, unclear);
-    const led = COST.line + cost(COST.mistaken, tangled);
+    const led = COST.line + cost(COST.mistaken, nearer) + cost(COST.tangled, tangled);
     one.line = one.leads && (most > FAR || led < bare);
     one.cost += (one.line ? led : bare) + (COST.crosses * crosses + away) / timeOf(moments);
     // A line says more when it leads to the middle.
     one.cost += COST.aside * one.aside * (one.line ? 2 : 1);
-    if (one.size !== name.sizes[0]) one.cost += COST.twoLines;
+    if (one.size[1] > (name.sizes[0]?.[1] ?? 0)) one.cost += COST.twoLines;
     for (const [i, [x, y]] of middles.entries()) {
       const [toX, toY] = middles[i + 1] ?? [x, y];
       one.cost += COST.moves * Math.hypot(toX - x, toY - y);
+    }
+    if (name.was) {
+      const [[x, y] = [0, 0], [wasX, wasY]] = [middles[0], name.was.name];
+      const [midX = 0, midY = 0] = middle;
+      const [dx, dy, wasDx, wasDy] = [x - midX, y - midY, wasX - midX, wasY - midY];
+      // 1 on the same side of its part, -1 on the other. What stood in the middle was on none.
+      const same =
+        (dx * wasDx + dy * wasDy) / (Math.hypot(dx, dy) * Math.hypot(wasDx, wasDy) || Infinity);
+      if (Math.hypot(x - wasX, y - wasY) > 2) one.cost += COST.jumps * (1.5 - same / 2);
     }
   };
 
@@ -290,30 +316,45 @@ export function placesFor(
     const turning = name.turns.some((turn) => Math.abs(turn - (name.turns[0] ?? 0)) > 0.02);
 
     const tries: Try[] = [];
-    // All are judged by a few moments, and by every one only until enough are found that stay clear.
+    // All are judged by a few moments, those at which much stands still among them, and by every one
+    // only until enough are found that stay clear.
     const judged = Math.max(40, Math.min(1000, 10_000_000 / (many * moments.length)));
-    const few = moments.filter((_, i) => i % Math.ceil(moments.length / 5) === 0);
+    const few = moments.filter(
+      (moment, i) => i % Math.ceil(moments.length / 5) === 0 || (holds[moment] ?? 0) > 10,
+    );
+    const add = (one: Pick<Try, 'size' | 'from' | 'angle' | 'turns' | 'further'>) => {
+      const added: Try = { ...one, aside: 0, cost: 0, leads, line: false };
+      const [x, y] = partAt(added, moments[0] ?? 0);
+      if (one.from) added.aside = Math.hypot(x - (middle[0] ?? 0), y - (middle[1] ?? 0));
+      judge(name, added, few, middle);
+      tries.push(added);
+    };
+    if (name.was) {
+      const { size, name: at, part } = name.was;
+      const start = moments[0] ?? 0;
+      const from = (to: Point, [thing, i]: [number, number]) => {
+        const [x = 0, y = 0] = drawn[thing]?.points[start]?.slice(2 * i, 2 * i + 2) ?? [];
+        return [to[0] - x, to[1] - y] as const;
+      };
+      let [near, nearest]: [number, [number, number] | undefined] = [Infinity, undefined];
+      for (const point of all) {
+        const off = Math.hypot(...from(part, point));
+        if (off < near) [near, nearest] = [off, point];
+      }
+      if (nearest) {
+        const [dx, dy] = from(at, nearest);
+        const long = Math.hypot(dx, dy) || 1;
+        const under = (Math.abs(dx / long) * size[0] + Math.abs(dy / long) * size[1]) / 2;
+        const further = long - under - (drawn[nearest[0]]?.half ?? 0) - GAP;
+        add({ size, from: nearest, angle: Math.atan2(dy, dx), turns: false, further });
+      }
+    }
     for (const point of from.length > 0 ? from : [undefined]) {
       for (const size of name.sizes) {
         for (let side = 0; side < 16; side += 1) {
           for (const turns of turning ? [false, true] : [false]) {
             for (const further of FURTHER) {
-              const angle = (side * Math.PI) / 8;
-              const one: Try = {
-                size,
-                from: point,
-                angle,
-                turns,
-                further,
-                aside: 0,
-                cost: 0,
-                leads,
-                line: false,
-              };
-              const [x, y] = partAt(one, moments[0] ?? 0);
-              if (point) one.aside = Math.hypot(x - (middle[0] ?? 0), y - (middle[1] ?? 0));
-              judge(name, one, few);
-              tries.push(one);
+              add({ size, from: point, angle: (side * Math.PI) / 8, turns, further });
             }
           }
         }
@@ -323,7 +364,7 @@ export function placesFor(
     let clear = 0;
     for (const one of tries.sort((a, b) => a.cost - b.cost)) {
       one.way = wayOf(name, one);
-      judge(name, one, moments);
+      judge(name, one, moments, middle);
       best.push(one);
       if (one.cost < COST.covers / 5) clear += 1;
       if (clear === 100 || best.length > judged) break;
@@ -419,29 +460,43 @@ interface Timeline {
  * Puts the names of every scene in their places. It goes through the scene once, frame by frame, and
  * sees where everything stands; then it adds the movement of the names to the timeline. So the page
  * shows the same at a moment whichever way it got there. If it fails in a scene, that scene's names
- * stay hidden and the rest of the page is as it would be.
+ * stay hidden and the rest of the page is as it would be. It gives back what it found, by scene: the
+ * same page, opened again, gets that as `known` and has nothing to measure.
  */
 export function placeNames(
   tl: Timeline,
   scenes: { id: string; start: number; duration: number }[],
-  /** Where names may stand, how far down when their part is below that, and the frame itself. */
-  frame: Edges & { lowest: number; width: number; height: number; fps: number },
-): void {
+  /** Where names may stand, and the frame itself. */
+  frame: Edges & { width: number; height: number; fps: number },
+  /** What the page itself changes in form. */
+  formed: Element[],
+  known: Partial<Record<string, Placed>> = {},
+): Record<string, Placed> {
+  const found: Record<string, Placed> = {};
   const NOT_DRAWN = 'defs, clipPath, mask, marker, pattern, symbol';
   /** In frames: how long before a movement of its part a name starts, and stops after it. */
   const CALM = 6;
   /** What tweens change in form, not only in place: it is measured anew at every moment. */
-  const changing = new Set(
-    tl.getChildren().flatMap((tween) => {
+  const changing = new Set<unknown>([
+    ...formed,
+    ...tl.getChildren().flatMap((tween) => {
       const steps = [tween.vars, tween.vars['keyframes']].flat();
       const forms = steps.some(
         (step) => step instanceof Object && ['attr', 'width', 'height'].some((key) => key in step),
       );
       return forms ? tween.targets() : [];
     }),
-  );
+  ]);
 
-  const placeIn = (scene: HTMLElement, tags: HTMLElement[], start: number, duration: number) => {
+  /** The names that are there as a scene ends, by their part and text. */
+  let left = new Map<string, Name['was']>();
+  const findPlaces = (
+    scene: HTMLElement,
+    tags: HTMLElement[],
+    start: number,
+    duration: number,
+    before: typeof left,
+  ): Placed => {
     /** Everything that holds an element, itself first, up to the scene. */
     const holders = (one: Element): Element[] =>
       one === scene || !one.parentElement ? [] : [one, ...holders(one.parentElement)];
@@ -499,7 +554,7 @@ export function placeNames(
     const things = shapes.map((shape) => {
       const [style, changes] = [getComputedStyle(shape), changing.has(shape)];
       const form = isLine(shape) ? measure(shape, style, changes) : undefined;
-      return { shape, style, changes, half: 0, form, seen: seen(shape) };
+      return { shape, style, changes, written: '', half: 0, form, seen: seen(shape) };
     });
 
     const names = tags.map((tag, i): Name => {
@@ -529,9 +584,12 @@ export function placeNames(
       for (const one of things) {
         const { stroke, strokeWidth } = one.style;
         if (stroke !== 'none') one.half = Math.max(one.half, Number.parseFloat(strokeWidth) / 2);
-        if (one.changes && isLine(one.shape)) {
+        // To measure is what takes the time here, and most of the time nothing has changed.
+        const written = one.changes ? one.shape.outerHTML : '';
+        if (written !== one.written && isLine(one.shape)) {
           one.form = measure(one.shape, one.style, true) ?? one.form;
         }
+        one.written = written;
       }
       frames.push({
         places,
@@ -625,14 +683,24 @@ export function placeNames(
       if (width < wide) name?.sizes.push([width, tag.offsetHeight]);
       // One that never shows has no moment to look at.
       if (name && !name.shown.includes(true)) name.shown.fill(true);
-      // The picture goes on below the room, and so do the names of what is there.
-      const lowest = (name?.part ?? []).flatMap((i) => drawn[i]?.points[0] ?? []);
-      if (!formula && lowest.some((value, i) => i % 2 === 1 && value > room.bottom + 16)) {
-        room.bottom = Math.max(room.bottom, frame.lowest);
-      }
     }
 
+    const keyOf = (tag: HTMLElement | undefined) =>
+      `${(tag?.dataset['part'] ?? '').slice(scene.id.length)} ${tag?.textContent ?? ''}`;
+    for (const [k, name] of names.entries()) {
+      if (name.shown[0]) name.was = before.get(keyOf(tags[k]));
+    }
     const places = placesFor(names, drawn, lasts, CALM, room, open);
+    left = new Map(
+      places.flatMap(({ size, at }, k) => {
+        const last = names[k]?.shown.at(-1) ? at.at(-1) : undefined;
+        return last ? [[keyOf(tags[k]), { size, ...last }]] : [];
+      }),
+    );
+    return { moments, places };
+  };
+  /** Lets the timeline move the names from place to place. */
+  const moveNames = (tags: HTMLElement[], { moments, places }: Placed, start: number) => {
     const put = (moment: number) => {
       const [i, next] = [Math.floor(moment), Math.ceil(moment)].map((one) => moments[one] ?? 0);
       const between = ([x, y]: Point, [toX, toY]: Point): Point => [
@@ -691,14 +759,19 @@ export function placeNames(
     const show = (how: string) => {
       for (const tag of tags) tag.style.setProperty('--shown', how);
     };
+    const before = left;
+    left = new Map();
     if (!scene || tags.length === 0) continue;
     try {
       show('block');
-      placeIn(scene, tags, start, duration);
+      const placed = known[id] ?? findPlaces(scene, tags, start, duration, before);
+      moveNames(tags, placed, start);
+      found[id] = placed;
     } catch (e) {
       show('none');
       console.warn(`The names of #${id} are left out, for they could not be placed: ${String(e)}`);
     }
   }
   tl.time(0, true);
+  return found;
 }

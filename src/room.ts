@@ -24,7 +24,7 @@ export const roomShape = z.object({
   gap: z.number(),
 });
 
-export interface Room {
+interface Room {
   words: Sides;
   formula: Sides;
   /** Where names may stand: as wide as the room is all the way down. */

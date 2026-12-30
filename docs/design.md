@@ -39,7 +39,7 @@ D8 (a separate free-code lane as a second step) was replaced by D17.
 
 ## 2. What it is
 
-A request becomes a vertical reel (1080x1920, 30 fps). A cheap model plans it and writes each scene as HTML with a GSAP timeline; code joins the scenes into one page; the page is rendered by seeking the paused timeline frame by frame in headless Chrome.
+A request becomes a vertical reel (1080x1920, 30 fps). A cheap model writes its script and then each scene as HTML with a GSAP timeline; code joins the scenes into one page; the page is rendered by seeking the paused timeline frame by frame in headless Chrome.
 
 Evidence it rests on **[M]**: the owner's two reels made by one MiniMax-M3 writing a whole page (`docs/research/owner-runs/`). 20 s and 30 s, silent: 12 min 34 s and 16 min 1 s, about 78,000 output tokens each. Planning took 18 to 55 s; writing and rewriting the page took 11 to 14 minutes and over 90% of the output tokens. Each fix and the look step rewrote the whole page (16,412 to 31,281 output tokens each). Both passed HyperFrames' check in zero or one fix round. Weak points in the videos: the lower half of the frame empty, the subject small, a dark void look, a hard mechanism drawn as a tangle.
 
@@ -47,12 +47,12 @@ Evidence it rests on **[M]**: the owner's two reels made by one MiniMax-M3 writi
 
 | step            | who                          | what                                                                                                                                                              |
 | --------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Plan         | one model call               | First the explanation in full sentences and the one example with its numbers; then scenes (start, duration, the sentence it shows, on-screen text, names, a formula where the sentence states one, what is shown, how it moves, a box of its own for what it builds beside the stage) and the **shared stage**: things that stay across scenes, with ids, sizes and places. |
-| 2. Choose       | code, then one small call    | Per scene, a word search of the catalogue (§6) returns a few names; the model picks one or `none`.                                                                 |
-| 3. Write scenes | one call per scene, together | Each call gets its scene's plan, the shared stage, the look file, the chosen piece's source and the page rules; it returns that scene only.                        |
-| 4. Join         | code                         | One page, one timeline, colours and type from the look file. The page puts each name beside the part it belongs to, clear of other text, and moves it along.                                                                                                       |
+| 1. Script       | two model calls              | The story, then its picture: the things, their points and every step with its second (D24, below). What the checks still find after one return each is logged and shown, and the reel goes on. |
+| 2. Choose       | code, then one small call    | Per scene, a word search of the catalogue (§6) with what the viewer reads from its steps returns a few names; the model picks one or `none`. |
+| 3. Write scenes | one call for the stage, then one per scene, together | The stage's writer draws each thing in its look, an object inside its box. A scene's writer gets its sentence and words, what is on the page, its steps second by second with their calls, the recipes of these steps only, the chosen piece's source and the page rules; it returns that scene only. |
+| 4. Join         | code                         | One page, one timeline, colours and type from the look file. The page puts every thing where the script has it at a scene's start, moves what is made of points, and brings the copies, the names and the formula. |
 | 5. Check        | code                         | Findings sorted by scene.                                                                                                                                          |
-| 6. Look         | vision model                 | Lists problems by scene. No marks. Rewrites nothing. After the fixes it looks once more, only at the scenes that changed, beside their stills from before, and lists those that are worse or have something serious wrong (D22). |
+| 6. Look         | vision model                 | Lists problems by scene. No marks. Rewrites nothing. After the fixes it looks once more, only at the scenes that changed, beside their stills from before, and lists those that are worse or have something serious wrong (D22). What the script itself fails to show is logged and shown, and sent to no writer. |
 | 7. Fix          | the scene's writer           | Only the failed scene, with the exact finding. Two tries, best kept; else a simpler scene and a note in the run log. After the second look one try, best kept: only the check runs after it, and the stage never goes back. |
 | 8. Render       | code                         | The video.                                                                                                                                                         |
 
@@ -69,13 +69,13 @@ Implementation details (the coder may change them, the rules above stay):
 - A scene is three parts: markup for one full-frame `<section>` whose ids start with the scene's id, CSS scoped under that id, and the body of a function that adds tweens to the one timeline at absolute times inside the scene's window.
 - The shared stage is a layer outside the scenes. A scene may tween a shared element; it never redefines one.
 - A scene's writer gets the stage as a list of ids, places and colours, not as markup: in runs 4 to 6 it copied the markup into its scene.
-- What code can tell for certain about a picture (the place or the stage hidden, a thing of the stage drawn again, a shape in the colour of its ground, a turn around the wrong point, a movement too fast to follow: `src/picture.ts`) goes back to the writer once and never costs an answer that can be used. Of two versions with as many errors the one that does not hide the stage stays, then the one with fewer findings of the check and the look, then the one with fewer such faults; what is left at the end is a note in the log. What the look finds wrong with a stage that a scene lies over goes to that scene's writer too.
+- What code can tell for certain about a picture (the place or the stage hidden, a thing of the stage drawn again, a shape in the colour of its ground, a turn around the wrong point, an object outside its box, a movement too fast to follow: `src/picture.ts`) goes back to the writer once and never costs an answer that can be used. Of two versions with as many errors the one that does not hide the stage stays, then the one with fewer findings of the check and the look, then the one with fewer such faults; what is left at the end is a note in the log. What the look finds wrong with a stage that a scene lies over goes to that scene's writer too.
 - The page contract and hard rules start from `BUILD_SYSTEM` in `docs/research/owner-runs/make-reel.mjs`, which is proven on two runs.
 - Look frames are taken per scene at its hold (for example 60% through and just before its end), not at fixed intervals: fixed-interval stills landed mid-entrance in the owner's runs.
 
 ### The script (D24)
 
-`node src/cli.ts script "<brief>"` makes a script, checks it, draws it and stops. `make` still uses the plan of step 1; it takes over the script when the page can move its points.
+`node src/cli.ts script "<brief>"` makes a script, checks it, draws it and stops. `make` makes one the same way, without the sketch (a start of the browser that nobody waits for), and goes on; `make --plan <plan.json>` takes one that is there.
 
 - `src/script.ts` has the form and the two calls. Every place has a name in `points`: a pair of px, a place on a circle in degrees, or as far across as one point and as far down as another. A thing is made of points, so what belongs together cannot come apart by a wrong number. Ids and starts are worked out.
 - The steps are `appear`, `draw`, `move`, `turn`, `travel` (a point goes, and all that is made of it follows), `copy`, `point-out` and `leave`. Each has its second, its length and what the viewer reads from it.
@@ -83,16 +83,18 @@ Implementation details (the coder may change them, the rules above stay):
 - `src/script-check.ts` has the checks. An answer goes back at most twice, and never twice for the same kind of thing: its form, what cannot be built, what a viewer would miss. The last never costs an answer that can be used, and of two such answers the one with less wrong is kept. What is short by 0.25 s or less does not go back by itself. Each finding has a plain line and one with the numbers that would be right.
 - `src/room.ts` works out from the look file where words, formula, names and picture may lie (D25). The prompts, the checks and the sketch take every number of it from there.
 - `src/sketch.ts` draws every scene at its start and after each step with the reel's own page, from the script alone and without a model: `script.html`, which needs nothing beside it, `script.png` and `sketch/`.
+- The page owns what a builder could only get wrong (`src/follow.ts`, `src/page.ts`): how each thing stands at a scene's start, what is made of points at every frame of a `travel`, copies, names and the formula. What turns around a point on its way lies in a group that goes with the point, so its given call turns around one place. A name stands nearer to its own part than to that of another name, or has a line to it and no other part nearer. The drawing of a thing of points is one path without a form.
+- The model writes the movements (D17). `src/moves.ts` works out the calls of each step from `src/states.ts`; they fill the recipes that the scene's writer gets (`guide/moves.md`), as HyperFrames gives the builder of a frame the recipes that its frame names. A call on a thing of the script has to be one of these, with its target, second, length and end; its ease is free. Another one, or one that is missing, goes back with the right line. Parts inside an object, the words and what a scene draws itself are its writer's.
+- The plain card of a scene that could not be written (D11) has the words and these same calls, since what comes later would never be seen without them.
 - What the form and the limits rest on is in `docs/research/script-2026-12-30.md`.
 
 ### Version B: one call writes the whole reel
 
-`CUTROOM_WRITER=reel` (§9) has one model call draw the stage and write all scenes; the other steps are those of version A, and the owner can compare the two on one plan (`make --plan <plan.json>`).
+`CUTROOM_WRITER=reel` (§9) has one model call draw the stage and write all scenes; the other steps are those of version A, and the owner can compare the two on one script (`make --plan <plan.json>`).
 
-- The one call draws the stage and writes every scene, one after another, as HyperFrames has one agent do for a film of up to about six short scenes (`skills/general-video/SKILL.md` §5). Its writer knows how each scene leaves the picture, so both sides of a cut can show the same state: one drawing that grows. That is what version B is for.
+- The one call draws the stage and writes every scene, one after another, as HyperFrames has one agent do for a film of up to about six short scenes (`skills/general-video/SKILL.md` §5). It gets the script of all scenes and each recipe once.
 - The answer comes in parts, `## stage`, `## s1` and so on, each in the form that a call of its own gives in version A. Every part is read, refused, checked, looked at and fixed as there, and one that is wrong or missing is written again alone, never the whole.
 - The run folder keeps the one call's answer as it came in `reel.txt`, since every fix writes over `scenes/<id>.json`. An answer that goes back whole is under `refused/`, and `reel.txt` has the one after it.
-- Only here a scene's writer sees other scenes: one that is written again is told the code of those beside it.
 - `guide/reel.md` has what is told only here. The rules for the stage and for a scene are the same files as in version A (`guide/stage-rules.md`, `guide/scene-rules.md`).
 - The call may take 128,000 tokens, its thinking included; every other call 64,000. When it fails for good the run ends. It never goes on as version A.
 
@@ -159,7 +161,7 @@ HyperFrames' guide (about 1,160 lines) is written for one strong model that read
 | ----------- | ------------------------------------------------------------------------------ | ------------------- |
 | story       | `story.md`, `types/explainer.md`: one idea, one real example, hook in 2 s      | `guide/story.md`    |
 | picture     | `types/explainer.md`, `spec.md`, `motion.md`, `types/vertical.md`: the thing itself explains, one drawing that grows, one main movement | `guide/picture.md`, checks |
-| plan (old)  | `types/explainer.md`, `spec.md`: the thing itself explains; one move per scene | short words         |
+| movements   | `rules/spring-pop-entrance.md`, `svg-path-draw.md`, `svg-icon-enrichment.md` of its animation skill: one recipe for each step, with the script's numbers in it | `guide/moves.md`, `src/moves.ts` |
 | look file   | `spec.md`, `look.md`, `FRAME.md`: every adjective as a number                  | data                |
 | motion      | `motion.md`: arriving, leaving, holding, staggering                            | checks, short words |
 | tall layout | `types/vertical.md`: safe area, first frame is the thumbnail                   | checks              |
@@ -171,7 +173,7 @@ Not taken: three storylines for a person to pick, the Studio preview loop, brand
 
 ## 8. Looks
 
-A look file holds numbers only: palette, type sizes and weights, line widths, corner radius, spacing, motion durations and eases. Code writes them into the page as CSS variables; a writer never types a colour. Flat ink is first; it is the look of cutroom-v2's `templates/breakdown-explainer.md`. The seventeen cutroom-v2 templates are the source for later looks; they are read, never edited.
+A look file holds numbers only: palette, type sizes and weights, line widths, corner radius, the room (D25), motion durations and eases. Code writes them into the page as CSS variables; a writer never types a colour. Flat ink is first; it is the look of cutroom-v2's `templates/breakdown-explainer.md`. The seventeen cutroom-v2 templates are the source for later looks; they are read, never edited.
 
 ## 9. Models and paid services
 

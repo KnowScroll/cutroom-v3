@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 import { inChrome, type OpenPage } from './chrome.ts';
 import { childEnv } from './env.ts';
-import { FPS, FRAME, show } from './plan.ts';
+import { FPS, FRAME, show } from './frame.ts';
 import { lastLines } from './process.ts';
 
 const VIDEO = 'out.mp4';

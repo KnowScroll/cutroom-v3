@@ -6,9 +6,11 @@ import type { Piece } from './catalog.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
 import { ModelError, type Model } from './model.ts';
+import { recipesFor } from './moves.ts';
 import type { Look, SceneCode, Stage } from './page.ts';
-import { edges, show, type Plan } from './plan.ts';
-import { drawStage, explained, partsOfAnswer, task, values, writeScenes } from './scene.ts';
+import { drawStage, stageTask, task, values, writeScenes } from './scene.ts';
+import type { Script } from './script.ts';
+import { statesOf } from './states.ts';
 
 /**
  * For the whole reel and all the thinking before it: with 64,000 one scene of real run 10 was cut
@@ -17,7 +19,7 @@ import { drawStage, explained, partsOfAnswer, task, values, writeScenes } from '
 const MAX_TOKENS = 128_000;
 
 /** How the rules for a scene name what differs from scene to scene; guide/reel.md says so. */
-const ANY_SCENE = { id: 'sN', start: 'S', end: 'E', middle: 'M' };
+const ANY_SCENE = { id: 'sN', start: 'S', end: 'E' };
 
 /** The parts of the answer by their headings, "stage" and the ids of the scenes. */
 function partsIn(text: string): Record<string, string> {
@@ -30,17 +32,13 @@ function partsIn(text: string): Record<string, string> {
   return parts;
 }
 
-function request(plan: Plan, look: Look, pieces: Map<string, Piece>): string {
-  const things = plan.stage.map((thing) => {
-    const { pivot } = thing;
-    const turns = pivot ? `; it turns with svgOrigin: "${show(pivot.x)} ${show(pivot.y)}"` : '';
-    return `${edges([thing])}; in ${thing.scenes.join(', ')}${turns}. ${thing.what}`;
-  });
+/** The script of all scenes, and what is told about its movements once. */
+function request(script: Script, look: Look, pieces: Map<string, Piece>): string {
+  const states = statesOf(script);
   return [
-    explained(plan),
-    `The place behind every scene: ${plan.place}`,
-    `The things of the stage, the main one first:\n${things.join('\n') || 'none'}`,
-    ...plan.scenes.map((scene) => task(scene, plan, look, undefined, pieces.get(scene.id))),
+    stageTask(script),
+    recipesFor(states),
+    ...states.map((one) => task(one, script, look, undefined, pieces.get(one.scene.id))),
   ].join('\n\n');
 }
 
@@ -56,17 +54,17 @@ function request(plan: Plan, look: Look, pieces: Map<string, Piece>): string {
 export async function writeReel(options: {
   model: Model;
   run: Run;
-  plan: Plan;
+  script: Script;
   look: Look;
   pieces: Map<string, Piece>;
 }): Promise<{ stage: Stage; scenes: Map<string, SceneCode>; cards: Set<string> }> {
-  const { model, run, plan, look, pieces } = options;
+  const { model, run, script, look, pieces } = options;
   const answers = await ask({
     model,
     request: {
       step: 'scene all',
       system: guide('reel', { ...values(look), ...ANY_SCENE }),
-      messages: [{ role: 'user', content: request(plan, look, pieces) }],
+      messages: [{ role: 'user', content: request(script, look, pieces) }],
       maxTokens: MAX_TOKENS,
     },
     read: (text) => {
@@ -76,7 +74,7 @@ export async function writeReel(options: {
     schema: z.record(z.string(), z.string()),
     check: (parts) => [
       ...(parts['stage'] ? [] : ['the answer has no stage under a heading "## stage"']),
-      ...(plan.scenes.some(({ id }) => parts[id])
+      ...(script.scenes.some(({ id }) => parts[id])
         ? []
         : ['the answer has no scene under a heading such as "## s1"']),
     ],
@@ -88,14 +86,11 @@ export async function writeReel(options: {
     );
   });
 
-  const among = new Map<string, SceneCode>();
-  for (const { id } of plan.scenes) {
-    const answer = answers[id];
-    if (answer) {
-      const { notes = '', html = '', css = '', js = '' } = partsOfAnswer(answer);
-      among.set(id, { id, notes, html, css, js });
-    } else run.addNote(`${id} was not in the answer for the whole reel: it is asked for alone`);
+  for (const { id } of script.scenes) {
+    if (!answers[id]) {
+      run.addNote(`${id} was not in the answer for the whole reel: it is asked for alone`);
+    }
   }
   const stage = await drawStage({ ...options, first: answers['stage'] });
-  return { stage, ...(await writeScenes({ ...options, stage, answers, among })) };
+  return { stage, ...(await writeScenes({ ...options, stage, answers })) };
 }

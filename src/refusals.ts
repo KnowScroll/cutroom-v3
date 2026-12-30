@@ -1,7 +1,9 @@
 // What model-written page code may hold. Each reader knows only the forms listed here and refuses
 // the rest with its exact text. So what is accepted is read by a browser the same way as here, and
 // a new way to load a file or to move without the timeline is refused without being listed.
-import { FRAME, show, VIEW_BOX } from './plan.ts';
+import { FRAME, show, VIEW_BOX } from './frame.ts';
+import { colours, readLook } from './page.ts';
+import type { Thing } from './script.ts';
 
 const set = (words: string) => new Set(words.split(/\s+/));
 
@@ -30,6 +32,13 @@ const codeFindings = (text: string, ...forms: RegExp[]) =>
     (form.exec(text) ?? []).map((one) => `"${one}" is taken for code: write it another way`),
   );
 
+let names: string[] | undefined;
+/** The look is read when first asked for, because page.ts needs this file too. */
+function isColour(name: string): boolean {
+  names ??= Object.values(colours(readLook())).flatMap((all) => all.map(([one]) => one));
+  return names.includes(name);
+}
+
 /** The value of an attribute, of a css property or of what a tween changes. */
 function valueFindings(property: string, value: string): string[] {
   if (/^font(-family)?$/.test(property)) {
@@ -48,6 +57,9 @@ function valueFindings(property: string, value: string): string[] {
     }
   }
   if (!COLOURED.test(property)) return found;
+  for (const [all, name = ''] of value.matchAll(/var\((--[\w-]+)\)/g)) {
+    if (!isColour(name)) found.push(`${property} has "${all}", and the look has no such colour`);
+  }
   const words = value
     .replace(/var\(--[\w-]+\)|url\([^)]*\)|"[^"]*"|'[^']*'|[\w-]+\(/g, ' ')
     .match(/#[\w-]*|(?<![\w.-])[a-z][\w-]*/gi);
@@ -132,7 +144,7 @@ export function readMarkup(html: string): { tags: Tag[]; findings: string[] } {
           findings.push(`"${value}" is outside the page: nothing may be loaded`);
         }
       } else if (drawable(key)) findings.push(...valueFindings(key, value));
-      else if (key !== 'id' && key !== 'class' && key !== 'data-part') {
+      else if (key !== 'id' && key !== 'class') {
         findings.push(`${key}="${value}" is not allowed on <${name}>`);
       }
     }
@@ -207,7 +219,7 @@ export function readStyles(css: string): { rules: Rule[]; findings: string[] } {
   return { rules, findings };
 }
 
-type Value = string | number | boolean | Value[] | Values;
+export type Value = string | number | boolean | Value[] | Values;
 export interface Values {
   [key: string]: Value;
 }
@@ -458,56 +470,6 @@ function endOf({ call, vars, at }: Tween, elements: number): number {
   return at + seconds(delay) + (onceOf(last) + spread) * (times + 1) + seconds(repeatDelay) * times;
 }
 
-/** A label or the words: an element of the page's own look, not a drawn shape. */
-const isName = ({ attributes }: Tag) =>
-  attributes.some(
-    ([key, value]) => key === 'class' && /(?<![\w-])(words|tag)(?![\w-])/.test(value),
-  );
-
-function freeId(wanted: string, taken: Set<string>): string {
-  let id = wanted;
-  for (let n = 2; taken.has(id); n += 1) id = `${wanted}-${String(n)}`;
-  return id;
-}
-
-/** What only a drawn shape takes, as css writes it or a tween does. */
-const OF_A_SHAPE = /(?<![\w-])(?:svgOrigin|attr|(?:fill|stroke)[\w-]*)["']?\s*:/;
-
-/**
- * Writers give a label the id of the stage thing it names. It gets an id of its own here, so that
- * no scene is lost over it. Where the css or js names the id, it means the label, unless one of
- * those places has what only a drawn shape takes. They are read as text: a call with a fault in it
- * names its id as well.
- */
-export function namedApart<T extends { html: string; css: string; js: string }>(
-  scene: string,
-  code: T,
-  stage: string,
-): T {
-  const shared = new Set(valuesOf(readMarkup(stage).tags, 'id'));
-  const taken = new Set([...shared, ...valuesOf(readMarkup(code.html).tags, 'id')]);
-  const given = new Map<string, string>();
-  const html = code.html.replace(/<[a-z][^<>]*>/gi, (text) => {
-    const tag = readMarkup(text).tags[0];
-    const [id = ''] = tag ? valuesOf([tag], 'id') : [];
-    if (!tag || !isName(tag) || !shared.has(id)) return text;
-    const words = valuesOf([tag], 'class').some((one) => /(?<![\w-])words(?![\w-])/.test(one));
-    const own = freeId(words ? `${scene}-words` : `${id}-name`, taken);
-    taken.add(own);
-    given.set(id, own);
-    return text.replace(/(\sid=["'])[^"']*/, `$1${own}`);
-  });
-  let { css, js } = code;
-  for (const [id, own] of given) {
-    const named = new RegExp(`(?<!url\\(["']?)#${id}(?![\\w-])`, 'g');
-    const places = [...css.split('}'), ...js.split(/(?=\btl\.)/)];
-    if (places.some((one) => one.search(named) >= 0 && OF_A_SHAPE.test(one))) continue;
-    css = css.replace(named, `#${own}`);
-    js = js.replace(named, `#${own}`);
-  }
-  return { ...code, html, css, js };
-}
-
 /** What is wrong with one scene, each finding starting with its id. `stage` is its shared part. */
 export function sceneFindings(
   scene: { id: string; start: number; duration: number },
@@ -521,29 +483,25 @@ export function sceneFindings(
   const sharedIds = new Set(valuesOf(shared, 'id'));
   const ids = new Set(sharedIds);
   const found: string[] = [];
-  const names = new Set(valuesOf(tags.filter(isName), 'id'));
   for (const id of valuesOf(tags, 'id')) {
     if (!own(id)) found.push(`the id "${id}" does not start with "${prefix}"`);
-    else if (sharedIds.has(id) && names.has(id)) {
-      // A writer's answer is past `namedApart`: this is for a stage drawn again after the scene.
+    else if (sharedIds.has(id)) {
       found.push(
-        `"${id}" is the id of a label of this scene: give the part "${id.slice(prefix.length)}" of the stage another id`,
-      );
-    } else if (sharedIds.has(id)) {
-      found.push(
-        `"${id}" is on the page already, as part of the stage: take it out of the html, and show or move it by its id`,
+        `"${id}" is on the page already: take it out of the html, and show or move it by its id`,
       );
     } else if (ids.has(id)) found.push(`two elements have the id "${id}"`);
     ids.add(id);
   }
-  // The page can lay them on top of the drawing only there.
-  for (const value of valuesOf(
-    tags.filter(({ parent }) => parent),
-    'class',
-  )) {
-    const name = /(?<![\w-])(words|tag)(?![\w-])/.exec(value)?.[0];
-    if (name)
-      found.push(`class="${name}" is inside another element: put it on its own, outside it`);
+  for (const { parent, attributes } of tags) {
+    const kind = /(?<![\w-])(words|tag)(?![\w-])/.exec(
+      attributes.find(([key]) => key === 'class')?.[1] ?? '',
+    )?.[0];
+    if (kind === 'tag') {
+      found.push('class="tag" is a name, and the page writes the names: take yours out');
+    } else if (kind && parent) {
+      // The page can lay them on top of the drawing only there.
+      found.push('class="words" is inside another element: put it on its own, outside it');
+    }
   }
   found.push(...findings, ...readStyles(code.css).findings);
 
@@ -595,8 +553,8 @@ export function drawingsOf(html: string): { id: string; svg: string }[] {
 
 const DRAWING = /(<svg\b[^>]*>)([\s\S]*?)<\/svg>/g;
 
-/** What is wrong with a stage answer. `things` are the plan's; the backdrop is asked for as well. */
-export function stageFindings(html: string, things: { id: string }[]): string[] {
+/** What is wrong with a stage answer. `things` are the script's; the backdrop is asked for as well. */
+export function stageFindings(html: string, things: Pick<Thing, 'id' | 'kind'>[]): string[] {
   const wanted = ['backdrop', ...things.map(({ id }) => id)];
   const { findings } = readMarkup(html);
   const drawings = [...html.matchAll(DRAWING)];
@@ -615,7 +573,7 @@ export function stageFindings(html: string, things: { id: string }[]): string[] 
     const attributes = readMarkup(tag).tags[0]?.attributes ?? [];
     const id = attributes.find(([key]) => key === 'id')?.[1] ?? '';
     if (!wanted.includes(id)) {
-      findings.push(`<svg id="${id}"> is not in the plan`);
+      findings.push(`<svg id="${id}"> is not in the script`);
       continue;
     }
     for (const [key, value] of attributes) {
@@ -637,7 +595,16 @@ export function stageFindings(html: string, things: { id: string }[]): string[] 
       );
     }
     if (svg.includes('<svg')) findings.push(`${id}: there is an <svg> inside its <svg>`);
-    for (const part of valuesOf(readMarkup(`<svg>${svg}</svg>`).tags, 'id')) {
+    const [, ...parts] = readMarkup(`<svg>${svg}</svg>`).tags;
+    const kind = things.find((one) => one.id === id)?.kind;
+    if (kind && kind !== 'object' && valuesOf(parts, 'id').join() !== `${id}-shape`) {
+      findings.push(
+        `${id} is made of points: draw it as <path id="${id}-shape" ... /> and no more`,
+      );
+    } else if (kind && kind !== 'object' && parts.length > 1) {
+      findings.push(`${id} is one shape through its points: take out all but "${id}-shape"`);
+    }
+    for (const part of valuesOf(parts, 'id')) {
       if (!part.startsWith(`${id}-`) || !/^[\w-]+$/.test(part)) {
         findings.push(`${id}: the id "${part}" must start with "${id}-"`);
       } else if (seen.has(part)) findings.push(`${id}: two shapes have the id "${part}"`);

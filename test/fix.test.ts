@@ -8,9 +8,16 @@ import { lookAndFix, pageFixer } from '../src/fix.ts';
 import { createRun, type RunLog } from '../src/job.ts';
 import { lintFindings } from '../src/lint.ts';
 import { createModel } from '../src/model.ts';
-import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
-import type { Plan } from '../src/plan.ts';
+import {
+  joinPage,
+  readLook,
+  saveScene,
+  stagesOf,
+  type SceneCode,
+  type Stage,
+} from '../src/page.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
+import { scriptOf, turn } from './fixtures/script.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
 after(() => {
@@ -26,30 +33,13 @@ mock.method(globalThis, 'fetch', (...[url, init]: Parameters<typeof fetch>) =>
     : online(url, init),
 );
 const ids = ['s1', 's2', 's3', 's4'];
-const planOf = (names: string[]): Plan => ({
-  title: 'A title',
-  explanation: ['One', 'So two'],
-  example: 'It is in the middle',
-  place: 'A field',
-  stage: [{ id: 'thing', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: names }],
-  scenes: names.map((id, i) => ({
-    id,
-    start: i * 3,
-    duration: 3,
-    text: 'Words',
-    visual: 'A shape',
-    motion: 'It turns',
-    says: 1,
-    names: [],
-  })),
-});
-const plan = planOf(ids);
+const script = scriptOf(4);
 const drawing = (part: string) =>
-  `<circle id="thing-body" cx="540" cy="960" r="300"/><g id="${part}"></g>`;
+  `<circle id="thing-body" cx="440" cy="860" r="300"/><g id="${part}"></g>`;
 
 /** A scene; `mark` ends in what the stand-in for the page finds in it. The code of a broken one is. */
 const sceneOf = (id: string, mark = ''): SceneCode => {
-  const calls = [`"#${id}-thing-body", { x: 9`];
+  const calls = [`"#${id}-thing-body", { x: 9, yoyo: true, repeat: 1`];
   if (mark === 'broken') calls.push(`"#${id}-broken", { scale: 1`);
   const start = String(Number(id.slice(1)) * 3 - 3);
   return {
@@ -70,7 +60,7 @@ async function setUp(
   marks: Record<string, string>,
   reply: (scene: string) => string,
   part = 'thing-mark',
-  reel = plan,
+  reel = script,
 ) {
   const requests: string[] = [];
   const server = await startFakeModel((res, _headers, _url, body) => {
@@ -91,7 +81,7 @@ async function setUp(
   };
   const scenes = new Map(reel.scenes.map(({ id }) => [id, sceneOf(id, marks[id])]));
   for (const code of scenes.values()) saveScene(run.dir, code);
-  const options = { model, run, plan: reel, look: readLook(), stage, scenes, chrome };
+  const options = { model, run, script: reel, look: readLook(), stage, scenes, chrome };
   const read = (file: string) => readFileSync(path.join(run.dir, file), 'utf8');
   return {
     requests,
@@ -149,11 +139,10 @@ void test('the rules on code find their fault, and pass the right way to write i
   const stage = { backdrop: '', things: [] };
   const line = '<svg class="frame"><path id="s1-line" class="draw s1-part" d="M0 0L9 9"/></svg>';
   const found = (...codes: Partial<SceneCode>[]) => {
-    const names = ['s1', 's2'];
-    for (const [i, id] of names.entries()) {
+    for (const [i, id] of ['s1', 's2'].entries()) {
       saveScene(dir, { id, notes: '', html: '', css: '', js: '', ...codes[i] });
     }
-    return lintFindings(joinPage(dir, planOf(names), readLook(), stage));
+    return lintFindings(joinPage(dir, scriptOf(2), readLook(), stage));
   };
   const lint = (js: string, css = '', html = line) =>
     found({ html, css, js }).map(({ code, severity }) => `${severity} ${code}`);
@@ -365,7 +354,7 @@ void test('a stage that a scene lies over is a problem of that scene too', async
 });
 
 void test('a stage drawn again that spoils the scenes loses to the one before', async (t) => {
-  const { options, page, requests, read, saved, log } = await setUp(
+  const { page, requests, read, saved, log } = await setUp(
     t,
     'spoilt',
     {},
@@ -373,9 +362,6 @@ void test('a stage drawn again that spoils the scenes loses to the one before', 
       `\`\`\`html\n<svg id="backdrop"></svg><svg id="thing">${drawing('thing-dark')}</svg>\n\`\`\``,
   );
   const before = saved();
-  // A label whose part was never there is nothing that the stage's writer can mend.
-  const label = '<p id="s2-name" class="tag" data-part="s2-none">Name</p>';
-  options.scenes.set('s2', { ...sceneOf('s2'), html: `${sceneOf('s2').html}${label}` });
   await page.fix([{ scene: 'stage', problem: 'the thing is too low' }]);
 
   assert.equal(requests.length, 2);
@@ -389,7 +375,7 @@ void test('a stage drawn again that spoils the scenes loses to the one before', 
 void test('plain cards that stand in for scenes with errors are no broken timeline', async (t) => {
   // Half of a reel that is checked in two halves.
   const marks = { s1: 'broken', s2: 'broken', s3: 'broken' };
-  const reel = planOf([...ids, 's5', 's6']);
+  const reel = scriptOf(6);
   const { page, requests, log } = await setUp(
     t,
     'cards',
@@ -408,12 +394,13 @@ void test('plain cards that stand in for scenes with errors are no broken timeli
 
 void test('every scene of a long reel is measured', async () => {
   const many = Array.from({ length: 10 }, (_, i) => `s${String(i + 1)}`);
-  const long = planOf(many);
+  const long = scriptOf(10);
   const scenes = new Map(many.map((id) => [id, { ...sceneOf(id, 'unreadable'), js: '' }]));
   for (const code of scenes.values()) saveScene(dir, code);
   const stage = { backdrop: '', things: [{ id: 'thing', svg: drawing('thing-mark') }] };
   joinPage(dir, long, readLook(), stage);
-  const found = await checkPage({ dir, plan: long, stage, scenes, chrome });
+  const stages = stagesOf(long, readLook(), stage);
+  const found = await checkPage({ dir, script: long, stage, stages, scenes, chrome });
   assert.deepEqual(new Set(found.map(({ where }) => where)), new Set(many));
 });
 
@@ -421,9 +408,12 @@ void test('a look answer that is no list is refused, and the run goes on with th
   const { options, page, requests, read, log } = await setUp(t, 'look', {}, () => 'Looks good!');
   await page.fix();
   const before = read('index.html');
-  await lookAndFix({ ...options, page, say: () => undefined });
+  const turning = scriptOf(4, { s3: { steps: [turn] } });
+  await lookAndFix({ ...options, script: turning, page, say: () => undefined });
 
   assert.equal(requests.length, 2);
+  // What is over at 8 s is told between the still of 7.8 s and the one after it.
+  assert.match(requests[0] ?? '', /s3 at 7\.8 s:[^]*6\.5 s: it falls on its side[^]*s3 at 8\.9 s:/);
   assert.equal(read('index.html'), before);
   const { look, checks, notes } = log();
   assert.equal(look, null);
@@ -452,7 +442,7 @@ void test('what the fixes changed is looked at once more, and what they made wor
   assert.match(requests.at(-1) ?? '', /s3: a part of s3 is gone/);
 
   const second = requests[about.lastIndexOf('look') - 1] ?? '';
-  assert.match(second, /s3 was changed for:\\ns3: a part of s3 is gone/);
+  assert.match(second, /It was changed for:\\ns3: a part of s3 is gone/);
   const stills = second.matchAll(/"text":"(s\d) at [\d.]+ s, (\w+):"\},\{[^}]*"data":"([^"]+)"/g);
   assert.deepEqual(
     [...stills].map(([, id, when, data = '']) => [

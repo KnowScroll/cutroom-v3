@@ -6,7 +6,7 @@ import { guide } from './guide.ts';
 import type { Run } from './job.ts';
 import type { Model } from './model.ts';
 import type { Look } from './page.ts';
-import { FRAME } from './plan.ts';
+import { FRAME } from './frame.ts';
 import {
   limitsOf,
   pictureFaults,
@@ -17,6 +17,11 @@ import {
 } from './script-check.ts';
 
 const name = z.string().regex(/^[a-z][\w-]*$/i, 'use letters, digits and "-", a letter first');
+/** Of a thing or a copy. The page gives these ids to something of its own. */
+const thingName = name.refine(
+  (id) => !/^(backdrop|words)$|-shape$/i.test(id),
+  'it may not be "backdrop" or "words", or end in "-shape": give it another name',
+);
 /** Across and down, in px from the frame's top left. */
 const place = z.tuple([z.number(), z.number()]);
 const text = z.string().min(1);
@@ -51,10 +56,15 @@ const several = (least: number) => {
 
 const thing = z.discriminatedUnion('kind', [
   /** A line goes straight from point to point, a curve smoothly through them. */
-  z.object({ id: name, kind: z.enum(['line', 'curve']), points: several(2), look: text }),
-  z.object({ id: name, kind: z.literal('shape'), points: several(3), look: text }),
   z.object({
-    id: name,
+    id: thingName,
+    kind: z.enum(['line', 'curve']),
+    points: several(2),
+    look: text,
+  }),
+  z.object({ id: thingName, kind: z.literal('shape'), points: several(3), look: text }),
+  z.object({
+    id: thingName,
     kind: z.enum(['circle', 'object']),
     points: z.tuple([name], 'its middle is its one point: write it as "points": ["hub"]'),
     size,
@@ -62,7 +72,7 @@ const thing = z.discriminatedUnion('kind', [
   }),
   /** The sign between two lines; its corner is the second point, `size` its reach along each line. */
   z.object({
-    id: name,
+    id: thingName,
     kind: z.literal('angle'),
     points: z.tuple(
       [name, name, name],
@@ -104,7 +114,7 @@ const step = z.discriminatedUnion('do', [
     ...when,
     do: z.literal('copy'),
     what: name,
-    as: name,
+    as: thingName,
     to: target,
     scale: z.number().positive().optional(),
   }),
@@ -154,6 +164,8 @@ const pictureShape = z.object({
   scenes: z.array(pictureScene).min(1),
 });
 
+const tight = (one: string) => one.replace(/\s+/g, '');
+
 /** Ids and starts are worked out, never written: so they cannot be wrong. */
 const scriptShape = z
   .object({
@@ -167,7 +179,9 @@ const scriptShape = z
       const start = end;
       // Seconds are typed by a model: 3.33 + 3.33 + 3.34 is 10.
       end = Math.round((start + scene.duration) * 1000) / 1000;
-      return { id: `s${String(i + 1)}`, start, ...scene };
+      // The page writes the formula, so it is no name as well.
+      const names = scene.names.filter(({ text }) => tight(text) !== tight(scene.formula ?? ''));
+      return { id: `s${String(i + 1)}`, start, ...scene, names };
     });
     return { ...script, scenes };
   });

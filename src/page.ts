@@ -1,11 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { followed, followPoints, type Follow, type Shown } from './follow.ts';
 import { placeNames, placesFor } from './names.ts';
-import { FPS, FRAME, show, VIEW_BOX, type Plan } from './plan.ts';
+import { FPS, FRAME, show, VIEW_BOX } from './frame.ts';
+import { fadeOf, faintIn } from './moves.ts';
 import { readTweens } from './refusals.ts';
-import { roomShape, type Room } from './room.ts';
-import type { Sides } from './states.ts';
+import { linesOf, roomOf, roomShape } from './room.ts';
+import type { Script, ScriptScene, Step } from './script.ts';
+import { thingsIn, type SceneStates, type Sides } from './states.ts';
 
 const colour = z.string().regex(/^#[\da-f]{6}$/);
 const letters = z.object({ size: z.number(), weight: z.number() });
@@ -32,16 +35,6 @@ const lookShape = z.object({
   }),
   backgroundOpacity: z.number(),
   radius: z.number(),
-  /** In px from the frame's edges; tops and bottoms from its top. */
-  spacing: z.object({
-    side: z.number(),
-    textTop: z.number(),
-    textBottom: z.number(),
-    stageTop: z.number(),
-    /** Of the line for a scene's formula, which ends at `stageBottom`. */
-    formulaTop: z.number(),
-    stageBottom: z.number(),
-  }),
   room: roomShape,
   motion: z.object({
     arrive: move,
@@ -51,6 +44,8 @@ const lookShape = z.object({
     /** In px a second, eases aside: along a path, and of the far end of what turns. */
     fastest: z.object({ path: z.number(), turn: z.number() }),
     stagger: z.number(),
+    /** What is left of all else while something is pointed out. */
+    faded: z.number(),
   }),
 });
 export type Look = z.infer<typeof lookShape>;
@@ -65,7 +60,7 @@ export function readLook(): Look {
 export interface Stage {
   /** The place behind every scene. */
   backdrop: string;
-  /** The plan's stage things, back to front. */
+  /** The things of the script, back to front. */
   things: { id: string; svg: string }[];
 }
 
@@ -96,22 +91,112 @@ export function colours(look: Look): { palette: [string, string][]; grounds: [st
   };
 }
 
-/**
- * The stage as one scene shows it. The page holds the same drawing once per scene, its ids
- * starting with the scene's: whatever a scene does to it, the next one finds it as drawn.
- */
-export function stageIn(sceneId: string, plan: Plan, stage: Stage): string {
-  return stage.things
-    .filter(({ id }) => plan.stage.find((one) => one.id === id)?.scenes.includes(sceneId))
-    .map(({ id, svg }) => {
-      const inside = svg.replace(
-        new RegExp(`((?<![\\w-])id\\s*=\\s*["']?|#)${id}-`, 'g'),
-        `$1${sceneId}-${id}-`,
-      );
-      return `<g id="${sceneId}-${id}">${inside}</g>`;
-    })
-    .join('\n');
+/** A drawing whose ids start with something else. */
+export const renamed = (svg: string, from: string, to: string) =>
+  svg.replace(new RegExp(`((?<![\\w-])id\\s*=\\s*["']?|#)${from}-`, 'g'), `$1${to}-`);
+
+const VALUE = `\\s*=\\s*(?:"[^"]*"|'[^']*')`;
+/** What says how a shape runs. */
+const RUN = `d|points|x|y|[xy][12]|[cr][xy]|r|width|height|pathLength`;
+
+/** Gives the one element that a thing of points is made of its path, whatever shape it was drawn as. */
+function shaped(svg: string, id: string, { kind, d = '', comes }: Shown): string {
+  const isOpen = kind === 'line' || kind === 'curve' || kind === 'angle';
+  const isDrawn = comes?.do === 'draw';
+  const own = new RegExp(
+    `<\\w+(\\s[^>]*\\bid\\s*=\\s*["']${id}-shape["'][^>]*?)(?:/>|>\\s*</\\w+>)`,
+  );
+  return svg.replace(own, (_, written: string) => {
+    const kept = written.replace(
+      new RegExp(`\\s(?:${isOpen ? 'fill|' : ''}${RUN})${VALUE}`, 'g'),
+      '',
+    );
+    const has = /\sclass\s*=\s*["']/;
+    const named = has.test(kept) ? kept.replace(has, '$&draw ') : `${kept} class="draw"`;
+    // What is drawn is filled when its outline is there.
+    const fill = isOpen ? ' fill="none"' : isDrawn ? ' fill-opacity="0"' : '';
+    return `<path${(isDrawn ? named : kept).trimEnd()}${fill} pathLength="100" d="${d}"/>`;
+  });
 }
+
+/** What the page itself brings to a scene. */
+interface Brought {
+  stage: string;
+  names: string;
+  calls: string;
+  follow: Follow | undefined;
+}
+
+/**
+ * Of a scene of a script the page brings all that is known before it is written: where everything
+ * stands at its start, the copies and the names. The calls of its writer move the outer group of a
+ * thing, from no movement at all; how it stands by then is on the group inside, which is the page's.
+ */
+function broughtTo(
+  states: SceneStates,
+  { things, follow }: { things: Shown[]; follow: Follow | undefined },
+  stage: Stage,
+  { motion }: Look,
+): Brought {
+  const { scene } = states;
+  const { arrive, leave } = motion;
+  const idOf = (id: string) => `${scene.id}-${id}`;
+  const call = (how: 'set' | 'to', id: string, at: number, vars: object) =>
+    `tl.${how}("#${id}", ${JSON.stringify(vars)}, ${show(scene.start + at, 3)});`;
+  const comesAt = (step: Step, id: string) =>
+    step.at + ('stagger' in step ? (step.stagger ?? 0) * thingsIn(step).indexOf(id) : 0);
+
+  const drawn = things.map((one) => {
+    const { id, kind, drawing, comes, transform, carried } = one;
+    const svg = stage.things.find((other) => other.id === drawing)?.svg ?? '';
+    const isHidden = comes && (comes.do !== 'draw' || kind === 'object');
+    const own = renamed(svg, drawing, idOf(id));
+    const inside = kind === 'object' ? own : shaped(own, idOf(id), one);
+    const whole = `<g id="${idOf(id)}"${isHidden ? ' opacity="0"' : ''}><g transform="${transform}">${inside}</g></g>`;
+    return carried ? `<g>${whole}</g>` : whole;
+  });
+  const calls = things.flatMap(({ id, kind, comes }) => {
+    if (comes?.do === 'copy') return [call('set', idOf(id), comes.at, { opacity: 1 })];
+    if (comes?.do !== 'draw' || (kind !== 'shape' && kind !== 'circle')) return [];
+    const { seconds: duration, ease } = leave;
+    const there = comesAt(comes, id) + comes.seconds;
+    return [call('to', `${idOf(id)}-shape`, there, { fillOpacity: 1, duration, ease })];
+  });
+  const names = scene.names.map(({ text, of }, i) => {
+    // No id of a scene's own starts like this, so its writer cannot reach it.
+    const id = `name-${scene.id}-${String(i + 1)}`;
+    for (const step of scene.steps) {
+      if (step.do === 'point-out') {
+        if (faintIn(states, step).includes(of)) {
+          calls.push(call('to', id, step.at, fadeOf(step, motion)));
+        }
+        continue;
+      }
+      const goes = step.do === 'leave';
+      const reaches =
+        step.do === 'copy'
+          ? step.as === of
+          : (goes || step.do === 'appear' || step.do === 'draw') && step.what.includes(of);
+      if (!reaches) continue;
+      const { seconds, ease } = goes ? leave : arrive;
+      const duration = Math.min(seconds, step.seconds);
+      calls.push(call('to', id, comesAt(step, of), { opacity: goes ? 0 : 1, duration, ease }));
+    }
+    const isThere = things.some((one) => one.id === of && !one.comes);
+    return `\n<p id="${id}" class="tag" data-part="${idOf(of)}"${isThere ? '' : ' style="opacity: 0"'}>${plain(text)}</p>`;
+  });
+  return { stage: drawn.join('\n'), names: names.join(''), calls: calls.join('\n'), follow };
+}
+
+const broughtBy = (script: Script, look: Look, stage: Stage) =>
+  followed(script, look).map(({ states, ...one }) => ({
+    scene: states.scene,
+    own: broughtTo(states, one, stage, look),
+  }));
+
+/** What each scene has on the page before its writer adds anything, by its id. */
+export const stagesOf = (script: Script, look: Look, stage: Stage): Map<string, string> =>
+  new Map(broughtBy(script, look, stage).map(({ scene, own }) => [scene.id, own.stage]));
 
 /** A text as html shows it. */
 export const plain = (text: string) =>
@@ -123,30 +208,14 @@ export const plain = (text: string) =>
 
 const px = (n: number) => `${String(Math.round(n * 100) / 100)}px`;
 
-/** The class for a scene's words: the large type when they fit two lines of their box. */
-export function wordsClass(text: string, look: Look): string {
-  // In the frames of Nunito 900 a letter was 0.49 to 0.53 of the type size wide.
-  const letter = 0.53 * look.type.headline.size;
-  const line = FRAME.width - 2 * look.spacing.side - 2 * BOARD_PADDING;
-  const longest = Math.max(...text.split(/\s+/).map((word) => word.length));
-  // 1.65, not 2: a wrapped line is seldom full.
-  const large = text.length * letter <= 1.65 * line && longest * letter <= line;
-  return large ? 'words headline' : 'words label';
-}
-
 const BOARD_PADDING = 30;
 
-/** Where the words, the formula and the names of a scene lie. */
-export type Texts = Pick<Room, 'words' | 'formula' | 'names'>;
-
-function textsIn({ spacing }: Look): Texts {
-  const { side, textTop, textBottom, formulaTop, stageBottom } = spacing;
-  const sides = { left: side, right: FRAME.width - side };
-  return {
-    words: { ...sides, top: textTop, bottom: textBottom },
-    formula: { ...sides, top: formulaTop, bottom: stageBottom },
-    names: { ...sides, top: textTop, bottom: stageBottom },
-  };
+/** The class for a scene's words: the large type when they then take two lines of their box or fewer. */
+export function wordsClass(text: string, look: Look): string {
+  const { left, right } = roomOf(look).words;
+  const inside = right - left - 2 * (BOARD_PADDING + look.line.panel);
+  const lines = linesOf(text, look.type.headline.size, inside);
+  return lines.length <= 2 && Math.max(...lines) <= inside ? 'words headline' : 'words label';
 }
 
 /**
@@ -156,7 +225,7 @@ function textsIn({ spacing }: Look): Texts {
 const ARROW_HEAD =
   '<defs><marker id="arrow-head" orient="auto" overflow="visible"><path d="M-3 -1.5L0 0L-3 1.5Z" fill="context-stroke" stroke="context-stroke" stroke-linejoin="round"/></marker></defs>';
 
-function style(look: Look, texts: Texts): string {
+function style(look: Look): string {
   const { type, line } = look;
   const { palette, grounds } = colours(look);
   const variables = [...palette, ...grounds].map(([name, value]) => `${name}: ${value};`);
@@ -193,7 +262,7 @@ svg { display: block; overflow: visible; }
 .thick${without('stroke-width')} { stroke-width: ${px(line.thick)}; }
 .quiet { opacity: ${String(look.backgroundOpacity)}; stroke-width: ${px(line.background)}; }
 .draw { stroke-dasharray: 100 120; stroke-dashoffset: 110; }
-${fixed(look, texts)}`;
+${fixed(look)}`;
 }
 
 /**
@@ -208,7 +277,9 @@ ${fixed(look, texts)}`;
  * scene only shows and hides them. A formula is the page's own: no rule or tween of a scene reaches
  * it, and it lies on top of all.
  */
-function fixed({ type, line }: Look, { words, formula }: Texts): string {
+function fixed(look: Look): string {
+  const { type, line } = look;
+  const { words, formula } = roomOf(look);
   const letters = ({ size, weight }: Look['type']['label'], height: number) =>
     `font-size: ${px(size)}; font-weight: ${String(weight)}; line-height: ${String(height)}; letter-spacing: normal;`;
   const lying = ({ left, right, bottom }: Sides) =>
@@ -234,8 +305,8 @@ const IMPORTANT = /(?<=\sstyle=(?:"[^"]*|'[^']*))!\s*important/gi;
  * cards, or scenes that have landed, all stand still. No tween: a video frame is drawn anew
  * wherever one runs.
  */
-const pulse = (plan: Plan) =>
-  plan.scenes
+const pulse = (scenes: Shot[]) =>
+  scenes
     .map(
       ({ start, duration }, i) =>
         `tl.set("#pulse", { x: ${String(i + 1)} }, ${show(start + 0.6 * duration)});`,
@@ -265,56 +336,53 @@ function origins(js: string): string {
     .join('');
 }
 
-/** The names get their places in the page itself, since only a browser knows how wide a text is. */
-const places = (plan: Plan, names: Sides, lowest: number) => {
-  const scenes = plan.scenes.map(({ id, start, duration }) => ({ id, start, duration }));
-  const frame = { ...FRAME, ...names, lowest, fps: FPS };
-  return `placeNames(tl, ${JSON.stringify(scenes)}, ${JSON.stringify(frame)});`;
-};
-
 /** The page runs its timeline through to see where things go, and an overwritten call stays gone. */
 const unspoilt = (js: string) =>
   js.trim().replace(/\boverwrite\b(["']?\s*:\s*)(?:true|"auto"|'auto')/g, 'overwrite$1false');
 
-/**
- * Joins the stage and the run's saved scenes into index.html and returns it. With `texts`, words,
- * formula and names lie there and nowhere else; without it in the bands of the look's spacing, and
- * the name of what is below them goes down with it.
- */
-export function joinPage(dir: string, plan: Plan, look: Look, stage: Stage, texts?: Texts): string {
-  const room = texts ?? textsIn(look);
-  const lowest = texts ? room.names.bottom : FRAME.height - look.spacing.side;
-  const scenes = plan.scenes.map((scene) => {
-    const file = path.join(dir, 'scenes', `${scene.id}.json`);
-    return { scene, code: sceneCode.parse(JSON.parse(readFileSync(file, 'utf8'))) };
-  });
-  const seconds = Math.max(...plan.scenes.map(({ start, duration }) => start + duration));
+/** A scene as the page has it: what is known of it, what the page brings, what its writer wrote. */
+interface Part {
+  scene: Shot;
+  own: Brought;
+  code: Pick<SceneCode, 'html' | 'css' | 'js'>;
+}
+type Shot = Pick<ScriptScene, 'id' | 'start' | 'duration' | 'formula'>;
+
+/** The whole page. Words, names and formula lie in the look's room and nowhere else. */
+export function pageOf(title: string, look: Look, backdrop: string, parts: Part[]): string {
+  const shots = parts.map(({ scene }) => scene);
+  const seconds = Math.max(...shots.map(({ start, duration }) => start + duration));
   const size = `data-width="${String(FRAME.width)}" data-height="${String(FRAME.height)}"`;
-  const page = `<!doctype html>
+  const timed = shots.map(({ id, start, duration }) => ({ id, start, duration }));
+  const frame = { ...FRAME, ...roomOf(look).names, fps: FPS };
+  return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>${plain(plan.title)}</title>
+<title>${plain(title)}</title>
 <style>
-${style(look, room)}
-${scenes
-  // The stage and the formula are out of reach of a scene's rules.
-  .map(({ scene, code }) => `@scope (#${scene.id}) to (.stage, .formula) {\n${code.css.trim()}\n}`)
+${style(look)}
+${parts
+  // What the page itself brings is out of reach of a scene's rules.
+  .map(
+    ({ scene, code }) =>
+      `@scope (#${scene.id}) to (.stage, .tag, .formula) {\n${code.css.trim()}\n}`,
+  )
   .join('\n')}
 </style>
 </head>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${show(seconds)}" ${size}>
-<div id="backdrop" data-layout-ignore><svg viewBox="${VIEW_BOX}">${ARROW_HEAD}${stage.backdrop}</svg></div>
+<div id="backdrop" data-layout-ignore><svg viewBox="${VIEW_BOX}">${ARROW_HEAD}${backdrop}</svg></div>
 <div id="pulse"></div>
-${scenes
+${parts
   .map(
-    ({ scene, code }) =>
+    ({ scene, code, own }) =>
       `<section class="clip" id="${scene.id}" data-start="${show(scene.start)}" data-duration="${show(scene.duration)}" data-track-index="0">
 <div class="stage"><svg class="frame" viewBox="${VIEW_BOX}">
-${stageIn(scene.id, plan, stage)}
+${own.stage}
 </svg></div>
-${code.html.trim().replace(IMPORTANT, '')}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
+${code.html.trim().replace(IMPORTANT, '')}${own.names}${scene.formula ? `\n<p class="formula">${plain(scene.formula)}</p>` : ''}
 </section>`,
   )
   .join('\n')}
@@ -323,17 +391,21 @@ ${code.html.trim().replace(IMPORTANT, '')}${scene.formula ? `\n<p class="formula
 <script>
 ${String(placesFor)}
 ${String(placeNames)}
+${String(followPoints)}
+const follows = ${JSON.stringify(parts.flatMap(({ own }) => own.follow ?? []))};
 </script>
 <script>
 window.__timelines = window.__timelines || {};
 const tl = gsap.timeline({ paused: true });
-${scenes.map(({ scene, code }) => `// ${scene.id}\n${origins(code.js)}${unspoilt(code.js)}`).join('\n')}
-${pulse(plan)}
+${parts.map(({ scene, code, own }) => `// ${scene.id}\n${own.calls}\n${origins(code.js)}${unspoilt(code.js)}`).join('\n')}
+${pulse(shots)}
+const formed = followPoints(tl, follows, ${String(FPS)});
 // The names are measured in their own type, which loads once something is laid out in it.
 document.body.getBoundingClientRect();
 document.fonts.ready.then(() => {
   try {
-    ${places(plan, room.names, lowest)}
+    // Only a browser knows how wide a text is.
+    window.__places = placeNames(tl, ${JSON.stringify(timed)}, ${JSON.stringify(frame)}, formed, window.__places);
   } finally {
     window.__timelines["main"] = tl;
   }
@@ -342,6 +414,15 @@ document.fonts.ready.then(() => {
 </body>
 </html>
 `;
+}
+
+/** Joins the stage and the run's saved scenes into index.html and returns it. */
+export function joinPage(dir: string, script: Script, look: Look, stage: Stage): string {
+  const parts = broughtBy(script, look, stage).map(({ scene, own }) => {
+    const file = path.join(dir, 'scenes', `${scene.id}.json`);
+    return { scene, own, code: sceneCode.parse(JSON.parse(readFileSync(file, 'utf8'))) };
+  });
+  const page = pageOf(script.title, look, stage.backdrop, parts);
   writeFileSync(path.join(dir, 'index.html'), page);
   return page;
 }

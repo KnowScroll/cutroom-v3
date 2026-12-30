@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { askJson } from './ask.ts';
 import type { Run } from './job.ts';
 import type { Model } from './model.ts';
-import type { Scene } from './plan.ts';
+import type { Script } from './script.ts';
 import { searchByWords, tokenize } from './search.ts';
 
 /** HyperFrames' pieces as this repo keeps them: THIRD_PARTY.md says which and from where. */
@@ -38,7 +38,7 @@ export interface Piece {
   source: string;
 }
 
-const CHOOSE = `You pick ready-made motion pieces for the scenes of a vertical reel. For each scene you see what it shows, how it moves, and a few pieces that a word search found.
+const CHOOSE = `You pick ready-made motion pieces for the scenes of a vertical reel. For each scene you see what a viewer reads from its movements, and a few pieces that a word search found.
 
 - Pick a piece only when its movement is the movement the scene needs. Its words, colours, size and shape will be changed, so they do not matter.
 - A word search often finds nothing that fits. Then answer none: the scene is made without a piece. A wrong piece is worse than none.
@@ -58,22 +58,23 @@ Answer with one json block and nothing else, with every scene listed: the exact 
 export async function choosePieces(options: {
   model: Model;
   run: Run;
-  scenes: Scene[];
+  script: Script;
   /** For tests only: another folder of pieces. */
   library?: string;
 }): Promise<Map<string, Piece>> {
-  const { model, run, scenes, library = LIBRARY } = options;
+  const { model, run, script, library = LIBRARY } = options;
   const { pieces } = index.parse(
     JSON.parse(readFileSync(path.join(library, 'index.json'), 'utf8')),
   );
-  const offers = scenes.map((scene) => {
-    if (tokenize(scene.visual).length === 0) {
-      const why = `${scene.id}: no English word to search for in "${scene.visual}", so no piece is offered`;
+  const offers = script.scenes.map((scene) => {
+    const reads = scene.steps.map((step) => step.reads).join('; ');
+    if (tokenize(reads).length === 0) {
+      const why = `${scene.id}: no English word to search for in "${reads}", so no piece is offered`;
       run.addCheck({ step: 'search the catalogue', seconds: 0, ok: false, findings: [why] });
     }
     // All of them are ranked: the words of one that is not offered still say how rare a word is.
-    const found = searchByWords(scene.visual, pieces).filter(({ offered }) => offered);
-    return { scene, rows: found.slice(0, OFFER) };
+    const found = searchByWords(reads, pieces).filter(({ offered }) => offered);
+    return { scene, reads, rows: found.slice(0, OFFER) };
   });
 
   const asked = offers.filter(({ rows }) => rows.length > 0);
@@ -89,9 +90,9 @@ export async function choosePieces(options: {
               {
                 role: 'user',
                 content: asked
-                  .map(({ scene, rows }) =>
+                  .map(({ scene, reads, rows }) =>
                     [
-                      `${scene.id}\nshows: ${scene.visual}\nmoves: ${scene.motion}\npieces:`,
+                      `${scene.id}\nmoves: ${reads}\npieces:`,
                       ...rows.map((row) => `- ${row.name}: ${row.description}`),
                     ].join('\n'),
                   )

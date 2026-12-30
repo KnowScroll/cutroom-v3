@@ -6,9 +6,9 @@ import { after, test, type TestContext } from 'node:test';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { readLook } from '../src/page.ts';
-import type { Plan } from '../src/plan.ts';
 import { writeReel } from '../src/reel.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
+import { scriptOf, turn } from './fixtures/script.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
 after(() => {
@@ -16,31 +16,20 @@ after(() => {
 });
 
 const ids = ['s1', 's2', 's3', 's4', 's5', 's6'];
-const plan: Plan = {
-  title: 'A title',
-  explanation: ['One', 'So two'],
-  example: 'It is in the middle',
-  place: 'A field',
-  stage: [{ id: 'thing', what: 'A shape', x: 540, y: 960, width: 700, height: 700, scenes: ids }],
-  scenes: ids.map((id, i) => ({
-    id,
-    start: i * 3,
-    duration: 3,
-    text: 'Words',
-    visual: 'A shape',
-    motion: 'It turns',
-    says: 1,
-    names: [],
-  })),
-};
+const script = scriptOf(6, { s2: { steps: [turn] }, s3: { steps: [turn] } });
 
 const block = (label: string, code: string) => `\`\`\`${label}\n${code}\n\`\`\``;
 const stage = block(
   'html',
-  '<svg id="backdrop"><rect width="1080" height="1920" fill="var(--open-1)"/></svg>\n<svg id="thing"><circle id="thing-body" class="ink" cx="540" cy="960" r="300" fill="var(--hero)"/></svg>',
+  '<svg id="backdrop"><rect width="1080" height="1920" fill="var(--open-1)"/></svg>\n<svg id="thing"><circle id="thing-body" class="ink" cx="440" cy="860" r="300" fill="var(--hero)"/></svg>',
 );
+const given = (id: string) =>
+  `tl.to("#${id}-thing", { rotation: -90, svgOrigin: "440 860", duration: 1.5, ease: "power1.inOut" }, ${String(ids.indexOf(id) * 3 + 0.5)});`;
 const moves = (id: string) =>
-  `tl.to("#${id}-thing-body", { x: 9, duration: 1 }, ${String(ids.indexOf(id) * 3)});`;
+  [
+    `tl.to("#${id}-thing-body", { x: 9, yoyo: true, repeat: 1, duration: 1 }, ${String(ids.indexOf(id) * 3)});`,
+    ...(['s2', 's3'].includes(id) ? [given(id)] : []),
+  ].join('\n');
 const scene = (id: string, words = 'Words') =>
   [
     'Moves: the thing',
@@ -66,7 +55,7 @@ async function write(t: TestContext, slug: string, reply: (body: string) => stri
     maxInFlight: 4,
     endpoint: server.url,
   });
-  const made = writeReel({ model, run, plan, look: readLook(), pieces: new Map() });
+  const made = writeReel({ model, run, script, look: readLook(), pieces: new Map() });
   return { run, asked, made };
 }
 
@@ -86,8 +75,9 @@ void test('one answer makes the reel; a faulty scene and a missing one are each 
   assert.equal(asked.length, 3);
   assert.match(asked[0] ?? '', /"max_tokens":128000/);
   const again = asked.find((body) => body.includes('the html has not the words')) ?? '';
-  // It hears how the scenes on both sides of it are.
-  for (const id of ['s1', 's3']) assert.ok(again.includes(JSON.stringify(moves(id)).slice(1, -1)));
+  assert.match(again, /Scene s2,/);
+  // Two scenes turn a thing, and how that is done is told once.
+  assert.equal(asked[0]?.match(/## turn/g)?.length, 1);
   assert.deepEqual(
     drawn.things.map(({ id }) => id),
     ['thing'],

@@ -2,9 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { inChrome, type OpenPage } from './chrome.ts';
-import { joinPage, plain, saveScene, type Look } from './page.ts';
-import { FRAME, VIEW_BOX, type Plan } from './plan.ts';
-import { linesOf, roomOf } from './room.ts';
+import { FRAME, show } from './frame.ts';
+import { pageOf, plain, wordsClass, type Look } from './page.ts';
 import type { Finding } from './script-check.ts';
 import type { Script, ScriptScene, Step } from './script.ts';
 import {
@@ -27,8 +26,6 @@ const SCALE = 0.4;
 const LIMIT = 120;
 /** In px, the page with the pictures as it is sent, four of them side by side. */
 const WIDTH = 1400;
-/** What is left of all else while something is pointed out. */
-const FADED = 0.35;
 
 const COLOURS = ['strong', 'other', 'hero', 'follow', 'hero2'] as const;
 /** What a colour word means, so that the nearest of these can stand for it. */
@@ -68,8 +65,6 @@ interface Moment {
   caption: string;
 }
 
-const show = (n: number) => String(Math.round(n * 100) / 100);
-
 /** A thing in flat colours: how it looks in the end is its builder's work. */
 function shapeOf(state: State, id: string, colour: string): string {
   const { thing } = standing(state, id);
@@ -86,7 +81,7 @@ function shapeOf(state: State, id: string, colour: string): string {
     case 'shape':
       return `class="ink" fill="var(--${colour})" fill-opacity="0.6" d="${pathOf('shape', points)}"`;
     case 'angle':
-      return `class="ink" fill="none" d="${signOf(points, sizeOf(state, id))}"`;
+      return `class="ink" fill="none" d="${signOf(state, id)}"`;
     case 'object':
       return `class="ink" fill="var(--paper)" d="${pathOf('shape', cornersOf(state, id))}"`;
     case 'circle': {
@@ -99,11 +94,15 @@ function shapeOf(state: State, id: string, colour: string): string {
   }
 }
 
-function drawing(state: State, colours: Map<string, string>, pointed?: string[]): string {
+function drawing(
+  state: State,
+  colours: Map<string, string>,
+  { of, faded: left }: { of?: string[] | undefined; faded: number } = { faded: 1 },
+): string {
   return [...state.things.keys()]
     .filter((id) => state.seen.has(id))
     .map((id) => {
-      const faded = pointed && !pointed.includes(id) ? ` opacity="${String(FADED)}"` : '';
+      const faded = of && !of.includes(id) ? ` opacity="${String(left)}"` : '';
       const colour = colours.get(standing(state, id).thing.look) ?? 'strong';
       const path = `<path id="ID-${id}-shape" ${shapeOf(state, id, colour)}${faded}/>`;
       if (standing(state, id).thing.kind !== 'object') return path;
@@ -123,7 +122,12 @@ function momentsOf(script: Script, look: Look): Moment[] {
     const found: Moment[] = [];
     const add = (state: State, caption: string, pointed?: string[]) => {
       const names = scene.names.filter(({ of }) => state.seen.has(of));
-      found.push({ scene, drawing: drawing(state, colours, pointed), names, caption });
+      found.push({
+        scene,
+        drawing: drawing(state, colours, { of: pointed, faded: look.motion.faded }),
+        names,
+        caption,
+      });
     };
     const said = (step: Step) =>
       `<b>${show(step.at)} to ${show(step.at + step.seconds)} s</b> ${plain(step.reads)}`;
@@ -164,30 +168,31 @@ function roomLine({ room }: Look): string {
   return `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-dasharray="14 12" opacity="0.5"/>`;
 }
 
-/** The large type where the words then take two lines of their box or fewer. */
-function wordsClass(text: string, look: Look): string {
-  const { left, right } = roomOf(look).words;
-  const inside = right - left - 70;
-  const lines = linesOf(text, look.type.headline.size, inside);
-  return lines.length <= 2 && Math.max(...lines) <= inside ? 'words headline' : 'words label';
-}
-
 /** A page of the reel's own kind in which each moment is a scene of one second that stands still. */
-function writePage(dir: string, title: string, moments: Moment[], look: Look): void {
-  const scenes = moments.map(({ scene, drawing, names }, i): Plan['scenes'][number] => {
+function sketchPage(title: string, moments: Moment[], look: Look): string {
+  const backdrop = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
+  const parts = moments.map(({ scene: { text, formula }, drawing, names }, i) => {
     const id = `s${String(i + 1)}`;
-    const { text, formula } = scene;
     const tags = names.map(
       (name, k) =>
-        `<p id="${id}-name-${String(k)}" class="tag" data-part="${id}-${name.of}-shape">${plain(name.text)}</p>`,
+        `<p id="name-${id}-${String(k)}" class="tag" data-part="${id}-${name.of}-shape">${plain(name.text)}</p>`,
     );
-    const html = `<h1 id="${id}-words" class="${wordsClass(text, look)}">${plain(text)}</h1><svg class="frame" viewBox="${VIEW_BOX}">${drawing.replaceAll('"ID-', `"${id}-`)}</svg>${tags.join('')}`;
-    saveScene(dir, { id, notes: '', html, css: '', js: '' });
-    return { id, start: i, duration: 1, text, formula, visual: '', motion: '', says: 0, names: [] };
+    return {
+      scene: { id, start: i, duration: 1, formula },
+      own: {
+        stage: drawing.replaceAll('"ID-', `"${id}-`),
+        names: tags.join(''),
+        calls: '',
+        follow: undefined,
+      },
+      code: {
+        html: `<p id="${id}-words" class="${wordsClass(text, look)}">${plain(text)}</p>`,
+        css: '',
+        js: '',
+      },
+    };
   });
-  const backdrop = `<rect width="${String(FRAME.width)}" height="${String(FRAME.height)}" fill="var(--plain-1)"/>${roomLine(look)}`;
-  const plan: Plan = { title, explanation: [], example: '', place: '', stage: [], scenes };
-  joinPage(dir, plan, look, { backdrop, things: [] }, roomOf(look));
+  return pageOf(title, look, backdrop, parts);
 }
 
 const STYLE = `body { margin: 32px; max-width: ${String(WIDTH - 64)}px; font: 20px/1.4 system-ui, sans-serif; background: #fff; color: #222; }
@@ -283,7 +288,7 @@ export async function sketchScript(options: {
   const own = mkdtempSync(path.join(tmpdir(), 'cutroom-sketch-'));
   const page = path.join(dir, 'script.html');
   try {
-    writePage(own, script.title, moments, look);
+    writeFileSync(path.join(own, 'index.html'), sketchPage(script.title, moments, look));
     mkdirSync(path.join(dir, 'sketch'));
     await inChrome({ dir: own, limit: LIMIT, chrome }, async (open) => {
       const opened = await open(SCALE);

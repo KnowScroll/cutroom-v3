@@ -1,5 +1,5 @@
 import type { Look } from './page.ts';
-import { FRAME } from './plan.ts';
+import { FRAME } from './frame.ts';
 import { linesOf, roomOf, wideOf } from './room.ts';
 import type { Picture, Place, Script, Step, Story } from './script.ts';
 import {
@@ -312,11 +312,22 @@ export function pictureFaults(picture: Picture, script: () => Script): string[] 
   if (found.length > 0) return found;
   /** What a step moves, so that no other can at the same time. */
   const held = (one: Step) => {
-    if (one.do === 'point-out') return [];
+    if (one.do === 'point-out') return ['all else'];
     return one.do === 'travel' ? one.what.map((name) => `${name} (a point)`) : thingsIn(one);
   };
   for (const one of statesOf(script())) {
     const { scene } = one;
+    /** Whether a travel changes what a move at the same time starts from, or where it goes. */
+    const pulls = (step: Step, other: Step) => {
+      if (other.do !== 'travel' || (step.do !== 'move' && step.do !== 'copy')) return false;
+      if (step.to === 'home') return false;
+      const from = stateAt(one, Math.max(step.at, other.at));
+      const [was, is] = [from, after(from, other)].map((state) => [
+        ...thingsIn(step).map((id) => [pointsOf(state, id), sizeOf(state, id)]),
+        typeof step.to === 'string' ? where(state, step.to) : [],
+      ]);
+      return JSON.stringify(was) !== JSON.stringify(is);
+    };
     for (const [k, step] of scene.steps.entries()) {
       const by = `${scene.id}: step ${String(k + 1)}`;
       if (endOf(step) > scene.duration + 0.001) {
@@ -348,6 +359,11 @@ export function pictureFaults(picture: Picture, script: () => Script): string[] 
       for (const other of scene.steps.slice(k + 1)) {
         const both = held(other).filter((one) => held(step).includes(one));
         const apart = other.at > endOf(step) - 0.001 || step.at > endOf(other) - 0.001;
+        if (!apart && (pulls(step, other) || pulls(other, step))) {
+          found.push(
+            `${by} and "${other.do}" at ${sec(other.at)} s: a point travels while what is made of it, or goes to it, moves as one piece: one after the other`,
+          );
+        }
         if (apart || both.length === 0) continue;
         found.push(
           `${by} and "${other.do}" at ${sec(other.at)} s both move ${named(both)}: one after the other`,

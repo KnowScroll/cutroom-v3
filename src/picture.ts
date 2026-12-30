@@ -13,7 +13,7 @@ import {
   type Point,
 } from './outline.ts';
 import { readLook, type Stage } from './page.ts';
-import { FRAME, show, tight, VIEW_BOX, type Scene } from './plan.ts';
+import { FRAME, show, VIEW_BOX } from './frame.ts';
 import {
   onceOf,
   readMarkup,
@@ -25,10 +25,18 @@ import {
   type Tween,
   type Values,
 } from './refusals.ts';
+import type { ScriptScene } from './script.ts';
+import { rangeOf, type Sides } from './states.ts';
 
 const classesOf = (tag: Tag) => (attribute(tag, 'class') ?? '').split(/\s+/);
 /** The element and all that holds it, from the inside out. */
 const chain = (tag: Tag): Tag[] => [tag, ...(tag.parent ? chain(tag.parent) : [])];
+/** A thing of the stage. The page may hold it in a group, which has no id. */
+const isThing = (tag: Tag) =>
+  attribute(tag, 'id') !== undefined &&
+  !chain(tag)
+    .slice(1)
+    .some((one) => attribute(one, 'id'));
 const nameOf = (tag: Tag) => {
   const id = attribute(tag, 'id');
   const written = tag.attributes.map(([key, value]) => `${key}="${value}"`).join(' ');
@@ -119,11 +127,16 @@ function reader(html: string, rules: Rule[] = [], tweens: Tween[] = []) {
     );
   const given = (tag: Tag, keys: string[]) =>
     tweensOn(tag).flatMap((tween) => valuesIn(tween, keys));
+  /** One that swings back leaves everything as it was. */
+  const swings = ({ vars }: Tween) => {
+    const { yoyo, repeat } = vars.at(-1) ?? {};
+    return yoyo === true && Number(repeat) % 2 === 1;
+  };
   /** What the tweens leave it at. */
   const last = (tag: Tag, keys: string[], natural: number) =>
     amount(
       tweensOn(tag)
-        .filter(({ call }) => !call.startsWith('tl.from('))
+        .filter((tween) => !tween.call.startsWith('tl.from(') && !swings(tween))
         .flatMap((tween) => valuesIn(tween, keys).slice(-1))
         .at(-1) ?? natural,
     );
@@ -279,7 +292,7 @@ function covers(own: Reader, stage: Reader) {
       .map(({ tag, lines = [] }) => ({ tag, lines })),
   ].filter(({ tag }) => chain(tag).every((one) => own.given(one, Object.keys(REST)).length === 0));
   const things = stage.tags.flatMap((thing) => {
-    if (chain(thing).length !== 2) return [];
+    if (!isThing(thing)) return [];
     const parts = stage.shapes.filter(({ tag }) => chain(tag).includes(thing));
     // The scene itself fades it or takes it away.
     const leaves = parts.some(({ tag, lines }) =>
@@ -438,12 +451,13 @@ const next = (at: Place, vars: Values): Place => {
 
 /**
  * What moves or turns faster than an eye follows, of all that does so in the same time the fastest.
- * What arrives or leaves may, words never move but to arrive, and names are moved by the page.
+ * What arrives or leaves may, and words never move but to arrive. How fast the things of the script
+ * go is the script's: only their parts are looked at.
  */
-function tooFast(...drawings: Reader[]): string[] {
+function tooFast(own: Reader, stage: Reader): string[] {
   const found = new Map<string, { over: number; text: string }>();
-  for (const { on, tag } of drawings.flatMap((on) => on.tags.map((tag) => ({ on, tag })))) {
-    if (inWords(tag) || isName(tag)) continue;
+  for (const { on, tag } of [stage, own].flatMap((on) => on.tags.map((tag) => ({ on, tag })))) {
+    if (inWords(tag) || (on === stage && isThing(tag))) continue;
     const box = boxOf(on, tag);
     const away = ({ x, y, opacity, scale }: Place) =>
       opacity === 0 ||
@@ -491,19 +505,9 @@ function tooFast(...drawings: Reader[]): string[] {
 }
 
 /** GSAP counts a transformOrigin from the corner of the thing's box: one outside it is of the frame. */
-function wrongTurns(on: Reader, pivotOf: (tag: Tag) => string | undefined): string[] {
+function wrongTurns(on: Reader): string[] {
   return on.tags.flatMap((tag) => {
-    const points = on.given(tag, ['svgOrigin']).map(String);
-    const turns = on.given(tag, ['rotation']).some((one) => amount(one) !== 0);
-    const pivot = turns ? pivotOf(tag) : undefined;
-    if (pivot !== undefined) {
-      return points.length > 0 && points.every((one) => one.trim() === pivot)
-        ? []
-        : [
-            `${nameOf(tag)} turns around a point of the frame: write svgOrigin: "${pivot}" in the call`,
-          ];
-    }
-    if (points.length > 0) return [];
+    if (on.given(tag, ['svgOrigin']).length > 0) return [];
     const origin = on.given(tag, ['transformOrigin']).map(String).join();
     const [px, x, y] = /^\s*([\d.]+)px\s+([\d.]+)px/.exec(origin) ?? [];
     const { width, height } = boxOf(on, tag) ?? { width: Infinity, height: Infinity };
@@ -520,6 +524,7 @@ interface Code {
   css: string;
   js: string;
 }
+const tight = (text: string) => text.replace(/\s+/g, '');
 /** Text as a viewer reads it, without its spaces. */
 const bare = (html: string) =>
   html
@@ -529,14 +534,16 @@ const bare = (html: string) =>
     .replace(/&amp;/g, '&');
 
 /** The words are there as given. */
-export function wordsFindings({ id, text }: Pick<Scene, 'id' | 'text'>, html: string): string[] {
+export function wordsFindings(
+  { id, text }: Pick<ScriptScene, 'id' | 'text'>,
+  html: string,
+): string[] {
   const line = new RegExp(`<p\\b[^>]*\\bid="${id}-words"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1];
-  return text.trim() && (line === undefined || bare(line) !== tight(text))
+  return line === undefined || bare(line) !== tight(text)
     ? [`${id}: the html has not the words as they were given, <p id="${id}-words" ...>`]
     : [];
 }
 
-const isName = (tag: Tag) => classesOf(tag).includes('tag');
 const inWords = (tag: Tag) => chain(tag).some((one) => classesOf(one).includes('words'));
 
 /** Where tweens leave the words: all else about their place and size is out of a scene's reach. */
@@ -551,32 +558,23 @@ function misplaced({ tags, offRest }: Reader): string[] {
   );
 }
 
-/** The names of a scene that the page cannot put beside anything: nothing drawn has the id they give. */
-export function partlessFindings(id: string, html: string, stage: string): string[] {
-  const { tags } = readMarkup(html);
-  // As in the page, a copy or a piece of html is drawn too, but no group or line without anything in it.
-  const drawn = [...tags, ...readMarkup(stage).tags].filter(
-    (tag) =>
-      !['svg', 'g'].includes(tag.name) &&
-      !(tag.name === 'path' && !attribute(tag, 'd')) &&
-      !chain(tag).some((one) => UNDRAWN.has(one.name) || isName(one)) &&
-      !inWords(tag),
-  );
-  const ids = new Set(drawn.flatMap(chain).map((tag) => attribute(tag, 'id')));
-  return tags
-    .filter((tag) => isName(tag) && !ids.has(attribute(tag, 'data-part') ?? ''))
-    .map(
-      (tag) =>
-        `${id}: ${nameOf(tag)} has data-part="${attribute(tag, 'data-part') ?? ''}", and nothing drawn has that id: give the id of the part it names, of the stage or of your own svg`,
+/** Parts of things that are seen as the scene ends, and not as they are drawn: a jump at the cut. */
+function leftMoved({ tags, offRest, endOpacity }: Reader): string[] {
+  return tags.flatMap((tag) => {
+    const [, ...around] = chain(tag);
+    if (!around.some(isThing) || chain(tag).some((one) => endOpacity(one) === 0)) return [];
+    const moved = offRest(tag).filter(({ end }) => !Number.isNaN(end));
+    return moved.map(
+      ({ key, end, rest }) =>
+        `${nameOf(tag)} is left at ${key} ${String(end)}, and the next scene has it as it is drawn: end at ${key} ${String(rest)}${key === 'rotation' ? ' or a whole turn' : ''}`,
     );
+  });
 }
 
-/** What is on the page before a scene draws anything; `pivots` has the point of the frame that a thing
- * of the stage turns around, by the thing's id in this scene. */
+/** What is on the page before a scene draws anything. */
 interface Shared {
   stage: string;
   backdrop: string;
-  pivots: Map<string, string>;
 }
 
 /** Whether a scene that has a stage lies over it. */
@@ -586,52 +584,32 @@ export function hidesStage({ html, css, js }: Code, shared: Shared): boolean {
   return shared.stage !== '' && covers(own, drawing(shared.stage, tweens)).length > 0;
 }
 
-/** Of a name that counts, which number it shows is not looked at. */
-const uncounted = (text: string) => tight(text).replace(/[-−]?\d+([.,]\d+)?/g, '0');
-
 /**
  * What the code of a scene hides, repeats or puts in the wrong place. None of this makes a scene
  * unusable: it is worth one more call, never a plain card.
  */
-export function pictureFindings(
-  { id, names, formula }: Pick<Scene, 'id' | 'names' | 'formula'>,
-  { html, css, js }: Code,
-  shared: Shared,
-): string[] {
+export function pictureFindings(id: string, { html, css, js }: Code, shared: Shared): string[] {
   const { tweens } = readTweens(js);
   const own = reader(html, readStyles(css).rules, tweens);
   const stage = drawing(shared.stage, tweens);
-  const texts = [...html.matchAll(/<p\b[^>]*\btag\b[^>]*>([\s\S]*?)<\/p>/g)].map(([, one = '']) =>
-    bare(one),
-  );
+  const drawn = own.tags.filter((tag) => chain(tag).some(({ name }) => name === 'svg'));
   const found = [
     ...misplaced(own),
+    ...leftMoved(stage),
     ...drawnAgain(own, stage),
     ...hidden(own, stage),
     ...lost(own, stage, drawing(shared.backdrop)),
     ...neverShown(own),
     ...neverDrawn(own),
     ...inPieces(own),
-    ...wrongTurns(stage, (tag) => shared.pivots.get(attribute(tag, 'id') ?? '')),
-    ...wrongTurns(
-      { ...own, tags: own.tags.filter((tag) => chain(tag).some(({ name }) => name === 'svg')) },
-      () => undefined,
-    ),
-    ...tooFast(stage, own),
-    ...(formula && texts.includes(tight(formula))
-      ? ['the page writes the formula itself: take yours out']
-      : []),
+    ...wrongTurns(stage),
+    ...wrongTurns({ ...own, tags: drawn }),
+    ...tooFast(own, stage),
     ...(own.tags.some(({ name }) => name === 'text')
-      ? ['<text> has not the look of the page: write it as <p class="tag">, outside the svg']
+      ? ['<text> has not the look of the page, and the script has no other text: take it out']
       : []),
-    ...names
-      .filter(({ text }) => !texts.map(uncounted).includes(uncounted(text)))
-      .map(({ text }) => `the name "${text}" is missing: <p class="tag" data-part="...">`),
   ];
-  return [
-    ...new Set(found.map((one) => `${id}: ${one}`)),
-    ...partlessFindings(id, html, shared.stage),
-  ];
+  return [...new Set(found.map((one) => `${id}: ${one}`))];
 }
 
 /** How much of the frame a shape paints: its fill, or its line when it has none. */
@@ -671,9 +649,28 @@ export function colourFindings({ backdrop, things }: Stage): string[] {
     const same = things.filter(({ svg }) => mainColour(svg) === colour).map(({ id }) => id);
     return same.length > 1
       ? [
-          `${listed(same)}: all in ${colour}, while nothing has ${left.join(' or ')}. Those that a viewer has to tell apart or compare take a colour each; what belongs together may share one, and a colour that the plan names stays`,
+          `${listed(same)}: all in ${colour}, while nothing has ${left.join(' or ')}. Those that a viewer has to tell apart or compare take a colour each; what belongs together may share one, and a colour that the script names stays`,
         ]
       : [];
+  });
+}
+
+/** Objects of a stage that are not drawn in the boxes that the script has for them. */
+export function boxFindings({ things }: Stage, boxes: Map<string, Sides>): string[] {
+  return things.flatMap(({ id, svg }) => {
+    const [box, on] = [boxes.get(id), drawing(svg)];
+    const whole = on.tags[0];
+    const drawn = whole && boxOf(on, whole);
+    if (!box || !drawn) return [];
+    const { left, top, width, height } = drawn;
+    const is: Sides = { left, right: left + width, top, bottom: top + height };
+    // A tenth of its longer side is what an eye forgives.
+    const most = 0.1 * Math.max(box.right - box.left, box.bottom - box.top);
+    const sides = ['left', 'right', 'top', 'bottom'] as const;
+    if (sides.every((side) => Math.abs(is[side] - box[side]) <= most)) return [];
+    return [
+      `${id}: it is drawn over ${rangeOf(is)}, and its place is ${rangeOf(box)}: fill that and no more`,
+    ];
   });
 }
 
@@ -704,12 +701,19 @@ const paint = ({ fill, stroke }: Shape) =>
     .filter(Boolean)
     .join(', ');
 
+/** The colours of a drawing's first shape. */
+export const paintOf = (svg: string) => drawing(svg).shapes.slice(0, 1).map(paint).join('');
+
 /** The parts of a scene's stage told in lines. Given as markup, a writer copies them into its html. */
 export function partsOf(stage: string): string[] {
   const { tags, shapes } = drawing(stage);
   return tags.slice(1).flatMap((tag) => {
     const id = attribute(tag, 'id');
-    const indent = '  '.repeat(chain(tag).length - 2);
+    const indent = '  '.repeat(
+      chain(tag)
+        .slice(1)
+        .filter((one) => attribute(one, 'id')).length,
+    );
     const shape = shapes.find((one) => one.tag === tag);
     if (!shape) {
       const parts = shapes.filter((one) => chain(one.tag).includes(tag));
