@@ -22,19 +22,28 @@ export const roomShape = z.object({
   formula: z.number(),
   /** Between these two and the picture, and between things that are compared. */
   gap: z.number(),
+  names: z.object({
+    /** From a part to its name. */
+    gap: z.number(),
+    /** Between two names, and from a name to the words and the formula. */
+    apart: z.number(),
+    /** A name nearer to its part than the first has no line to it, one beyond the second always. */
+    line: z.tuple([z.number(), z.number()]),
+  }),
 });
+type Shape = z.infer<typeof roomShape>;
 
 interface Room {
   words: Sides;
   formula: Sides;
   /** Where names may stand: as wide as the room is all the way down. */
-  names: Sides;
+  names: Sides & Shape['names'];
   /** What is left for the picture, from the top down. */
   picture: (formula: boolean) => [Sides, Sides];
   gap: number;
 }
 
-export function roomOf({ room }: { room: z.infer<typeof roomShape> }): Room {
+export function roomOf({ room }: { room: Shape }): Room {
   const { clear, gap } = room;
   const [upper, lower] = clear;
   const words = { ...upper, bottom: upper.top + room.words };
@@ -44,6 +53,7 @@ export function roomOf({ room }: { room: z.infer<typeof roomShape> }): Room {
     words,
     formula,
     names: {
+      ...room.names,
       top: words.bottom,
       bottom: lower.bottom,
       left: Math.max(upper.left, lower.left),

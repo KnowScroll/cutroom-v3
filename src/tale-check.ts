@@ -1,20 +1,9 @@
 import { pacedBy, stillsIn, throughOf, whoIn } from './acts.ts';
-import type { StorySettings } from './config.ts';
+import type { CheckSettings, StorySettings } from './config.ts';
 import { SIDES } from './frame.ts';
 import type { Look } from './page.ts';
 import type { Way } from './script.ts';
-import {
-  A_WORD,
-  countFindings,
-  LAST_STILL,
-  LITTLE,
-  listOf,
-  named,
-  orderFindings,
-  STILL,
-  TO_READ,
-  type Finding,
-} from './script-check.ts';
+import { countFindings, listOf, named, orderFindings, type Finding } from './script-check.ts';
 import {
   actorOf,
   bulkOf,
@@ -29,15 +18,12 @@ import {
 import type { Plan, PlanScene, Standings } from './tale.ts';
 import { landsAt, whyNot } from './ways.ts';
 
-export interface Limits extends StorySettings {
+/** What a story is held to: src/config.ts has the reason of each number. */
+export interface Limits extends StorySettings, CheckSettings {
+  /** Scenes. */
   fewest: number;
   most: number;
-  /** In seconds: how long nothing may happen. */
-  longestStill: number;
 }
-
-/** Words of a line, as long as none is written: a guess. */
-const WORDS = 6;
 
 /** Who is not in the cast, stands nowhere or has a mood that nobody gave him, at one moment. */
 function standingFaults(plan: Plan, scene: PlanScene, all: Standings, when: string): string[] {
@@ -238,24 +224,20 @@ export function sceneFindings(
 export function paceFindings(
   scene: PlanScene & { duration: number; steps: { begins: number; seconds: number }[] },
   start: Standings,
-  {
-    i,
-    isLast,
-    look,
-    longestStill,
-  }: { i: number; isLast: boolean; look: Look; longestStill: number },
+  { i, isLast, look, limits }: { i: number; isLast: boolean; look: Look; limits: Limits },
 ): Finding[] {
   const { found, say } = listOf();
   const id = `s${String(i + 1)}`;
   const { duration, steps } = scene;
-  const { lands, stays } = spentIn(scene, isLast, look);
+  const { longestStill, little } = limits;
+  const { lands, stays } = spentIn(scene, isLast, look, limits);
   const needs = lands + pacedBy(scene, start, look).over + stays;
   const tenth = (n: number) => String(Math.round(10 * n) / 10);
-  if (needs > duration + LITTLE) {
+  if (needs > duration + little) {
     const exact = `its steps need ${tenth(needs)} s, and it has ${tenth(duration)}: leave out what one understands without it`;
     say(id, 'More happens than there is time to see.', exact);
   }
-  for (const { from, to } of stillsIn(steps, { lands, duration, longestStill })) {
+  for (const { from, to } of stillsIn(steps, { lands, duration, ...limits })) {
     const exact = `nothing happens from ${tenth(from)} to ${tenth(to)} s, and ${tenth(longestStill)} s is the most: one more step there, that shows more of what "happens" says`;
     say(id, 'Nothing happens for too long.', exact);
   }
@@ -313,7 +295,7 @@ export function planFindings(
   }
 
   // Where the biggest scene lies, by the seconds that code gives, which are not known to the writer.
-  const long = secondsFor(withWays(plan, limits).plan, { seconds, look });
+  const long = secondsFor(withWays(plan, limits).plan, { seconds, look, limits });
   const middles = long.map(
     (one, i) => (long.slice(0, i).reduce((a, b) => a + b, 0) + one / 2) / seconds,
   );
@@ -355,9 +337,14 @@ export function planFindings(
 }
 
 /** Seconds of a scene in which nothing happens: until its picture stands, and at its end. */
-export const spentIn = ({ way, biggest }: PlanScene, isLast: boolean, look: Look) => ({
+export const spentIn = (
+  { way, biggest }: PlanScene,
+  isLast: boolean,
+  look: Look,
+  { sceneStill, biggestStill, lastStill }: Limits,
+) => ({
   lands: landsAt({ way }, look),
-  stays: isLast ? LAST_STILL : biggest ? 2 * STILL : STILL,
+  stays: isLast ? lastStill : biggest ? biggestStill : sceneStill,
 });
 
 /**
@@ -367,14 +354,20 @@ export const spentIn = ({ way, biggest }: PlanScene, isLast: boolean, look: Look
  */
 export function secondsFor(
   plan: Plan,
-  { seconds, look, words }: { seconds: number; look: Look; words?: string[] },
+  {
+    seconds,
+    look,
+    limits,
+    words,
+  }: { seconds: number; look: Look; limits: Limits; words?: string[] },
 ): number[] {
+  const { toRead, aWord, wordsALine } = limits;
   const starts = startsOf(plan.scenes);
   const needs = plan.scenes.map((scene, i) => {
-    const count = words?.[i]?.trim().split(/\s+/).length ?? WORDS;
-    const { lands, stays } = spentIn(scene, i === plan.scenes.length - 1, look);
+    const count = words?.[i]?.trim().split(/\s+/).length ?? wordsALine;
+    const { lands, stays } = spentIn(scene, i === plan.scenes.length - 1, look, limits);
     const { over } = pacedBy(scene, starts[i] ?? {}, look);
-    return lands + Math.max(TO_READ + A_WORD * count, over + stays);
+    return lands + Math.max(toRead + aWord * count, over + stays);
   });
   const all = needs.reduce((sum, one) => sum + one, 0);
   const long = needs.map((one) => Math.round((10 * one * seconds) / all) / 10);

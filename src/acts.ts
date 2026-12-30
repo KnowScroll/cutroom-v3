@@ -2,9 +2,9 @@
 // names alone. Code says when, and where everybody then stands.
 import { z } from 'zod';
 import { withBack } from './camera.ts';
+import type { CheckSettings } from './config.ts';
 import type { Look } from './page.ts';
 import type { Script, Step } from './script.ts';
-import { LITTLE } from './script-check.ts';
 import { groundOf, namesOf, startsOf, stillsOf, type Stand } from './stand.ts';
 import { distance, endOf, half } from './states.ts';
 import type { PlanScene, Standings, Tale } from './tale.ts';
@@ -194,16 +194,18 @@ const [up, down] = [
   (n: number) => Math.floor(100 * n + 0.001) / 100,
 ];
 
+type Stillness = Pick<CheckSettings, 'longestStill' | 'little'>;
+
 /** Where nothing begins and nothing is under way for more than `longestStill` seconds. */
 export function stillsIn(
   steps: { begins: number; seconds: number }[],
-  { lands, duration, longestStill }: { lands: number; duration: number; longestStill: number },
+  { lands, duration, longestStill, little }: { lands: number; duration: number } & Stillness,
 ): { from: number; to: number }[] {
   let from = lands;
   return [...steps, { begins: duration, seconds: 0 }].flatMap(({ begins, seconds }) => {
     const gap = { from, to: begins };
     from = Math.max(from, begins + seconds);
-    return gap.to - gap.from > longestStill + LITTLE ? [gap] : [];
+    return gap.to - gap.from > longestStill + little ? [gap] : [];
   });
 }
 
@@ -216,7 +218,7 @@ export function timed(
   { scene, start, duration }: { scene: PlanScene; start: Standings; duration: number },
   { lands, stays }: { lands: number; stays: number },
   look: Look,
-  longestStill: number,
+  { longestStill, little }: Stillness,
 ): Tale['scenes'][number]['steps'] {
   const has = duration - lands;
   function spread(steps: Act[]) {
@@ -240,7 +242,7 @@ export function timed(
   while (
     main in last &&
     steps.length < duration &&
-    stillsIn(made, { lands, duration, longestStill }).length > 0
+    stillsIn(made, { lands, duration, longestStill, little }).length > 0
   ) {
     steps.push({ do: 'act', what: [main], how: happens, reads: happens });
     made = spread(steps);

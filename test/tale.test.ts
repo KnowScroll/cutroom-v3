@@ -22,8 +22,7 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 const look = readLook();
-const { story } = DEFAULTS.reel;
-const { longestStill } = DEFAULTS.checks;
+const limits = limitsFor({ ...DEFAULTS, seconds: 20 });
 const idea = shown('idea') as { facts: string[]; storylines: { name: string }[] };
 const { facts } = idea;
 const plan = (changes: Changes = {}) => changed(shown('cast'), changes) as Plan;
@@ -32,7 +31,6 @@ function wrongIn(changes: Changes): string {
   const made = plan(changes);
   const found = planFaults(made, facts.length);
   if (found.length > 0) return found.join('\n');
-  const limits = limitsFor({ seconds: 20, story, longestStill });
   return planFindings(made, { facts, seconds: 20, look, limits })
     .map(({ exact }) => exact)
     .join('\n');
@@ -195,7 +193,7 @@ function standsRight(made: Tale): void {
     ...made,
     scenes: made.scenes.map((scene, i) => {
       const of = { scene, start: startsOf(made.scenes)[i] ?? {}, duration: scene.duration };
-      return { ...scene, steps: timed(of, spentIn(scene, i === 4, look), look, longestStill) };
+      return { ...scene, steps: timed(of, spentIn(scene, i === 4, look, limits), look, limits) };
     }),
   };
   const script = scriptOf(tale, look);
@@ -282,15 +280,7 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
     onCall: run.addCall,
   });
 
-  const { script, told } = await makeStory({
-    model,
-    run,
-    brief,
-    seconds,
-    look,
-    story,
-    longestStill,
-  });
+  const { script, told } = await makeStory({ model, run, brief, seconds, look, ...DEFAULTS });
   assert.deepEqual(readPlan(path.join(run.dir, 'plan.json')), script);
   assert.deepEqual([script.explanation, script.scenes.map(({ text }) => text)], [mended, lines]);
   const long = script.scenes.reduce((sum, { duration }) => sum + duration, 0);

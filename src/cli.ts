@@ -150,15 +150,9 @@ function checked(
   { given, plan, config, seconds }: ReturnType<typeof asked>,
   script: Script | Tale,
 ) {
-  const { reel, checks } = config;
-  const { longestStill } = checks;
   const findings = isTale(script)
-    ? taleFindings(
-        script,
-        look,
-        limitsFor({ seconds, scenes: reel, story: reel.story, longestStill }),
-      )
-    : findingsOf(script, look);
+    ? taleFindings(script, look, limitsFor({ ...config, seconds }))
+    : findingsOf(script, look, config);
   if (given && plan !== undefined) {
     savePlan(run.dir, given);
     run.addNote(`the script was not made in this run: it is ${path.resolve(plan)}`);
@@ -198,12 +192,10 @@ async function script(args: string[]): Promise<void> {
   say(run.dir);
   noted(run, config);
 
-  const { story } = config.reel;
-  const { longestStill } = config.checks;
+  const { reel, checks } = config;
   const write = async () => {
     if (!model) throw new Error('a given script needs no model');
-    const asked = { brief, seconds, scenes: config.reel, story, longestStill };
-    return makeStory({ model, run, look, ...asked });
+    return makeStory({ model, run, brief, seconds, look, reel, checks });
   };
   const made = given ? { script: given } : await run.timed('plan', write);
   const findings = checked(run, look, what, made.script);
@@ -243,23 +235,22 @@ async function make(args: string[]): Promise<void> {
   say(run.dir);
   noted(run, config);
 
+  const { reel, checks } = config;
   const script =
     given ??
-    (await run.timed('plan', () =>
-      makeScript({ model, run, brief, seconds, look, scenes: config.reel }),
-    ));
+    (await run.timed('plan', () => makeScript({ model, run, brief, seconds, look, reel, checks })));
   checked(run, look, what, script);
   // Both need only the script, so choosing the pieces costs a call and no waiting.
   const [{ stage, returned }, pieces] = await run.timed('drawings and pieces', () =>
     Promise.all([
       drawAll({ model, run, script, look, given: what.drawings }),
-      choosePieces({ model, run, script, settings: config.reel.pieces }),
+      choosePieces({ model, run, script, settings: reel.pieces }),
     ]),
   );
   const stills = resolveLlm(config.steps.scene.model).images
     ? await run.timed('picture the stage', () => pictureScenes({ script, look, stage }))
     : undefined;
-  const { writer, wholeReelMaxTokens: maxTokens, fixes, secondLook } = config.reel;
+  const { writer, wholeReelMaxTokens: maxTokens, fixes, secondLook } = reel;
   const from = { model, run, script, look, stage, pieces, stills };
   /** Version B of design §3, else version A. */
   const { scenes, cards } = await run.timed(writer, () =>
@@ -268,7 +259,6 @@ async function make(args: string[]): Promise<void> {
   say(`pieces.json: a piece for ${String(pieces.size)} of the scenes`);
   say(`scenes/: ${String(scenes.size - cards.size)} of ${String(scenes.size)} scenes written`);
 
-  const { checks } = config;
   const written = { stage, returned, scenes, cards };
   const page = pageFixer({ model, run, script, look, fixes, checks, ...written });
   await run.timed('check and fix', () => page.fix());
@@ -285,7 +275,7 @@ async function make(args: string[]): Promise<void> {
   }
   say(`index.html: ${String(left.length)} errors left, ${String(cards.size)} plain cards`);
 
-  const track = trackFor(script, config.reel.sound, look);
+  const track = trackFor(script, reel.sound, look);
   say(soundSaid(track));
   const { video, notes } = await run.timed('render', () =>
     renderVideo({ dir: run.dir, seconds, checks, track }),

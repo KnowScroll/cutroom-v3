@@ -11,9 +11,6 @@ import { searchByWords, tokenize } from './search.ts';
 /** HyperFrames' pieces as this repo keeps them: THIRD_PARTY.md says which and from where. */
 const LIBRARY = path.resolve(import.meta.dirname, '../blocks');
 
-/** Per scene: the best matches that are offered. */
-const OFFER = 5;
-
 /**
  * Every piece of the catalogue, for the words the search weighs. Only one marked `offered` has its
  * page here (design §6).
@@ -82,7 +79,7 @@ export async function choosePieces(options: {
     }
     // All of them are ranked: the words of one that is not offered still say how rare a word is.
     const found = searchByWords(reads, pieces).filter((row) => isOffered(row, settings));
-    return { scene, reads, rows: found.slice(0, OFFER) };
+    return { scene, reads, rows: found.slice(0, settings.mostOffered) };
   });
 
   const asked = offers.filter(({ rows }) => rows.length > 0);

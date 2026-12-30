@@ -56,7 +56,8 @@
     ],
     "words": 232,
     "formula": 110,
-    "gap": 20
+    "gap": 20,
+    "names": { "gap": 14, "apart": 16, "line": [28, 55] }
   },
   "figures": {
     "ground": 1560,

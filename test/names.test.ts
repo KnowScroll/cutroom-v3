@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { placesFor, type Drawn, type Name } from '../src/names.ts';
+import { readLook } from '../src/page.ts';
+
+const { names: off } = readLook().room;
 
 /** A line from a point, 256 px long unless it is said, at some angle in each moment. */
 const line = (degrees: number[], [x, y] = [540, 900], long = 256): Drawn => ({
@@ -33,7 +36,7 @@ void test('names keep clear of each other, of their parts and of the edges while
   const drawn = [line(still), line(turning), empty];
   const names = [named(0, still), named(1, turning), named(2, still)];
   const lasts = still.map((_, i) => (i === 0 || i === 30 ? 30 : 1));
-  const room = { left: 60, right: 1020, top: 576, bottom: 1274 };
+  const room = { ...off, left: 60, right: 1020, top: 576, bottom: 1274 };
   const places = placesFor(names, drawn, lasts, 6, room, room);
   assert.equal(places.length, 3);
   assert.equal(places[2]?.line, false, 'no line leads to what is not drawn');
@@ -72,7 +75,7 @@ void test('names keep clear of each other, of their parts and of the edges while
 });
 
 void test('a name stays where the scene before has left it, unless that is a bad place now', () => {
-  const room = { left: 60, right: 1020, top: 576, bottom: 1274 };
+  const room = { ...off, left: 60, right: 1020, top: 576, bottom: 1274 };
   const drawn = [line([0])];
   const place = (was: [number, number]) => {
     const name: Name = { ...named(0, [0]), was: { size: [370, 87], name: was, part: [668, 900] } };
@@ -92,7 +95,7 @@ void test('a name with a line to its part is no nearer to the part of another na
     line([-56.3], [480, 815], 180),
   ];
   const names = drawn.map((_, i): Name => ({ ...named(i, [0]), sizes: [[130, 86]] }));
-  const room = { left: 300, right: 760, top: 536, bottom: 900 };
+  const room = { ...off, left: 300, right: 760, top: 536, bottom: 900 };
   const places = placesFor(names, drawn, [30], 6, room, room);
   const offs = places.map(({ size: [width, height], at }) =>
     drawn.map(({ points: [points = []] }) => {

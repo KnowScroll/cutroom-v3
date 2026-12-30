@@ -10,12 +10,15 @@ import type { Look } from './page.ts';
 import { FRAME } from './frame.ts';
 import {
   countFindings,
-  limitsOf,
+  numbersOf,
+  picturesIn,
   pictureFaults,
   pictureFindings,
+  sizeFor,
   storyFaults,
   storyFindings,
   type Finding,
+  type Rules,
 } from './script-check.ts';
 import { SIZES } from './stand.ts';
 import { inOrder, thingsIn } from './states.ts';
@@ -325,30 +328,14 @@ export const worthACall = (found: Finding[]) => {
 /** Of two answers the one with less of it is kept. */
 export const weightOf = (found: Finding[]) =>
   found.reduce((sum, { small }) => sum + (small ? 0.01 : 1), 0);
-/** Findings in one return: a guess. Scripts that went back with 21 and 28 kept nearly all of them. */
-export const MOST_AT_ONCE = 10;
 
 /** What a script is asked for. */
-export interface Asked {
+export interface Asked extends Rules {
   model: Model;
   run: Run;
   brief: string;
   seconds: number;
   look: Look;
-  /** Where one is null or left out, it is worked out from the seconds. */
-  scenes?: { fewestScenes: number | null; mostScenes: number | null };
-}
-
-/** How many scenes a reel may have, and how many sentences its explanation. */
-export function sizeFor({ seconds, scenes }: Pick<Asked, 'seconds' | 'scenes'>) {
-  const between = (n: number) => Math.min(10, Math.max(2, Math.round(n)));
-  const most = scenes?.mostScenes ?? Math.max(between(seconds / 3), scenes?.fewestScenes ?? 0);
-  return {
-    fewest: scenes?.fewestScenes ?? Math.min(between(seconds / 5), most),
-    most,
-    // A scene for each, and one more for the question.
-    sentences: Math.min(6, Math.max(2, most - 1)),
-  };
 }
 
 /** Writes the script in two calls, the story and then its picture, and saves it as plan.json. */
@@ -358,9 +345,13 @@ export async function makeScript(
     told?: string;
   },
 ): Promise<Script> {
-  const { model, run, seconds, look } = options;
-  const size = sizeFor(options);
-  const numbers = { ...FRAME, ...limitsOf(look), seconds, ...size };
+  const { model, run, seconds, look, reel, checks } = options;
+  const size = sizeFor(seconds, reel);
+  const numbers = { ...FRAME, ...numbersOf(look, options), seconds, ...size };
+  const found = (answer: Story) => [
+    ...countFindings(answer, size),
+    ...storyFindings(answer, look, checks),
+  ];
   const brief = `Brief: ${options.brief}${options.told ? `\n\nThe story to tell, its facts checked:\n${options.told}` : ''}`;
   const story = await askJson({
     model,
@@ -371,9 +362,9 @@ export async function makeScript(
     },
     schema: storyShape,
     check: (answer) => storyFaults(answer, seconds),
-    wish: (answer) => worthACall([...countFindings(answer, size), ...storyFindings(answer, look)]),
-    most: MOST_AT_ONCE,
-    weigh: (answer) => weightOf([...countFindings(answer, size), ...storyFindings(answer, look)]),
+    wish: (answer) => worthACall(found(answer)),
+    most: checks.mostAtOnce,
+    weigh: (answer) => weightOf(found(answer)),
     onCheck: run.addCheck,
   });
 
@@ -395,12 +386,15 @@ export async function makeScript(
       `the story has ${String(scenes.length)} scenes, and the picture script has ${String(answer.scenes.length)}: give one for each, in the same order`,
     ];
   };
-  const findings = (answer: Picture) => pictureFindings(settled(answer).script, look);
+  const findings = (answer: Picture) => pictureFindings(settled(answer).script, look, options);
   const picture = await askJson({
     model,
     request: {
       step: 'picture',
-      system: guide('picture', numbers),
+      system: guide('picture', {
+        ...numbers,
+        newPictures: picturesIn(reel.diagram, scenes.length),
+      }),
       messages: [
         {
           role: 'user',
@@ -411,7 +405,7 @@ export async function makeScript(
     schema: pictureShape,
     check: faults,
     wish: (answer) => (faults(answer).length > 0 ? [] : worthACall(findings(answer))),
-    most: MOST_AT_ONCE,
+    most: checks.mostAtOnce,
     weigh: (answer) => weightOf(findings(answer)),
     onCheck: run.addCheck,
   });

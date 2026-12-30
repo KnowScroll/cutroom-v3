@@ -38,6 +38,12 @@ export interface Edges {
   top: number;
   bottom: number;
 }
+/** Where names may stand, and how far from their parts and from each other (src/room.ts). */
+export interface NameRoom extends Edges {
+  gap: number;
+  apart: number;
+  line: Point;
+}
 export interface Place {
   size: Point;
   /** The middle of the name, and the point of its part that it belongs to, at each moment. */
@@ -64,13 +70,13 @@ export function placesFor(
   drawn: Drawn[],
   lasts: number[],
   calm: number,
-  room: Edges,
+  room: NameRoom,
   open: Edges,
 ): Place[] {
-  /** In px: from a part to its name, between two names, and how much further off a name may be. */
-  const [GAP, APART, FURTHER] = [14, 16, [0, 40, 90, 150, 220, 300]];
-  /** From here on a line leads to the part; a name nearer than BESIDE never has one. */
-  const [FAR, BESIDE] = [55, 2 * GAP];
+  const { gap, apart } = room;
+  const [bareBelow, lineAbove] = room.line;
+  /** In px: how much further off a name may be. */
+  const FURTHER = [0, 40, 90, 150, 220, 300];
   /** What a place costs, in px of distance. */
   const COST = {
     /** Lying on its part, or on another name. */
@@ -109,7 +115,7 @@ export function placesFor(
     /** Where the name is at every moment. */
     way?: Point[];
   }
-  // A place is judged whenever something has moved this far, in px: less than GAP / 2 between two.
+  // A place is judged whenever something has moved this far, in px: less than gap / 2 between two.
   const STEP = 3;
   const looked: number[] = [];
   /** For how many frames what is seen at a moment holds. */
@@ -158,7 +164,7 @@ export function placesFor(
     const angle = one.angle + (one.turns ? (name.turns[moment] ?? 0) : 0);
     const [dx, dy] = [Math.cos(angle), Math.sin(angle)];
     const half = one.from ? (drawn[one.from[0]]?.half ?? 0) : 0;
-    const off = (Math.abs(dx) * width + Math.abs(dy) * height) / 2 + half + GAP + one.further;
+    const off = (Math.abs(dx) * width + Math.abs(dy) * height) / 2 + half + gap + one.further;
     return [
       held(x + dx * off, room.left + width / 2, room.right - width / 2),
       held(y + dy * off, room.top + height / 2, room.bottom - height / 2),
@@ -198,7 +204,7 @@ export function placesFor(
         const { points = [], half = 0 } = drawn[thing] ?? {};
         const at = points[moment] ?? [];
         // Once it covers its part, how far is of no matter.
-        for (let k = 0; k < at.length && near >= GAP / 2; k += 2) {
+        for (let k = 0; k < at.length && near >= gap / 2; k += 2) {
           const dx = Math.max(0, Math.abs((at[k] ?? 0) - x) - width);
           const dy = Math.max(0, Math.abs((at[k + 1] ?? 0) - y) - height);
           near = Math.min(near, Math.sqrt(dx * dx + dy * dy) - half);
@@ -206,7 +212,7 @@ export function placesFor(
       }
       return near;
     });
-    const covers = moments.filter((_, i) => (nears[i] ?? 0) < GAP / 2);
+    const covers = moments.filter((_, i) => (nears[i] ?? 0) < gap / 2);
     one.cost = cost(COST.covers, covers);
     // It is taken only if there is no other: what else is wrong with it need not be known.
     if (covers.length > 0) return;
@@ -252,18 +258,18 @@ export function placesFor(
             (!own && Math.hypot(px - wayX, py - wayY) < 30 + half);
         }
       }
-      if (other < near + GAP) mistaken.push(moment);
+      if (other < near + gap) mistaken.push(moment);
       if (any < near) unclear.push(moment);
       if (tangle) tangled.push(moment);
       // Two parts that share a corner can be equally near.
       if (other < near - 1) nearer.push(moment);
       if (near === Infinity) continue;
-      away += frames * Math.max(0, near - GAP);
+      away += frames * Math.max(0, near - gap);
       most = Math.max(most, near);
     }
     const bare = cost(COST.mistaken, mistaken) + cost(COST.unclear, unclear);
     const led = COST.line + cost(COST.mistaken, nearer) + cost(COST.tangled, tangled);
-    one.line = one.leads && (most > FAR || (most > BESIDE && led < bare));
+    one.line = one.leads && (most > lineAbove || (most > bareBelow && led < bare));
     one.cost += (one.line ? led : bare) + (COST.crosses * crosses + away) / timeOf(moments);
     // A line says more when it leads to the middle.
     one.cost += COST.aside * one.aside * (one.line ? 2 : 1);
@@ -345,7 +351,7 @@ export function placesFor(
         const [dx, dy] = from(at, nearest);
         const long = Math.hypot(dx, dy) || 1;
         const under = (Math.abs(dx / long) * size[0] + Math.abs(dy / long) * size[1]) / 2;
-        const further = long - under - (drawn[nearest[0]]?.half ?? 0) - GAP;
+        const further = long - under - (drawn[nearest[0]]?.half ?? 0) - gap;
         add({ size, from: nearest, angle: Math.atan2(dy, dx), turns: false, further });
       }
     }
@@ -417,8 +423,8 @@ export function placesFor(
     const wrong = both.filter((moment) => {
       const [p = [0, 0], q = [0, 0]] = [one.way?.[moment], other.way?.[moment]];
       return (
-        (Math.abs(p[0] - q[0]) < (one.size[0] + other.size[0]) / 2 + APART &&
-          Math.abs(p[1] - q[1]) < (one.size[1] + other.size[1]) / 2 + APART) ||
+        (Math.abs(p[0] - q[0]) < (one.size[0] + other.size[0]) / 2 + apart &&
+          Math.abs(p[1] - q[1]) < (one.size[1] + other.size[1]) / 2 + apart) ||
         (other.line && through(q, partAt(other, moment), p, one.size)) ||
         (one.line && through(p, partAt(one, moment), q, other.size))
       );
@@ -496,8 +502,8 @@ interface Timeline {
 export function placeNames(
   tl: Timeline,
   scenes: { id: string; start: number; duration: number }[],
-  /** Where names may stand, and the frame itself. */
-  frame: Edges & { width: number; height: number; fps: number },
+  /** The room, and the frame itself. */
+  frame: NameRoom & { width: number; height: number; fps: number },
   /** What the page itself changes in form. */
   formed: Element[],
   known: Partial<Record<string, Placed>> = {},
@@ -710,10 +716,9 @@ export function placeNames(
       bottom: formula ? formula.offsetTop : frame.height,
     };
     const room = {
-      left: frame.left,
-      right: frame.right,
-      top: Math.max(open.top, frame.top) + 16,
-      bottom: Math.min(open.bottom, frame.bottom) - 16,
+      ...frame,
+      top: Math.max(open.top, frame.top) + frame.apart,
+      bottom: Math.min(open.bottom, frame.bottom) - frame.apart,
     };
     for (const [k, tag] of tags.entries()) {
       const name = names[k];

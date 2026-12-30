@@ -3,10 +3,11 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { DEFAULTS } from '../src/config.ts';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { readLook } from '../src/page.ts';
-import { findingsOf } from '../src/script-check.ts';
+import { findingsOf, type Rules } from '../src/script-check.ts';
 import { joined, makeScript, readScript, type Picture, type Story } from '../src/script.ts';
 import { sketchScript } from '../src/sketch.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
@@ -27,9 +28,9 @@ function scriptWith(changes: Changes) {
   return readScript(file);
 }
 
-function wrongIn(changes: Changes): string {
+function wrongIn(changes: Changes, rules: Rules = DEFAULTS): string {
   try {
-    return findingsOf(scriptWith(changes), look)
+    return findingsOf(scriptWith(changes), look, rules)
       .map(({ exact }) => exact)
       .join('\n');
   } catch (e) {
@@ -188,11 +189,11 @@ const WRONG: [Changes, RegExp][] = [
   [{ [step(2, 1, 'seconds')]: 0.3 }, /"top" goes 360 px in 0.3 s, and 900 px a second is the most/],
   [
     { 'scenes.1.steps': toAndFro },
-    /s2: it has 6 steps, and 4 is the most[^]*"top" goes there and back more than once[^]*something moves in 5\d% of the reel/,
+    /s2: it has 6 steps, and 4 is the most[^]*"top" turns back 5 times, and 2 is the most[^]*something moves in 5\d% of the reel/,
   ],
   [
     { 'things.5': half, 'scenes.1.first': ['half', 'pin'], 'scenes.2.first': whole },
-    /2 of 3 scenes start another picture \(s2, s3\)/,
+    /2 of 3 scenes start another picture \(s2, s3\), and 1 is the most/,
   ],
   [
     { 'scenes.1.steps': [{ ...slides(1), to: [300, 580] }] },
@@ -260,6 +261,15 @@ const WRONG: [Changes, RegExp][] = [
 void test('the script the writers are shown passes the checks, and each kind of fault in it is named', () => {
   for (const [what, changes] of Object.entries(RIGHT)) assert.equal(wrongIn(changes), '', what);
   for (const [changes, named] of WRONG) assert.match(wrongIn(changes), named);
+  const { reel, checks } = DEFAULTS;
+  const strict: Rules = {
+    reel: { ...reel, mostScenes: 2, diagram: { ...reel.diagram, mostSteps: 1 } },
+    checks: { ...checks, longestStill: 1 },
+  };
+  assert.match(
+    wrongIn({}, strict),
+    /there are 3 scenes: 2 to 2 are[^]*2 steps, and 1 is the most[^]*, and 1 s is the most/,
+  );
 });
 
 void test('story and picture are two calls, each may go back for its form and for what is found, and the better answer stays', async (t) => {
@@ -295,7 +305,7 @@ void test('story and picture are two calls, each may go back for its form and fo
     onCall: run.addCall,
   });
 
-  const made = await makeScript({ model, run, brief: 'x', seconds: 15, look });
+  const made = await makeScript({ model, run, brief: 'x', seconds: 15, look, ...DEFAULTS });
   assert.deepEqual(made, scriptWith(kept));
   assert.deepEqual(readScript(path.join(run.dir, 'plan.json')), made);
   assert.match(requests[1] ?? '', /the scenes are 14 s long together, and the reel is 15 s long/);
