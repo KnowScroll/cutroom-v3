@@ -8,14 +8,15 @@ import { lookAndFix, pageFixer } from './fix.ts';
 import { createRun, openRun, secondsSince, slugify } from './job.ts';
 import { createModels } from './model.ts';
 import { readLook } from './page.ts';
-import { makePlan } from './plan.ts';
+import { makePlan, readPlan, savePlan } from './plan.ts';
+import { writeReel } from './reel.ts';
 import { renderVideo } from './render.ts';
 import { drawStage, writeScenes } from './scene.ts';
 
 const usage = `cutroom: turn a request into a vertical reel
 
 Usage:
-  node src/cli.ts make "<brief>" [--name <slug>] [--seconds 20]
+  node src/cli.ts make "<brief>" [--name <slug>] [--seconds 20] [--plan <plan.json>]
   node src/cli.ts render <run folder>
   node src/cli.ts [--help]
 
@@ -24,6 +25,10 @@ scenes and joins them into index.html, in a run folder under var/runs/. It check
 model look at it, and sends what is wrong back to the writer of that scene. The model looks once
 more at the scenes that this changed, and what a fix made worse goes back once. Then it renders
 the page to out.mp4 and checks the video.
+
+CUTROOM_WRITER=reel has one model call draw the stage and write all scenes; the default, scenes, is
+a call for each. Either way only what is wrong is written again. --plan takes the plan of another run
+instead of making one, so that both can make the same reel.
 
 render makes the video of a run again from its index.html. It calls no model.
 `;
@@ -38,7 +43,11 @@ async function make(args: string[]): Promise<void> {
     parsed = parseArgs({
       args,
       allowPositionals: true,
-      options: { name: { type: 'string' }, seconds: { type: 'string', default: '20' } },
+      options: {
+        name: { type: 'string' },
+        seconds: { type: 'string', default: '20' },
+        plan: { type: 'string' },
+      },
     });
   } catch (e) {
     throw new UsageError(e instanceof Error ? e.message : String(e));
@@ -53,7 +62,8 @@ async function make(args: string[]): Promise<void> {
 
   const config = loadConfig();
   const look = readLook();
-  // Before the run folder: a missing key or a bad model name leaves nothing behind.
+  // Before the run folder: a bad plan, a missing key or a bad model name leaves nothing behind.
+  const given = values.plan === undefined ? undefined : readPlan(values.plan, seconds.data, look);
   const { main, look: eyes } = createModels(
     config,
     (entry) => {
@@ -69,29 +79,50 @@ async function make(args: string[]): Promise<void> {
     brief,
     secondsAsked: seconds.data,
     model: config.model,
+    writer: config.writer,
   });
   const say = (line: string) => process.stdout.write(`${line}\n`);
   say(run.dir);
 
-  const plan = await run.timed('plan', () =>
-    makePlan({ model: main, run, brief, seconds: seconds.data, look }),
-  );
+  if (given) {
+    const { file, gaps } = given;
+    savePlan(run.dir, given.plan);
+    run.addCheck({ step: 'given plan', seconds: 0, ok: gaps.length === 0, findings: gaps });
+    run.addNote(`the plan was not made in this run, and its time is not in it: it is ${file}`);
+  }
+  const plan =
+    given?.plan ??
+    (await run.timed('plan', () =>
+      makePlan({ model: main, run, brief, seconds: seconds.data, look }),
+    ));
   say(`plan.json: "${plan.title}", ${String(plan.scenes.length)} scenes`);
-  // Both need only the plan, so drawing the stage costs a call but little waiting.
-  const [stage, pieces] = await run.timed('stage and pieces', () =>
-    Promise.all([
-      drawStage({ model: main, run, plan, look }),
-      choosePieces({ model: main, run, scenes: plan.scenes }),
-    ]),
-  );
+  const choose = () => choosePieces({ model: main, run, scenes: plan.scenes });
+  /** Version A of design §3. */
+  const sceneByScene = async () => {
+    // Both need only the plan, so drawing the stage costs a call but little waiting.
+    const [stage, pieces] = await run.timed('stage and pieces', () =>
+      Promise.all([drawStage({ model: main, run, plan, look }), choose()]),
+    );
+    const written = await run.timed('scenes', () =>
+      writeScenes({ model: main, run, plan, look, stage, pieces }),
+    );
+    return { stage, pieces, ...written };
+  };
+  /** Version B. */
+  const inOneCall = async () => {
+    const pieces = await run.timed('pieces', choose);
+    const written = await run.timed('reel', () =>
+      writeReel({ model: main, run, plan, look, pieces }),
+    );
+    return { pieces, ...written, among: written.scenes };
+  };
+  const { pieces, ...written } = await (config.writer === 'reel' ? inOneCall() : sceneByScene());
+  const { stage, scenes, cards } = written;
   say(`stage.json: ${String(stage.things.length)} shared things`);
   say(`pieces.json: a piece for ${String(pieces.size)} of the scenes`);
-  const { scenes, cards } = await run.timed('scenes', () =>
-    writeScenes({ model: main, run, plan, look, stage, pieces }),
-  );
   say(`scenes/: ${String(scenes.size - cards.size)} of ${String(scenes.size)} scenes written`);
 
-  const page = pageFixer({ model: main, run, plan, look, stage, scenes, cards });
+  const page = pageFixer({ model: main, run, plan, look, ...written });
   await run.timed('check and fix', () => page.fix());
   await lookAndFix({ model: eyes, page, run, plan, say });
   const found = await run.timed('last check', () => page.check());

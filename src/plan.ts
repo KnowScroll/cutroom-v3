@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { askJson } from './ask.ts';
@@ -302,6 +302,30 @@ export async function makePlan(options: {
     wish: (answer) => gaps(answer, look),
     onCheck: run.addCheck,
   });
-  writeFileSync(path.join(run.dir, 'plan.json'), `${JSON.stringify(plan, null, 2)}\n`);
+  savePlan(run.dir, plan);
   return plan;
+}
+
+export function savePlan(dir: string, plan: Plan): void {
+  writeFileSync(path.join(dir, 'plan.json'), `${JSON.stringify(plan, null, 2)}\n`);
+}
+
+/**
+ * Reads the plan.json of another run, checked as an answer of the model is. `gaps` is what would
+ * have gone back to the model once and is no reason to refuse the plan.
+ */
+export function readPlan(file: string, seconds: number, look: Look) {
+  const refused = (why: string) => new Error(`${file} is no plan for this reel:\n${why}`);
+  let json: unknown;
+  try {
+    json = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    throw refused(e instanceof Error ? e.message : String(e));
+  }
+  const parsed = planShape.safeParse(json);
+  if (!parsed.success) throw refused(z.prettifyError(parsed.error));
+  const plan = parsed.data;
+  const found = findings(plan, seconds);
+  if (found.length > 0) throw refused(found.join('\n'));
+  return { file: path.resolve(file), plan, gaps: gaps(plan, look) };
 }

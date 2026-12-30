@@ -19,6 +19,8 @@ export function sentBack(findings: string[]): Message {
 interface Question<T> {
   model: Model;
   request: ModelRequest;
+  /** An answer that is there already: the model is asked only when it does not fit. */
+  first?: string | undefined;
   schema: z.ZodType<T>;
   /** What the schema cannot say: one sentence per finding. */
   check: (answer: T) => string[];
@@ -40,14 +42,14 @@ export const gaveUp = (e: unknown): e is Error =>
  * could be used.
  */
 export async function ask<T>(options: Question<T> & { read: (text: string) => unknown }) {
-  const { model, request, read, schema, check, wish, onCheck } = options;
+  const { model, request, first, read, schema, check, wish, onCheck } = options;
   const messages: Message[] = [...request.messages];
   let usable: T | undefined;
   for (let again = false; ; again = true) {
     const step: ModelRequest['step'] = again ? `${request.step} again` : request.step;
     let text: string;
     try {
-      ({ text } = await model({ ...request, step, messages }));
+      text = (again ? undefined : first) ?? (await model({ ...request, step, messages })).text;
     } catch (e) {
       if (usable === undefined || !gaveUp(e)) throw e;
       return usable;

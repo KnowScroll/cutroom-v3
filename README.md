@@ -15,6 +15,11 @@ read from left to right: `stage,scene`, `stage=high,scene=low`, `all`, `all,look
 `log.json` keeps the level asked for in each call. A call whose thinking reaches the token limit is
 made once more without thinking, with a note in `log.json`.
 
+`CUTROOM_WRITER=reel` has one call draw the shared stage and write all scenes, instead of a call for
+each (`scenes`, the default); only a scene with something wrong is written again. It thinks when `scene`
+does, and `log.json` says which of the two made a reel. `--plan <plan.json>` makes a reel from the plan of
+another run, so that both can be compared on the same one.
+
 Design: [docs/design.md](docs/design.md). Plan: [docs/plan.md](docs/plan.md). Agent rules:
 [AGENTS.md](AGENTS.md). Third-party material: [THIRD_PARTY.md](THIRD_PARTY.md).
 

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import type { Level } from './config.ts';
+import type { Level, Writer } from './config.ts';
 
 export interface CallEntry {
   step: string;
@@ -58,6 +58,8 @@ export interface RunLog {
   brief: string;
   secondsAsked: number;
   model: string;
+  /** Version A, "scenes", or version B, "reel". */
+  writer: Writer;
   started: string;
   /** From the start to the last thing written here. */
   seconds: number;
@@ -125,6 +127,7 @@ export function createRun(options: {
   brief: string;
   secondsAsked: number;
   model: string;
+  writer?: Writer;
 }): Run {
   const clock = performance.now();
   const started = new Date().toISOString();
@@ -139,6 +142,7 @@ export function createRun(options: {
     brief: options.brief,
     secondsAsked: options.secondsAsked,
     model: options.model,
+    writer: options.writer ?? 'scenes',
     started,
     seconds: 0,
     steps: [],

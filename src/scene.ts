@@ -28,7 +28,7 @@ import {
   wordsFindings,
 } from './picture.ts';
 
-function values(look: Look): Record<string, string | number> {
+export function values(look: Look): Record<string, string | number> {
   const { palette, grounds } = colours(look);
   const list = (all: [string, string][]) =>
     all.map(([name, value]) => `${name} ${value}`).join(', ');
@@ -89,9 +89,11 @@ export async function drawStage(options: {
   run: Run;
   plan: Plan;
   look: Look;
+  /** Its answer, when a call for the whole reel gave it. */
+  first?: string | undefined;
   fix?: { stage: Stage; findings: string[]; scenes: Map<string, SceneCode> };
 }): Promise<Stage> {
-  const { model, run, plan, look, fix } = options;
+  const { model, run, plan, look, first, fix } = options;
   const messages: Message[] = [
     {
       role: 'user',
@@ -126,6 +128,7 @@ export async function drawStage(options: {
       system: guide('stage', values(look)),
       messages,
     },
+    first,
     // Whatever its block is called: what is wrong with the drawing itself is found below.
     read: (text) => ({
       html: unwrapped(fenced(text, 'html|svg|xml') ?? text.replace(/```/g, '')),
@@ -158,7 +161,7 @@ const written = z.object({
 });
 
 /** The parts of a scene's answer. Its first fence is often missing: then the html follows the notes. */
-function partsOfAnswer(text: string): Record<string, string | undefined> {
+export function partsOfAnswer(text: string): Record<string, string | undefined> {
   const [head = ''] = text.split(/```(?:html|svg|xml|css|js|javascript)\b/i);
   const html = fenced(text, 'html|svg|xml') ?? /^[ \t]*<[\s\S]*/m.exec(head)?.[0];
   return {
@@ -187,6 +190,9 @@ export function plainCard(scene: Scene, look: Look): SceneCode {
 /** Told that a thing cannot be seen, a writer draws it once more, on top of what hides it. */
 const ON_STAGE =
   'What is on the stage is drawn already. If it cannot be seen, something of yours lies over it or has faded it: take that away, and do not draw the thing again.';
+
+const BOTH_SIDES =
+  'Both sides of a cut show the same state. Where the plan does not say otherwise, your scene begins with the picture that the scene before leaves and ends with the one that the scene after begins with. What those two draw themselves is not on the page in yours.';
 
 /** The points of the frame that things turn around, as GSAP's svgOrigin, by their ids in a scene. */
 const pivotsIn = (id: string, plan: Plan) =>
@@ -218,8 +224,34 @@ function present(id: string, plan: Plan, stage: Stage): string {
   return `${place}\n\nThe stage on top of it:\n${what.join('\n')}\nIts parts as drawn:\n${partsOf(stageIn(id, plan, stage)).join('\n')}`;
 }
 
-function task(scene: Scene, plan: Plan, look: Look, stage: Stage, piece?: Piece): string {
+/** What the pictures of a reel must agree with. */
+export const explained = ({ explanation, example }: Plan) =>
+  `What the reel explains; no picture says otherwise:\n${explanation.map((one, i) => `${String(i + 1)}. ${one}`).join('\n')}\nIts example: ${example}`;
+
+/** When a scene's main movement starts: in the middle of it. */
+const middleOf = ({ start, duration }: Scene, look: Look) =>
+  show(start + (duration - look.motion.change.seconds) / 2);
+
+/** The code on both sides of a scene, so that one written again still meets it at the cuts. */
+function around(scene: Scene, plan: Plan, scenes: Map<string, SceneCode>): string[] {
+  const place = plan.scenes.indexOf(scene);
+  const sides = Object.entries({ before: place - 1, after: place + 1 }).flatMap(([side, at]) => {
+    const code = scenes.get(plan.scenes[at]?.id ?? '');
+    return code ? [`The scene ${side} yours:\n${code.html}\n${code.js}`] : [];
+  });
+  return sides.length > 0 ? [BOTH_SIDES, ...sides] : [];
+}
+
+/** What is asked of one scene. Without `stage` it leaves out what all scenes have in common. */
+export function task(
+  scene: Scene,
+  plan: Plan,
+  look: Look,
+  stage: Stage | undefined,
+  piece?: Piece,
+): string {
   const { id, start, duration, visual, motion, says, names, formula, apart } = scene;
+  const shown = plan.stage.filter((one) => one.scenes.includes(id));
   const place = plan.scenes.indexOf(scene);
   const before = plan.scenes[place - 1];
   const sentence = plan.explanation[says - 1];
@@ -230,10 +262,12 @@ function task(scene: Scene, plan: Plan, look: Look, stage: Stage, piece?: Piece)
       'It opens the reel: its first frame is what a viewer sees before playing. The words and the main thing are there from the start; neither arrives.',
     place === plan.scenes.length - 1 &&
       'It ends the reel: everything has landed well before the end, and the words can be read.',
-    `What the reel explains; no picture says otherwise:\n${plan.explanation.map((one, i) => `${String(i + 1)}. ${one}`).join('\n')}\nIts example: ${plan.example}`,
-    before && `The scene before yours ended after this: ${before.motion}`,
+    stage && explained(plan),
+    stage && before && `The scene before yours ended after this: ${before.motion}`,
     `${sentence ? `Your scene lets the viewer see sentence ${String(says)}: ${sentence}\n` : ''}The whole picture: ${visual}\nWhat moves in it: ${motion}`,
-    `Of that picture this is on the page already. Your html has none of it, only what is missing.\n${present(id, plan, stage)}`,
+    stage
+      ? `Of that picture this is on the page already. Your html has none of it, only what is missing.\n${present(id, plan, stage)}`
+      : `Its main movement starts at ${middleOf(scene, look)} s.\nOf the stage it has ${shown.map((one) => `#${id}-${one.id}`).join(', ') || 'nothing'}.`,
     words ? `Its words:\n${words}` : 'It has no words.',
     names.length > 0
       ? `Its names, and what each stands beside:\n${names.map(({ text, beside }) => `"${text}": ${beside}`).join('\n')}`
@@ -260,11 +294,19 @@ export async function writeScene(options: {
   look: Look;
   stage: Stage;
   piece?: Piece | undefined;
+  /** Its answer, when a call for the whole reel gave it. */
+  first?: string | undefined;
+  /** Where one call wrote the whole reel: its scenes. The writer is told how those beside this one are. */
+  among?: Map<string, SceneCode> | undefined;
   fix?: { code: SceneCode; findings: string[] };
 }): Promise<SceneCode> {
-  const { model, run, scene, plan, look, stage, piece, fix } = options;
+  const { model, run, scene, plan, look, stage, piece, first, among, fix } = options;
   const { id } = scene;
-  const messages: Message[] = [{ role: 'user', content: task(scene, plan, look, stage, piece) }];
+  const asked = [
+    task(scene, plan, look, stage, piece),
+    ...(among ? around(scene, plan, among) : []),
+  ];
+  const messages: Message[] = [{ role: 'user', content: asked.join('\n\n') }];
   if (fix) {
     const { notes, html, css, js } = fix.code;
     const blocks = Object.entries({ html, css, js }).map(
@@ -283,10 +325,11 @@ export async function writeScene(options: {
         id,
         start: show(scene.start),
         end: show(scene.start + scene.duration),
-        middle: show(scene.start + (scene.duration - look.motion.change.seconds) / 2),
+        middle: middleOf(scene, look),
       }),
       messages,
     },
+    first,
     read: (text) => {
       const { html, css = '', js, ...rest } = partsOfAnswer(text);
       // What is missing is the schema's to tell.
@@ -319,15 +362,19 @@ export async function writeScenes(options: {
   look: Look;
   stage: Stage;
   pieces: Map<string, Piece>;
+  /** The answers that a call for the whole reel gave, by scene id. */
+  answers?: Record<string, string>;
+  among?: Map<string, SceneCode>;
 }): Promise<{ scenes: Map<string, SceneCode>; cards: Set<string> }> {
-  const { run, plan, look, pieces } = options;
+  const { run, plan, look, pieces, answers } = options;
   const scenes = new Map<string, SceneCode>();
   const failed = new Map<string, string>();
   await Promise.all(
     plan.scenes.map(async (scene) => {
       const { id } = scene;
       try {
-        scenes.set(id, await writeScene({ ...options, scene, piece: pieces.get(id) }));
+        const own = { scene, piece: pieces.get(id), first: answers?.[id] };
+        scenes.set(id, await writeScene({ ...options, ...own }));
         run.setEnd(id, 'as written');
       } catch (e) {
         if (!gaveUp(e)) throw e;

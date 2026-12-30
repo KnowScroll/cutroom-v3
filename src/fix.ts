@@ -56,6 +56,8 @@ export function pageFixer(options: {
   stage: Stage;
   /** The scenes as they were written; the fixer keeps this up to date. */
   scenes: Map<string, SceneCode>;
+  /** The same as `scenes` where one call wrote the whole reel: see `writeScene`. */
+  among?: Map<string, SceneCode>;
   /** The scenes that are plain cards: they are not sent back. */
   cards: Set<string>;
   /** For tests only: another HyperFrames CLI. */

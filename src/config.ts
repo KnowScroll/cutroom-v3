@@ -54,12 +54,17 @@ const thinking = z
     return levels;
   });
 
+/** Who writes the scenes: a call for each of them, or one call for the whole reel (design §3). */
+const WRITERS = ['scenes', 'reel'] as const;
+export type Writer = (typeof WRITERS)[number];
+
 const settings = z.object({
   CUTROOM_ENV_FILE: z.string().min(1).optional(),
   CUTROOM_VAR: z.string().min(1).default('var'),
   CUTROOM_LLM_MODEL: z.string().min(1).default(DEFAULT_MODEL),
   CUTROOM_LOOK_MODEL: z.string().min(1).optional(),
   CUTROOM_THINKING: thinking,
+  CUTROOM_WRITER: z.enum(WRITERS).default('scenes'),
   // Calls in flight per service; MiniMax never gets more than 4, whatever this says.
   CUTROOM_CONCURRENCY: z.coerce.number().int().min(1).default(4),
 });
@@ -71,6 +76,7 @@ export interface Config {
   /** The look step's model; it reads pictures. */
   lookModel: string;
   thinking: Thinking;
+  writer: Writer;
   maxInFlight: number;
 }
 
@@ -92,6 +98,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     model: s.CUTROOM_LLM_MODEL,
     lookModel,
     thinking: s.CUTROOM_THINKING,
+    writer: s.CUTROOM_WRITER,
     maxInFlight: s.CUTROOM_CONCURRENCY,
   };
 }

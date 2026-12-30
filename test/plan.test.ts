@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { readLook } from '../src/page.ts';
-import { makePlan } from '../src/plan.ts';
+import { makePlan, readPlan } from '../src/plan.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-'));
@@ -76,6 +76,17 @@ void test('a plan whose times do not add up goes back once, then fails the run',
   assert.match(requests[1] ?? '', /s3 ends at 9 s, but the reel is 10 s long/);
   const log = readFileSync(path.join(run.dir, 'log.json'), 'utf8');
   assert.match(log, /s3 ends at 11 s, but the reel is 10 s long/);
+});
+
+void test('the plan of another run is read, and refused where it does not fit this reel', () => {
+  const file = path.join(dir, 'given.json');
+  const given = planOf([5, 5]);
+  writeFileSync(file, JSON.stringify(given));
+  assert.deepEqual(readPlan(file, 10, readLook()), { file, plan: given, gaps: [] });
+  assert.throws(
+    () => readPlan(file, 20, readLook()),
+    /given\.json is no plan for this reel:\ns2 ends at 10 s, but the reel is 20 s long$/,
+  );
 });
 
 void test('a plan that leaves out a step or a strip of the frame goes back once, and is not lost', async (t) => {

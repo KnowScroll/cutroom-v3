@@ -71,6 +71,17 @@ Implementation details (the coder may change them, the rules above stay):
 - The page contract and hard rules start from `BUILD_SYSTEM` in `docs/research/owner-runs/make-reel.mjs`, which is proven on two runs.
 - Look frames are taken per scene at its hold (for example 60% through and just before its end), not at fixed intervals: fixed-interval stills landed mid-entrance in the owner's runs.
 
+### Version B: one call writes the whole reel
+
+`CUTROOM_WRITER=reel` (§9) has one model call draw the stage and write all scenes; the other steps are those of version A, and the owner can compare the two on one plan (`make --plan <plan.json>`).
+
+- The one call draws the stage and writes every scene, one after another, as HyperFrames has one agent do for a film of up to about six short scenes (`skills/general-video/SKILL.md` §5). Its writer knows how each scene leaves the picture, so both sides of a cut can show the same state: one drawing that grows. That is what version B is for.
+- The answer comes in parts, `## stage`, `## s1` and so on, each in the form that a call of its own gives in version A. Every part is read, refused, checked, looked at and fixed as there, and one that is wrong or missing is written again alone, never the whole.
+- The run folder keeps the one call's answer as it came in `reel.txt`, since every fix writes over `scenes/<id>.json`. An answer that goes back whole is under `refused/`, and `reel.txt` has the one after it.
+- Only here a scene's writer sees other scenes: one that is written again is told the code of those beside it.
+- `guide/reel.md` has what is told only here. The rules for the stage and for a scene are the same files as in version A (`guide/stage-rules.md`, `guide/scene-rules.md`).
+- The call may take 128,000 tokens, its thinking included; every other call 64,000. When it fails for good the run ends. It never goes on as version A.
+
 ## 4. Falling back, in order **[D]**
 
 1. Version A.
@@ -144,6 +155,7 @@ A look file holds numbers only: palette, type sizes and weights, line widths, co
 - One model setting drives every step (D21). All three services speak the Anthropic Messages format, streamed, so there is one client. The picker, the price table, the headers and the error reading are taken from cutroom-v2's `engine/llm.mjs` and `engine/llm.d.mts`. Read them from the working tree of `C:\Users\XZNON\cutroom-v2-dev` (its Claude support is not yet on `origin/dev`); never write there.
 - The look step needs a model that reads pictures. `CUTROOM_LOOK_MODEL` names it; unset, it is the main model. A model that cannot read pictures is refused for that step at start, not at the first look.
 - (owner, 2026-12-29) Thinking is a setting for each step, off by default: `CUTROOM_THINKING` names the steps that think (`plan`, `choose`, `stage`, `scene`, `fix`, `look` or `all`), each with a level where the model has levels, such as `stage=high,scene` or `all,look=off`. An unknown step or level is refused at start.
+- `CUTROOM_WRITER` says who writes the scenes: `scenes` (default), a call for each, or `reel`, one call for all (version B, §3). The run log records it. The one call is logged as `scene all`, so it thinks when `scene` does.
 - The limit of calls in flight is per service: 4 for MiniMax (it answers 429 near 10); settable for the others.
 - The run log records the model, and cost from the response where it reports one, else from the price table.
 - The build session makes its real runs on MiniMax-M3 only (HANDOFF §2). Other models are built and tested with the fake server; running them for real is the owner's to start.
