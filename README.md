@@ -11,8 +11,7 @@ the scenes that were changed, and one that a fix made worse goes back once.
 `CUTROOM_LLM_MODEL` names the model (unset: `MiniMax-M3`), and the name picks the service and the key
 read from the file that `CUTROOM_ENV_FILE` names: `MINIMAX_API_KEY`; `OPENROUTER_API_KEY` for a name with
 `/`; `ANTHROPIC_API_KEY` for `claude-`; `COMMANDCODE_API_KEY` for `commandcode:`, as in
-`commandcode:deepseek/deepseek-v4.1-flash`. That one is not yet trusted with pictures, so with it
-`CUTROOM_LOOK_MODEL` has to name another model.
+`commandcode:deepseek/deepseek-v4.1-flash`.
 
 The model does not think before it answers. `CUTROOM_THINKING` turns that on for the steps it names,
 read from left to right: `stage,scene`, `stage=high,scene=low`, `all`, `all,look=off`. The steps are

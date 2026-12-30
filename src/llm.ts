@@ -33,8 +33,8 @@ export const MODELS: Readonly<Record<string, Entry>> = {
   'claude-sonnet-5-6': { in: 2, cached: 0.1, out: 10, images: true },
   // DeepSeek's peak price (01-04 and 06-10 UTC on weekdays), twice the other hours'. With
   // x-cmd-zdr a dearer provider may serve the call (commandcode.ai/docs/resources/zdr).
-  // No picture has been read through Command Code yet.
-  'commandcode:deepseek/deepseek-v4.1-flash': { in: 0.3, cached: 0.006, out: 1.2, images: false },
+  // A still of 540 by 960 px was read rightly through Command Code (2026-12-30).
+  'commandcode:deepseek/deepseek-v4.1-flash': { in: 0.3, cached: 0.006, out: 1.2, images: true },
 };
 
 const SERVICES = {

@@ -212,7 +212,7 @@ void test('a model name gives its address, key name and auth header; an unknown 
     });
   }
   assert.throws(() => loadConfig({ CUTROOM_LLM_MODEL: 'gpt-9' }), /unknown model "gpt-9"/);
-  assert.throws(() => loadConfig({ CUTROOM_LLM_MODEL: COMMANDCODE }), /reads pictures/);
+  assert.equal(loadConfig({ CUTROOM_LLM_MODEL: COMMANDCODE }).lookModel, COMMANDCODE);
 });
 
 void test('CUTROOM_THINKING gives each step its level; an unknown step or level is refused', () => {

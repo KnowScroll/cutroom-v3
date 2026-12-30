@@ -160,7 +160,7 @@ A look file holds numbers only: palette, type sizes and weights, line widths, co
 
 ## 9. Models and paid services
 
-- One model setting drives every step (D21). All three services speak the Anthropic Messages format, streamed, so there is one client. The picker, the price table, the headers and the error reading are taken from cutroom-v2's `engine/llm.mjs` and `engine/llm.d.mts`. Read them from the working tree of `C:\Users\XZNON\cutroom-v2-dev` (its Claude support is not yet on `origin/dev`); never write there.
+- One model setting drives every step (D21). All four services speak the Anthropic Messages format, streamed, so there is one client. The picker, the price table, the headers and the error reading are taken from cutroom-v2's `engine/llm.mjs` and `engine/llm.d.mts`. Read them from the working tree of `C:\Users\XZNON\cutroom-v2-dev` (its Claude support is not yet on `origin/dev`); never write there.
 - The look step needs a model that reads pictures. `CUTROOM_LOOK_MODEL` names it; unset, it is the main model. A model that cannot read pictures is refused for that step at start, not at the first look.
 - (owner, 2026-12-29) Thinking is a setting for each step, off by default: `CUTROOM_THINKING` names the steps that think (`plan`, `choose`, `stage`, `scene`, `fix`, `look` or `all`), each with a level where the model has levels, such as `stage=high,scene` or `all,look=off`. An unknown step or level is refused at start.
 - `CUTROOM_WRITER` says who writes the scenes: `scenes` (default), a call for each, or `reel`, one call for all (version B, §3). The run log records it. The one call is logged as `scene all`, so it thinks when `scene` does.
