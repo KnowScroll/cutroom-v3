@@ -3,6 +3,7 @@ import {
   actsOf,
   clearOf,
   floorOf,
+  offeredDeeds,
   restSeconds,
   secondsOf,
   type Act,
@@ -13,7 +14,8 @@ import {
 } from './acting.ts';
 import { viewAt, type Camera } from './camera.ts';
 import type { Box } from './follow.ts';
-import { show } from './frame.ts';
+import { countCalls, countedIn, isNumber } from './count.ts';
+import { FPS, show } from './frame.ts';
 import { suffix } from './moods.ts';
 import { written } from './moves.ts';
 import { fitted, inMood, type Drawing, type Look, type Mood, type Stage } from './page.ts';
@@ -190,6 +192,7 @@ export function actedOut(
     ].join(', or ');
     return `${call} at ${show(at)} s: it takes ${show(takes, 2)} s${why}, and the scene ends at ${show(end)} s: ${instead}`;
   };
+  const counts: string[] = [];
   const all = actors.map((one, nth) => {
     const { name: id } = one;
     /** Points all along a thing when his hand gets there, in his px. */
@@ -198,7 +201,15 @@ export function actedOut(
       if (!then.things.has(thing) || !then.seen.has(thing)) return [];
       const { mood, pose } = standing(then, thing);
       const drawn = fitted(inMood(drawingOf(stage, thing), mood), boxed(thing));
-      return pointsIn(drawn).map((point) => from(poseIn(then, id), put(pose, point)));
+      const [[x, y], [wide, high]] = [boxed(thing).middle, boxed(thing).size];
+      // A number has no lines: its corners.
+      const corners = [-0.5, 0.5].flatMap((a) =>
+        [-0.5, 0.5].map((b): Place => [x + a * wide, y + b * high]),
+      );
+      const lines = pointsIn(drawn);
+      return (lines.length > 0 ? lines : corners).map((point) =>
+        from(poseIn(then, id), put(pose, point)),
+      );
     };
     const own = deeds.filter(({ target }) => target === one.id);
     // Somebody who is in the next picture too, or is carried into it, is there as he is drawn.
@@ -221,7 +232,15 @@ export function actedOut(
       if (!('what' in step) || !step.what.includes(id)) continue;
       const at = start + step.at;
       // Before what is written for that second: that then goes on from the new mood.
-      if (step.do === 'become' && step.seconds > 0) acts.unshift({ at, mood: step.mood });
+      if (step.do === 'become' && step.seconds > 0) {
+        const { thing, mood = '' } = standing(soon(step.at), id);
+        if (isNumber(thing) && 'moods' in thing) {
+          const [was, is] = [thing.moods?.[mood] ?? '', thing.moods?.[step.mood] ?? ''];
+          const shown = countedIn(was, is, step.seconds, look.motion.count.ease);
+          counts.push(countCalls(one.id, step.mood, shown, at));
+          acts.push({ at: at + (shown.length - 1) / FPS, deed: look.motion.count.lands });
+        } else acts.unshift({ at, mood: step.mood });
+      }
       if (step.do !== 'act') continue;
       const isThen = (second: number) =>
         second > at - step.seconds / 2 && second < start + endOf(step) + step.seconds / 2;
@@ -265,10 +284,7 @@ export function actedOut(
       .flatMap(({ sets }) => sets)
       .map(([target, vars]) => `gsap.set("#${target}", ${JSON.stringify(vars)});`)
       .join('\n'),
-    calls: all
-      .flatMap(({ calls }) => calls)
-      .map(written)
-      .join('\n'),
+    calls: [...all.flatMap(({ calls }) => calls).map(written), ...counts].join('\n'),
     findings,
   };
 }
@@ -280,7 +296,7 @@ function actOf(
   outline: (thing: string, at: number) => Place[],
   look: Look,
 ): Act | string {
-  const { deeds, take, blink } = look.motion.acting;
+  const deeds = new Map(offeredDeeds(look));
   const has = [...body.keys()];
   const listed = has.length > 0 ? `it has ${has.join(', ')}` : 'it is all one piece';
   if (deed === 'rest') return { at, rest: true };
@@ -304,10 +320,9 @@ function actOf(
     if (isOwn) return { at, reach: about };
     return to ? { at, reach: to } : `${call} needs what the hand goes to`;
   }
-  const moves = deeds[deed];
-  if (!moves || deed === take.deed || deed === blink.deed) {
-    const known = Object.keys(deeds).filter((one) => one !== take.deed && one !== blink.deed);
-    return `${call}: there is no such deed, only ${[...known, 'pose', 'reach', 'rest'].join(', ')}; for any other write calls on the parts`;
+  const moves = deeds.get(deed);
+  if (!moves) {
+    return `${call}: there is no such deed, only ${[...deeds.keys(), 'pose', 'reach', 'rest'].join(', ')}; for any other write calls on the parts`;
   }
   const lacks = moves.find(({ of }) => of !== undefined && !has.includes(of))?.of;
   return lacks ? `${call} needs a part "${lacks}", ${listed}` : { at, deed, to };

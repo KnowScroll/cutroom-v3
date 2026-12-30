@@ -7,7 +7,7 @@ You get the `cast`, the `place` with its spots, what `happens` in the scene, the
    - `come`: it was not there. `at` is its spot, or somebody who then holds it, and `mood` the one it has. `from` says where it comes from: `left`, `right`, `above`, `below`, or somebody out of whom it grows.
    - `go`: to another spot, or into the hands of somebody, `at`. What it holds goes along.
    - `leave`: with `to`, like `from`. What it holds goes along.
-   - `become`: another `mood`. That is how somebody takes something, so what causes it comes before it.
+   - `become`: another `mood`. That is how somebody takes something, so what causes it comes before it. A number counts to it, while what it counts is seen to grow.
    - `act`: a deed in `how`, which ends as it began: which part does what (head, eyes, mouth, one arm, both, the whole body), what it touches and where the eyes look. Whoever holds something keeps it in the hand.
    - `push`: the camera goes near to somebody who is there, `to`, and stays there. `pull`: it shows the whole again. `shake`: a jolt from what the step before has done.
 3. The steps lead exactly from `start` to `last`: who is only in `last` comes, who is only in `start` leaves, and nobody is anywhere else or in another mood than his steps say.

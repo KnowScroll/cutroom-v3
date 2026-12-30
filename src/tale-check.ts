@@ -17,6 +17,7 @@ import {
 } from './stand.ts';
 import type { Plan, PlanScene, Standings } from './tale.ts';
 import { landsAt, rarest, slideBetween, whyNot } from './ways.ts';
+import { hasNumber, isSaid } from './count.ts';
 
 /** What a story is held to: src/config.ts has the reason of each number. */
 export interface Limits extends StorySettings, CheckSettings {
@@ -95,8 +96,47 @@ function stepFaults(plan: Plan, scene: PlanScene, start: Standings): string[] {
   return found;
 }
 
+/** What a number of the cast shows and no fact says: with that, a story does not go on. */
+function numberFaults({ cast, scenes }: Plan, starts: Standings[], facts: string[]): string[] {
+  const moments = scenes.flatMap((scene, i) => [
+    starts[i] ?? {},
+    ...throughOf(scene, starts[i] ?? {}),
+  ]);
+  const wayOut = 'write it as the fact has it, or leave the number out of the cast';
+  return cast.flatMap((member) => {
+    if (member.size !== 'number') return [];
+    const { id, look, moods } = member;
+    const all = Object.values(moods ?? {});
+    const bare = all.length > 0 ? all.filter((one) => !hasNumber(one)) : [''];
+    // Its unit may be the first of the words below it.
+    const free = all.filter((one) => !isSaid(`${one} ${look}`, facts, true));
+    const left = namesOf(member).flatMap((name) => {
+      const mood = moments.findLast((then) => name in then)?.[name]?.mood ?? '';
+      return moods?.[mood] ?? [];
+    });
+    const begun = left.filter(
+      (one) => !free.includes(one) && !isSaid(`${one} ${look}`, facts, false),
+    );
+    return [
+      ...(bare.length > 0
+        ? [
+            `"${id}" is a number: each of its moods is what it then shows, in figures, such as "0" and "12,500"`,
+          ]
+        : []),
+      ...(free.length > 0
+        ? [`"${id}" shows ${named(free)} over "${look}", and no fact has that number: ${wayOut}`]
+        : []),
+      ...(begun.length > 0
+        ? [
+            `"${id}" shows ${named(begun)} when it is seen last, and no fact has that number: ${wayOut}`,
+          ]
+        : []),
+    ];
+  });
+}
+
 /** What is named and is not there, or named twice: as long as there is any, nobody can be placed. */
-export function planFaults(plan: Plan, facts: number): string[] {
+export function planFaults(plan: Plan, facts: string[]): string[] {
   const { cast, places, scenes } = plan;
   const found: string[] = [];
   const once = (names: string[], what: string) => {
@@ -110,6 +150,7 @@ export function planFaults(plan: Plan, facts: number): string[] {
     'two places, or a place and one of the cast, have this name',
   );
   const starts = startsOf(scenes);
+  found.push(...numberFaults(plan, starts, facts));
   for (const [i, scene] of scenes.entries()) {
     const id = `s${String(i + 1)}`;
     const say = (what: string) => found.push(`${id}: ${what}`);
@@ -118,7 +159,9 @@ export function planFaults(plan: Plan, facts: number): string[] {
       say(`"${scene.in}" is none of the places`);
       continue;
     }
-    if (scene.says > facts) say(`says fact ${String(scene.says)}, and there are ${String(facts)}`);
+    if (scene.says > facts.length) {
+      say(`says fact ${String(scene.says)}, and there are ${String(facts.length)}`);
+    }
     const before = scenes[i - 1];
     if (!scene.first && !before) say('the first scene needs "first": who is seen at its beginning');
     if (!scene.first && before && before.in !== scene.in) {
@@ -224,14 +267,20 @@ export function sceneFindings(
 export function paceFindings(
   scene: PlanScene & { duration: number; steps: { begins: number; seconds: number }[] },
   start: Standings,
-  { i, isLast, look, limits }: { i: number; isLast: boolean; look: Look; limits: Limits },
+  {
+    i,
+    isLast,
+    look,
+    limits,
+    cast,
+  }: { i: number; isLast: boolean; look: Look; limits: Limits } & Pick<Plan, 'cast'>,
 ): Finding[] {
   const { found, say } = listOf();
   const id = `s${String(i + 1)}`;
   const { duration, steps } = scene;
   const { longestStill, little } = limits;
   const { lands, stays } = spentIn(scene, isLast, look, limits);
-  const needs = lands + pacedBy(scene, start, look).over + stays;
+  const needs = lands + pacedBy(scene, start, look, { cast }).over + stays;
   const tenth = (n: number) => String(Math.round(10 * n) / 10);
   if (needs > duration + little) {
     const exact = `its steps need ${tenth(needs)} s, and it has ${tenth(duration)}: leave out what one understands without it`;
@@ -384,7 +433,7 @@ export function secondsFor(
   const needs = plan.scenes.map((scene, i) => {
     const count = words?.[i]?.trim().split(/\s+/).length ?? wordsALine;
     const { lands, stays } = spentIn(scene, i === plan.scenes.length - 1, look, limits);
-    const { over } = pacedBy(scene, starts[i] ?? {}, look);
+    const { over } = pacedBy(scene, starts[i] ?? {}, look, plan);
     return lands + Math.max(toRead + aWord * count, over + stays);
   });
   const all = needs.reduce((sum, one) => sum + one, 0);

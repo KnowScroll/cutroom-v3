@@ -23,6 +23,7 @@ import {
 import { keptInside, sorted, suffix } from './moods.ts';
 import { coloursOf, strokesOf } from './paint.ts';
 import { attribute, boundsOf } from './outline.ts';
+import { drawnNumber, isNumber } from './count.ts';
 import { boundsIn, chain, drawingFindings, listed, looseJoints } from './picture.ts';
 import { readMarkup, valuesOf } from './refusals.ts';
 import { explained, values } from './scene.ts';
@@ -46,6 +47,8 @@ export interface Subject {
   isPlace?: boolean;
   /** Where the ground of such a place begins, from the top down. */
   ground?: number | undefined;
+  /** The page writes it: no model draws it. */
+  isNumber?: boolean;
   /** What is different in each of its moods, by their names: one file has them all. */
   moods?: Record<string, string> | undefined;
 }
@@ -67,7 +70,7 @@ export function subjectsOf(script: Script, { drawing }: Look): Subject[] {
     const size = box.size.map((one) => Math.max(1, Math.round(one))) as Place;
     const all = thing.kind === 'object' ? Object.entries(thing.moods ?? {}) : [];
     const moods = all.length > 0 ? Object.fromEntries(all.slice(0, drawing.moods)) : undefined;
-    return [{ id, look, size, moods }];
+    return [{ id, look, size, moods, isNumber: isNumber(thing) }];
   });
   const all = [...places, ...objects];
   const originals = originalsOf(script);
@@ -677,6 +680,10 @@ export async function drawStage(options: {
   const drawings = new Map<string, Drawing>();
   const firsts = subjects.filter((one) => drawnFor(one, subjects) === one);
   for (const subject of firsts) {
+    if (subject.isNumber) {
+      drawings.set(subject.id, drawnNumber(subject, look));
+      continue;
+    }
     const same = (given?.drawings ?? []).filter((one) => !one.plain && looksLike(one, subject));
     const before = same.find(({ id }) => id === subject.id) ?? same[0];
     const file = before && renamed(before.file, before.id, subject.id);

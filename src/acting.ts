@@ -333,6 +333,12 @@ interface Span {
 /** How somebody gets a thing or gives it away: the thing goes as his arm does. */
 const GIVEN = 'power2.inOut';
 
+/** The deeds that a scene's writer may call: the page does the others by itself. */
+export function offeredDeeds({ motion: { acting, count } }: Look) {
+  const own = [acting.take.deed, acting.blink.deed, count.lands];
+  return Object.entries(acting.deeds).filter(([deed]) => !own.includes(deed));
+}
+
 /** How long some moves of a deed take. */
 export const lastsIn = (moves: { at: number; seconds: number }[] = []) =>
   Math.max(0, ...moves.map(({ at, seconds }) => at + seconds));

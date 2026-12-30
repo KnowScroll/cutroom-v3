@@ -1,6 +1,7 @@
 import { gaveUp, RefusedError } from './ask.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
 import { DEFAULTS, type CheckSettings, type ReelSettings } from './config.ts';
+import { isNumber } from './count.ts';
 import {
   BACKDROP,
   drawingIn,
@@ -118,7 +119,9 @@ export function pageFixer(options: {
   };
   let { stage } = options;
   const states = statesOf(script);
-  const subjects = subjectsOf(script, look);
+  const everyone = subjectsOf(script, look);
+  // What the page writes itself never goes to one who draws.
+  const subjects = everyone.filter((one) => !one.isNumber);
   const drawings = subjects.map(({ id }) => id);
   /** Whose drawing each shows: that of the first of those that look the same. */
   const first = new Map(subjects.map((one) => [one.id, drawnFor(one, subjects).id]));
@@ -278,7 +281,7 @@ export function pageFixer(options: {
   function sentTo(problems: LookFinding[]): LookFinding[] {
     const shown = followed(script, look);
     return problems.flatMap((one) => {
-      if (!drawings.includes(one.scene)) return [one];
+      if (!everyone.some(({ id }) => id === one.scene)) return [one];
       const showing = script.scenes.flatMap(({ id, in: place = BACKDROP }, i) => {
         const has = [place, ...(shown[i]?.things.map(({ drawing }) => drawing) ?? [])];
         const code = scenes.get(id);
@@ -469,7 +472,9 @@ export async function lookAndFix(options: {
   say(`look: ${String(first.problems.length)} problems`);
   // No writer of a scene can mend these, and the reel does not wait for another script. What is made
   // of points the page draws, as the script says.
-  const byPage = script.things.filter(({ kind }) => kind !== 'object').map(({ id }) => id);
+  const byPage = script.things
+    .filter((one) => one.kind !== 'object' || isNumber(one))
+    .map(({ id }) => id);
   for (const { scene, problem } of first.problems) {
     if (scene === SCRIPT) say(`what the script itself does not show: ${problem}`);
     if (byPage.includes(scene)) say(`what nobody is asked to change, ${scene}: ${problem}`);

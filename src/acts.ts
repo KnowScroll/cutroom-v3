@@ -5,9 +5,9 @@ import { withBack } from './camera.ts';
 import type { CheckSettings } from './config.ts';
 import type { Look } from './page.ts';
 import type { Place, Script, Step } from './script.ts';
-import { groundOf, namesOf, startsOf, stillsOf, type Stand } from './stand.ts';
+import { groundOf, memberOf, namesOf, startsOf, stillsOf, type Stand } from './stand.ts';
 import { distance, endOf, half } from './states.ts';
-import type { PlanScene, Standings, Tale } from './tale.ts';
+import type { Plan, PlanScene, Standings, Tale } from './tale.ts';
 
 export const text = z.string().min(1);
 /** "wall clock" is taken as "wall-clock": a space is not worth a call. */
@@ -132,8 +132,13 @@ function touchedBy(step: Act, there: Standings): string[] {
  * waits until it is over; so does all that is about somebody of an earlier step; and after every
  * deed there is time to take it in.
  */
-export function pacedBy(scene: PlanScene, start: Standings, { motion }: Look) {
-  const { acts, arrive, travel, leave } = motion;
+export function pacedBy(
+  scene: PlanScene,
+  start: Standings,
+  { motion }: Look,
+  cast: Pick<Plan, 'cast'>,
+) {
+  const { acts, arrive, travel, leave, count } = motion;
   const long = {
     ...{ come: arrive.seconds, go: travel.seconds, leave: leave.seconds },
     ...{ become: acts.become, act: acts.act, shake: acts.shake },
@@ -155,7 +160,9 @@ export function pacedBy(scene: PlanScene, start: Standings, { motion }: Look) {
     const what = whoIn(step);
     // A new picture whose first step is a `push` begins near.
     const isNear = i === 0 && step.do === 'push' && scene.first;
-    const seconds = isNear ? 0 : long[step.do] * (scene.biggest ? acts.slower : 1);
+    const counts = step.do === 'become' && what.some((id) => memberOf(cast, id)?.size === 'number');
+    const slow = long[step.do] * (scene.biggest ? acts.slower : 1);
+    const seconds = isNear ? 0 : counts ? count.seconds : slow;
     if (step.when !== 'with') first = i;
     let at = 0;
     if (before && last) {
@@ -217,14 +224,19 @@ export function stillsIn(
  * than `longestStill` seconds, its main one does something once more.
  */
 export function timed(
-  { scene, start, duration }: { scene: PlanScene; start: Standings; duration: number },
+  {
+    scene,
+    start,
+    duration,
+    cast,
+  }: { scene: PlanScene; start: Standings; duration: number } & Pick<Plan, 'cast'>,
   { lands, stays }: { lands: number; stays: number },
   look: Look,
   { longestStill, little }: Stillness,
 ): Tale['scenes'][number]['steps'] {
   const has = duration - lands;
   function spread(steps: Act[]) {
-    const { paced, over } = pacedBy({ ...scene, steps }, start, look);
+    const { paced, over } = pacedBy({ ...scene, steps }, start, look, { cast });
     const [spare, part] = [Math.max(0, has - over - stays), Math.min(1, has / (over + stays))];
     const even = Math.max(0, has - over) / (steps.length + 1);
     const each = scene.steps ? spare / steps.length : Math.min(even, spare / steps.length);

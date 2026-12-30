@@ -5,7 +5,7 @@ import { roomOf } from './room.ts';
 import type { Plan, PlanScene, Standings } from './tale.ts';
 import type { Sides } from './states.ts';
 
-export const SIZES = ['tall', 'middle', 'small'] as const;
+export const SIZES = ['tall', 'middle', 'small', 'number'] as const;
 export const SPOTS = [
   ...(['left', 'middle', 'right'] as const),
   ...(['behind left', 'behind middle', 'behind right'] as const),
@@ -53,7 +53,7 @@ export const figuresShape = z.object({
   hand: z.tuple([z.number(), z.number()]),
   /** As much of a face may lie behind others: only edges that touch. */
   hidden: z.number(),
-  sizes: z.object({ tall: sizeShape, middle: sizeShape, small: sizeShape }),
+  sizes: z.object({ tall: sizeShape, middle: sizeShape, small: sizeShape, number: sizeShape }),
 });
 
 /** One of the cast at one moment. */
@@ -205,10 +205,10 @@ export function stillsOf(plan: Plan, look: Look): Stand[][][] {
       const isBehind = BEHIND.test(spot);
       const back = isNear || HIGH.test(spot) ? 0 : (nearer?.back ?? 0) + Number(isBehind);
       const key = [id, at, holder?.key, isNear, back].join(' ');
-      // Hung, behind, in front and nearest; the main one last in its row; what is held over all.
+      // Hung, behind, in front and nearest; the main one last in its row; what is held or read over all.
       let row = (HIGH.test(spot) ? 0 : isBehind ? 1 : 2) + (id === scene.main ? 0.5 : 0);
       if (isNear) row = 3;
-      if (holder) row = 4;
+      if (holder || memberOf(plan, id)?.size === 'number') row = 4;
       const own = isNear && nearer ? nearer.tall : tall * behind.size ** back;
       const made = pieces.get(key) ?? {
         ...{ key, id, spot, holder: holder?.key, row, up: behind.up * back, moments: [] },

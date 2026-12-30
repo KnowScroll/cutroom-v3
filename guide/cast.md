@@ -25,6 +25,7 @@ Scenes
 7. `main`: the one that the scene is about. It is seen at the end.
 8. One scene has `"biggest": true`: the largest and clearest moment, where the cause is seen to work. It lies {{biggestFrom}} to {{biggestTo}}% into the reel, and few are in it.
 9. Someone of the first scene is there again in the last one, and has the answer.
+10. Where a fact is a number, that may be one of the `cast`, with the `size` `number`: it is written, not drawn. Its `look` is the one to four words below it, and its `moods` are what it shows: `{ "none": "0", "all": "12,500" }`, each number written as a fact has it, with its sign and unit; only 0, to begin with, needs no fact. It hangs `high`, beside what it counts, is `main` of its scene, and counts when its mood changes. Only one is seen at a time, the scene before has made one want to know it, and most reels have none.
 
 Answer with one json block and nothing else, in this form:
 

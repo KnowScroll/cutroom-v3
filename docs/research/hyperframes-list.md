@@ -12,21 +12,21 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 175 | 89 | 72 | 14 | 0 |
-| STARTED | 11 | 6 | 5 | 0 | 0 |
+| TAKEN | 178 | 91 | 73 | 14 | 0 |
+| STARTED | 10 | 6 | 4 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
 | IN NAME ONLY | 15 | 6 | 7 | 2 | 0 |
-| LEFT OUT | 100 | 11 | 27 | 31 | 31 |
+| LEFT OUT | 98 | 9 | 27 | 31 | 31 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 175 | 89 | 72 | 14 | 0 |
+| done | 178 | 91 | 73 | 14 | 0 |
 | #37 | 6 | 1 | 4 | 1 | 0 |
 | #47 | 1 | 1 | 0 | 0 | 0 |
-| #50 | 24 | 8 | 15 | 1 | 0 |
+| #50 | 21 | 6 | 14 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
@@ -55,7 +55,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
 | S1 | Show real things from their source; draw only what has none | SKILL:16 | IN NAME ONLY | HIGH | D10, "later" | later: plan 12 to 14 |
-| S2 | Search the registry before hand-writing an effect, chart or card; our offered pieces can give little of what they are for | SKILL:16, data:15 | IN NAME ONLY | HIGH | what is offered now helps to explain (D18, the owner, 2026-12-30); no step of a script asks for a chart or a counter yet | #50 |
+| S2 | Search the registry before hand-writing an effect, chart or card; our offered pieces can give little of what they are for | SKILL:16, data:15 | IN NAME ONLY | HIGH | what is offered now helps to explain (D18, the owner, 2026-12-30); no step of a script asks for a chart yet; a number that counts is written by the page | #50 |
 | S3 | Read the file of the kind of film first, then story, then spec | SKILL:50,64-79 | TAKEN | HIGH | the storyline says its kind first; each kind has guides of its own (`guide/cast.md`, `guide/picture.md`); two kinds so far | done |
 | S4 | Remake a video; an episode in a proven style; a film's style on a new topic | SKILL:66-68, look:21-23 | LEFT OUT | MEDIUM | D14, not designed yet | later: plan 19 |
 | S5 | One file for each scene; colours and fonts as variables | SKILL:14,41, look:54-69 | TAKEN | LOW |  | done |
@@ -162,7 +162,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S85 | Parts are offset, head leads; feet on the ground, eyes on what they look at | character:9-10 | TAKEN | MEDIUM | see H3 and H4 | done |
 | S86 | A rig is parameters over time; moods as keyed states | character:18 | TAKEN | MEDIUM | each mood has its own eyes, brows, cheeks, mouth and arm angles in one drawing (`guide/draw-moods.md`); `become` goes from one to the other | done |
 | S87 | Outlines redrawn 12 times a second | character:19 | LEFT OUT | MEDIUM | none given | #53 |
-| S88 | A number is earned by a scene, made physical, biggest on screen; counts up, then holds | data:5-6, film:45, story:42 | LEFT OUT | HIGH | "for later" | #50 |
+| S88 | A number is earned by a scene, made physical, biggest on screen; counts up, then holds | data:5-6, film:45, story:42 | TAKEN | HIGH | in a story, one of the cast: the page writes it, as wide as the free part, and it counts up to what a fact says, then stays (`src/count.ts`, after `count-up`); that a scene earns it is asked for; a drawing has none | done |
 | S89 | Charts in reading order: axis, reference line, data, one note | data:11 | LEFT OUT | HIGH | "for later" | #55 |
 | S90 | One series coloured, the rest grey | data:12 | LEFT OUT | LOW | owner, run 13 | not for us: a colour for each role (owner, run 13) |
 | S91 | The same object carries on into the next scene | data:13 | TAKEN | MEDIUM | in part: it stays, cannot change into another | done |
@@ -260,7 +260,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | A22 | "Feels like slides": enter through an object, cut in mid-move | motion:57 | TAKEN | HIGH | same as S31; `dive` and `pull-out` change at the fastest frame | done |
 | A23 | One diagram that grows, a part a beat | explainer:12 | TAKEN | HIGH |  | done |
 | A24 | Each step morphs out of the last | explainer:13 | IN NAME ONLY | MEDIUM | none | #50 |
-| A25 | Count up 1.2-1.6 s, then hold; the number is the biggest thing | data:6, film:45 | LEFT OUT | HIGH | we had it; #45 took it out without saying | #50 |
+| A25 | Count up 1.2-1.6 s, then hold; the number is the biggest thing | data:6, film:45 | TAKEN | HIGH | in a story: 1.4 s (`motion.count` in the look file), then it holds; a figure beside it may be higher; a drawing has none, since #45 | done |
 | A26 | Chart built in reading order, one series lit | data:11-12 | LEFT OUT | MEDIUM | none | #55 |
 | A27 | The same object carries across beats | data:13 | TAKEN | HIGH |  | done |
 
@@ -294,7 +294,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B24 | States before and after a cut agree | motion:98 | TAKEN | HIGH |  | done |
 | B25 | Punch-in, zoom, pan on a wrapper | motion:63 | TAKEN | HIGH | `push`, `pull` and `shake`, asked for in a story (`guide/acts.md`) | done |
 | B26 | The camera tours the object | explainer:11 | TAKEN | HIGH | in a story: `push` from one to the next | done |
-| B27 | The camera dives into the one value that matters | data:14 | STARTED | MEDIUM | in a story `push` goes near to a thing; a number that counts is not built | #50 |
+| B27 | The camera dives into the one value that matters | data:14 | TAKEN | MEDIUM | in a story a `dive` goes into a number as into any other thing | done |
 | B28 | Crop or mask reveal | motion:64 | STARTED | MEDIUM | of words; of things code accepts it and no prompt says it | #50 |
 | B29 | Speed changes and freezes of footage | motion:65-67 | LEFT OUT | does not apply | no footage | not for us: no footage |
 | B30 | Ready transitions and camera moves in the registry | motion:50,69 | LEFT OUT | HIGH | ours in their place, after the same rules (`src/ways.ts`, `src/camera.ts`); the owner, 2026-12-30 (D18) | not for us: ours in their place |
@@ -404,7 +404,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
-| G1 | Take the largest unit that fits, then edit it | registry-skill:53 | IN NAME ONLY | HIGH | only what helps to explain is offered (D18); no step of a script asks for a chart or a counter yet | #50 |
+| G1 | Take the largest unit that fits, then edit it | registry-skill:53 | IN NAME ONLY | HIGH | only what helps to explain is offered (D18); no step of a script asks for a chart yet; a number that counts is written by the page | #50 |
 | G2 | Search by what the beat should do | registry-skill:19 | IN NAME ONLY | MEDIUM | none | #50 |
 | G3 | Search the registry before hand-writing an effect | registry-skill:12 | IN NAME ONLY | MEDIUM | none | #50 |
 | G4 | Snapshot a piece at four moments before trusting it | component-quality-bar:49-50 | LEFT OUT | LOW | none | open |

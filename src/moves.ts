@@ -1,8 +1,9 @@
 // The calls that the steps of a scene ask for, with the numbers of the script in them. As HyperFrames
 // hands the builder of a frame the recipes that its frame names, and no other, a scene's writer gets
 // those of its scene and types them (guide/moves.md has what is said about each).
-import { lastsIn } from './acting.ts';
+import { lastsIn, offeredDeeds } from './acting.ts';
 import { isCamera } from './camera.ts';
+import { isNumber } from './count.ts';
 import { FRAME, show } from './frame.ts';
 import { guide } from './guide.ts';
 import type { Look } from './page.ts';
@@ -350,7 +351,7 @@ export function timelineOf(one: SceneStates, look: Look): string {
 }
 
 /** What is told about the movements of some scenes, each once. */
-export function recipesFor(scenes: SceneStates[], { motion }: Look): string {
+export function recipesFor(scenes: SceneStates[], look: Look): string {
   const wanted = new Set<string>();
   for (const one of scenes) {
     for (const step of one.scene.steps.filter(({ seconds }) => seconds > 0)) {
@@ -360,10 +361,8 @@ export function recipesFor(scenes: SceneStates[], { motion }: Look): string {
   }
   const shown = scenes.flatMap(({ moments }) => [...(moments.at(-1)?.state.things.values() ?? [])]);
   if (wanted.size > 0 && shown.some(({ thing }) => thing.kind === 'object')) wanted.add('parts');
-  const { deeds, take, blink, pose } = motion.acting;
-  const lasts = Object.entries(deeds)
-    .filter(([deed]) => deed !== take.deed && deed !== blink.deed)
-    .map(([deed, moves]) => `${deed} ${show(lastsIn(moves), 1)}`);
+  const { pose } = look.motion.acting;
+  const lasts = offeredDeeds(look).map(([deed, moves]) => `${deed} ${show(lastsIn(moves), 1)}`);
   const told = { touch: show(pose.apart + pose.seconds, 1), lasts: lasts.join(', ') };
   const sections = guide('moves', told).split(/^(?=## )/m);
   return sections
@@ -379,7 +378,14 @@ export function recipesFor(scenes: SceneStates[], { motion }: Look): string {
 export function movesFindings(one: SceneStates, look: Look, tweens: Tween[]): string[] {
   const { id } = one.scene;
   const given = [...callsOf(one, look).values()].flat();
-  const things = [...(one.moments.at(-1)?.state.things.keys() ?? [])];
+  const all = [...(one.moments.at(-1)?.state.things ?? [])];
+  const things = all.map(([name]) => name);
+  /** What a number shows is the page's alone, down to its parts. */
+  const isShown = (target: string) => {
+    const own = all.filter(([name]) => new RegExp(`^#${id}-${name}(?![a-z0-9])`).test(target));
+    const last = own.toSorted(([a], [b]) => b.length - a.length)[0];
+    return last !== undefined && isNumber(last[1].thing);
+  };
   const theirs = new Set(things.flatMap((name) => [`#${id}-${name}`, `#${id}-${name}-shape`]));
   const near = (a: Value | undefined, b: Value | undefined, by: number) =>
     typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= by : a === b;
@@ -411,7 +417,7 @@ export function movesFindings(one: SceneStates, look: Look, tweens: Tween[]): st
     targets.flatMap((target) => target.split(',')).map((target) => target.trim());
   const others = tweens.flatMap((tween) =>
     targetsOf(tween)
-      .filter((target) => theirs.has(target))
+      .filter((target) => theirs.has(target) || isShown(target))
       .filter(
         (target) => !given.some((call) => call.targets.includes(target) && isGiven(tween, call)),
       )

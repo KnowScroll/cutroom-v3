@@ -151,7 +151,10 @@ export function taleFindings(tale: Tale, look: Look, limits: Limits): Finding[] 
     ...planFindings(tale, { facts: tale.explanation, seconds, look, limits }),
     ...tale.scenes.flatMap((scene, i, { length }) => {
       const isLast = i === length - 1;
-      return paceFindings(scene, startsOf(tale.scenes)[i] ?? {}, { i, isLast, look, limits });
+      return paceFindings(scene, startsOf(tale.scenes)[i] ?? {}, {
+        ...{ i, isLast, look, limits },
+        cast: tale.cast,
+      });
     }),
     ...nearFindings(scriptOf(tale, look), look),
     ...wordsFindings(tale.scenes, look, limits),
@@ -320,7 +323,7 @@ async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
   if (!scene) return undefined;
   const isLast = i === plan.scenes.length - 1;
   const planOf = (one: PlanScene): Plan => ({ ...plan, scenes: plan.scenes.with(i, one) });
-  const faultsOf = (steps: Act[]) => planFaults(planOf({ ...scene, steps }), facts.length);
+  const faultsOf = (steps: Act[]) => planFaults(planOf({ ...scene, steps }), facts);
   const longOf = (one: PlanScene) => secondsFor(planOf(one), { seconds, look, limits })[i] ?? 0;
   const { lands, stays } = spentIn(scene, isLast, look, limits);
   const free = Math.max(1, longOf(scene) - lands - stays);
@@ -352,7 +355,7 @@ async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
         const one = { ...scene, steps };
         const duration = longOf(one);
         const spent = { lands, stays };
-        const paced = timed({ scene: one, start, duration }, spent, look, limits);
+        const paced = timed({ scene: one, start, duration, cast: plan.cast }, spent, look, limits);
         const alone = { ...plan, scenes: [{ ...one, first: start }] };
         const [stands = []] = stillsOf(alone, look);
         const [has, may] = [String(steps.length), String(most)];
@@ -364,6 +367,7 @@ async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
               isLast,
               look,
               limits,
+              cast: plan.cast,
             }),
             ...sceneFindings(planOf(one), i, stands, look, limits, true),
           ].map(({ exact }) => exact),
@@ -404,9 +408,9 @@ export async function makeStory(
       }),
       messages: [{ role: 'user', content: `Brief: ${brief}\n\n${json({ facts, storyline })}` }],
     },
-    check: (answer) => planFaults(answer, facts.length),
+    check: (answer) => planFaults(answer, facts),
     wish: (answer) =>
-      planFaults(answer, facts.length).length > 0
+      planFaults(answer, facts).length > 0
         ? []
         : worthACall(planFindings(answer, { facts, seconds, look, limits })),
     most: limits.mostAtOnce,
@@ -424,7 +428,7 @@ export async function makeStory(
     return scenes.map((scene, i) => {
       const [duration, start] = [long[i] ?? 0, starts[i] ?? {}];
       const steps = timed(
-        { scene, start, duration },
+        { scene, start, duration, cast: plan.cast },
         spentIn(scene, i === scenes.length - 1, look, limits),
         look,
         limits,
@@ -508,7 +512,7 @@ export function readPlan(file: string): Script | Tale {
   const refused = (why: string) => new Error(`${file} is no script:\n${why}`);
   const parsed = taleShape.safeParse(written);
   if (!parsed.success) throw refused(z.prettifyError(parsed.error));
-  const found = planFaults(parsed.data, parsed.data.explanation.length);
+  const found = planFaults(parsed.data, parsed.data.explanation);
   if (found.length > 0) throw refused(found.join('\n'));
   return parsed.data;
 }

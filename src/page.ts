@@ -64,6 +64,8 @@ const lookShape = z.object({
   tones: z.record(z.string(), z.record(z.string(), colour)),
   grounds: z.record(z.string(), z.array(colour)),
   type: z.object({ family: z.string(), headline: letters, label: letters, formula: letters }),
+  /** Of a number, as parts of its height: its letters, the words below, what is between, its rim. */
+  number: z.object({ size: z.number(), below: z.number(), gap: z.number(), rim: z.number() }),
   /** Widths in px. */
   line: z.object({
     outline: z.number(),
@@ -117,6 +119,13 @@ const lookShape = z.object({
     faded: z.number(),
     camera: cameraShape,
     acting: actingShape,
+    /** Of a number of a story that goes from one to another (count.ts). */
+    count: z.object({
+      seconds: z.number(),
+      ease: z.string(),
+      /** What it does when it is there: one of `acting.deeds`. */
+      lands: z.string(),
+    }),
   }),
 });
 export type Look = z.infer<typeof lookShape>;

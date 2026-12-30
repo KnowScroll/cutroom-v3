@@ -31,7 +31,7 @@ const plan = (changes: Changes = {}) => changed(shown('cast'), changes) as Plan;
 
 function wrongIn(changes: Changes): string {
   const made = plan(changes);
-  const found = planFaults(made, facts.length);
+  const found = planFaults(made, facts);
   if (found.length > 0) return found.join('\n');
   return planFindings(made, { facts, seconds: 20, look, limits })
     .map(({ exact }) => exact)
@@ -60,6 +60,10 @@ const WRONG: [Changes, RegExp][] = [
   [{ 'scenes.2.last.cook-1.mood': 'sad' }, /"cook-1" in "last" needs one of its moods: "hungry"/],
   [{ 'scenes.4.first': undefined }, /s5: it is in another place than the scene before, so it/],
   [{ 'scenes.3.says': 2 }, /no scene says sentence 3 of the explanation/],
+  [
+    { 'cast.1.size': 'number', 'cast.1.moods': { flat: '0', risen: '12,500' } },
+    /"dough" shows "12,500" over .*, and no fact has that number/,
+  ],
   [
     { 'scenes.4.way': { kind: 'dive', to: 'bubble' } },
     /new pictures come in by dive, dive: take 2 /,
@@ -206,7 +210,10 @@ function standsRight(made: Tale): void {
   const tale = {
     ...made,
     scenes: made.scenes.map((scene, i) => {
-      const of = { scene, start: startsOf(made.scenes)[i] ?? {}, duration: scene.duration };
+      const of = {
+        ...{ scene, cast: made.cast },
+        ...{ start: startsOf(made.scenes)[i] ?? {}, duration: scene.duration },
+      };
       return { ...scene, steps: timed(of, spentIn(scene, i === 4, look, limits), look, limits) };
     }),
   };
