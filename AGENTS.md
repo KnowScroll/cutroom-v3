@@ -10,7 +10,7 @@ cutroom-v3 turns a request into a vertical reel: a cheap model plans it and writ
 - **Few tokens, little time, a cheap model.** Every word in `guide/` is paid for in every call: it stands there because HyperFrames' skills have it or because a fault was seen.
 - **Unclear what to do? Do what HyperFrames does** (design D12, D23), in code and in what the models are told: copied or written after theirs, never through its package. Nothing of it is dropped quietly: whoever leaves a part out, or takes out one we had, changes its row in `docs/research/hyperframes-list.md` with the reason and says so in the report, so that the owner is told.
 - **Build the smallest thing that works.** Nothing for a future nobody asked for: no plugin systems, no generic job frameworks, no wrappers around one call. No helper, type, option or file with a single use, unless it makes the code easier to read. Two similar places may stay two; share at the third.
-- **Every choice is a setting** (the owner, 2026-12-30; design §9): model, thinking, tries, limits, lengths and numbers stand in the settings or the look file, never fixed in the code. A setting with one use is not an "option with a single use".
+- **What is a setting** (the owner, 2026-12-30; design §9): what somebody who runs cutroom would change, such as the model and the thinking level of a step. Any other number is a named constant with its reason beside it, or stands in the look file (sizes, colours, movement). When in doubt, no setting.
 - **Fix a repeated mistake as high up as it goes:** in the code or a type, then in the lint or `scripts/guard.ts`, and only last as a line here.
 
 ## Start with the task
