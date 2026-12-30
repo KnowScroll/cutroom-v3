@@ -97,7 +97,11 @@ export function callsOf(one: SceneStates, { motion }: Look): Map<Step, Call[]> {
   const carried = new Map<string, Place>();
 
   for (const step of scene.steps.toSorted((a, b) => a.at - b.at)) {
-    if (step.seconds === 0 || ['travel', 'become', 'act'].includes(step.do) || isCamera(step)) {
+    if (
+      step.seconds === 0 ||
+      ['travel', 'become', 'act', 'light'].includes(step.do) ||
+      isCamera(step)
+    ) {
       continue;
     }
     const before = stateAt(one, step.at);
@@ -287,6 +291,8 @@ function told(step: Step, one: SceneStates): string {
       return `${what} goes away${step.to ? `, to ${step.to}` : ''}`;
     case 'become':
       return `${what} becomes ${step.mood}`;
+    case 'light':
+      return `the page gives the place another light: ${step.to}`;
     case 'act':
       return `${what} acts, and then is as before: ${step.how}`;
     case 'point-out':

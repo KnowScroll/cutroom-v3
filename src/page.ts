@@ -15,6 +15,7 @@ import {
 import { actedOut, holdsOf, livingIn } from './cast.ts';
 import { actingShape, layered } from './acting.ts';
 import { boxesOf, followed, followPoints, type Box, type Follow, type Shown } from './follow.ts';
+import { lightsShape, litIn } from './light.ts';
 import { placeNames, placesFor } from './names.ts';
 import { FPS, FRAME, show, VIEW_BOX } from './frame.ts';
 import { fadeOf, faintIn } from './moves.ts';
@@ -64,6 +65,8 @@ const lookShape = z.object({
   tones: z.record(z.string(), z.record(z.string(), colour)),
   grounds: z.record(z.string(), z.array(colour)),
   type: z.object({ family: z.string(), headline: letters, label: letters, formula: letters }),
+  /** What lies on a place in each light but its own. */
+  lights: lightsShape,
   /** Of a number, as parts of its height: its letters, the words below, what is between, its rim. */
   number: z.object({ size: z.number(), below: z.number(), gap: z.number(), rim: z.number() }),
   /** Widths in px. */
@@ -119,6 +122,8 @@ const lookShape = z.object({
     faded: z.number(),
     camera: cameraShape,
     acting: actingShape,
+    /** Of the light of a place. */
+    light: move,
     /** Of a number of a story that goes from one to another (count.ts). */
     count: z.object({
       seconds: z.number(),
@@ -777,14 +782,17 @@ export function joinPage(dir: string, script: Script, look: Look, stage: Stage):
     const file = path.join(dir, 'scenes', `${id}.json`);
     const saved = sceneCode.parse(JSON.parse(readFileSync(file, 'utf8')));
     const { js, sets, calls } = acted(saved.js);
-    const brought = [own.own.calls, origins(calls).trim(), sets, calls].filter(Boolean).join('\n');
+    const lit = litIn(own.scene, look);
+    const brought = [own.own.calls, lit.calls, origins(calls).trim(), sets, calls]
+      .filter(Boolean)
+      .join('\n');
     const [code, one] = [
       { ...saved, js },
       { ...own, own: { ...own.own, calls: brought } },
     ];
     if (!one.scene.in && !one.near && !one.change && !all[i + 1]?.change) return { ...one, code };
     const place = placeOf(stage, one.scene);
-    return { ...one, code, place: renamed(place.svg, place.id, `place-${id}`) };
+    return { ...one, code, place: renamed(place.svg, place.id, `place-${id}`) + lit.svg };
   });
   const page = pageOf(script.title, look, stage.backdrop, parts);
   writeFileSync(path.join(dir, 'index.html'), page);

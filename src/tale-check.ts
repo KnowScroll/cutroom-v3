@@ -28,6 +28,7 @@ import {
   type Stand,
 } from './stand.ts';
 import type { Plan, PlanScene, Standings } from './tale.ts';
+import { lightOf } from './light.ts';
 import { landsAt, rarest, slideBetween, whyNot } from './ways.ts';
 import { hasNumber, isSaid } from './count.ts';
 
@@ -107,6 +108,16 @@ function stepFaults(plan: Plan, scene: PlanScene, start: Standings): string[] {
     for (const one of standingFaults(plan, scene, after, 'then')) if (!old.has(one)) say(one);
     for (const id of Object.keys(all)) if (!(id in after)) gone.add(id);
     all = after;
+  }
+  const { first, last } = lightOf(scene);
+  let lit = first;
+  for (const step of scene.steps ?? []) {
+    if (step.do !== 'light') continue;
+    if (step.to === lit) found.push(`the light is "${lit}" already: leave out the step to it`);
+    lit = step.to;
+  }
+  if (lit !== last) {
+    found.push(`after all steps the light is "${lit}", and the scene ends with "${last}"`);
   }
   const said = (one: Standings[string] | undefined) =>
     one ? `at "${one.at}"${one.mood ? `, ${one.mood}` : ''}` : 'not there';

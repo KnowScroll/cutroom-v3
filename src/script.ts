@@ -6,6 +6,7 @@ import { withBack } from './camera.ts';
 import type { ReelSettings } from './config.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
+import { light } from './light.ts';
 import type { Model } from './model.ts';
 import type { Look } from './page.ts';
 import { FRAME } from './frame.ts';
@@ -251,6 +252,8 @@ const figuresStep = z.discriminatedUnion('do', [
   z.object({ ...when, do: z.literal('become'), what: ids, mood: name }),
   /** Something is done, in words, and it ends as it began. */
   z.object({ ...when, do: z.literal('act'), what: ids, how: text }),
+  /** The place has another light from then on. */
+  z.object({ ...when, do: z.literal('light'), to: light }),
 ]);
 const figuresThing = z.discriminatedUnion('kind', [
   line,
@@ -270,6 +273,8 @@ const figuresScene = pictureScene.extend({
   order: z.array(name).optional(),
   /** What is seen from its beginning to its end. */
   happens: z.string().optional(),
+  /** The light of its place as it begins. */
+  light: light.optional(),
   /** The second at which the biggest moment of the reel comes, where it is in this scene. */
   biggest: z.number().optional(),
   /** Who has what in the hands: when it comes there and when it goes, and how long each takes. */

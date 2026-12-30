@@ -22,10 +22,11 @@ Scenes
    - `{ "kind": "slide", "side": "right" }`: to the place beside it.
    - `{ "kind": "cut" }`: at once. At most {{cuts}}% of these changes are cuts.
    - For this reel there are only these kinds: {{ways}}. Not every picture comes in the same way: use {{fewestWays}} to {{mostWays}} of them, and with fewer changes than that a kind of its own for each.
-7. `main`: the one that the scene is about. It is seen at the end.
-8. One scene has `"biggest": true`: the largest and clearest moment, where the cause is seen to work. It lies {{biggestFrom}} to {{biggestTo}}% into the reel, and few are in it.
-9. Someone of the first scene is there again in the last one, and has the answer.
-10. Where a fact is a number, that may be one of the `cast`, with the `size` `number`: it is written, not drawn. Its `look` is the one to four words below it, and its `moods` are what it shows: `{ "none": "0", "all": "12,500" }`, each number written as a fact has it, with its sign and unit; only 0, to begin with, needs no fact. It hangs `high`, beside what it counts, is `main` of its scene, and counts when its mood changes. Only one is seen at a time, the scene before has made one want to know it, and most reels have none.
+7. `light`, only where it changes or is another than a place has of its own: `{ "first": "own", "last": "night" }`, of {{lights}}. The whole place gets that colour behind those who are there, and something seen is the cause. `first` is only for a new picture, and a place keeps its light until a scene changes it.
+8. `main`: the one that the scene is about. It is seen at the end.
+9. One scene has `"biggest": true`: the largest and clearest moment, where the cause is seen to work. It lies {{biggestFrom}} to {{biggestTo}}% into the reel, and few are in it.
+10. Someone of the first scene is there again in the last one, and has the answer.
+11. Where a fact is a number, that may be one of the `cast`, with the `size` `number`: it is written, not drawn. Its `look` is the one to four words below it, and its `moods` are what it shows: `{ "none": "0", "all": "12,500" }`, each number written as a fact has it, with its sign and unit; only 0, to begin with, needs no fact. It hangs `high`, beside what it counts, is `main` of its scene, and counts when its mood changes. Only one is seen at a time, the scene before has made one want to know it, and most reels have none.
 
 Answer with one json block and nothing else, in this form:
 

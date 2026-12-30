@@ -18,6 +18,7 @@ import {
   type Asked,
   type Script,
 } from './script.ts';
+import { LIGHTS, lightShape, withLights } from './light.ts';
 import { nearFindings, sizeFor, wordsFindings, type Finding } from './script-check.ts';
 import { namesOf, SIZES, SPOTS, startsOf, stillsOf } from './stand.ts';
 import {
@@ -86,6 +87,7 @@ export type Standings = z.infer<typeof standings>;
 const planScene = z.object({
   in: name,
   way: way.nullish(),
+  light: lightShape,
   /** The number of the fact it shows; 0 for a scene that only asks the question. */
   says: z.number().int().min(0),
   happens: text,
@@ -120,6 +122,7 @@ const planShape = z.object({
 });
 /** Who is in a story, where it happens, and who stands where at both ends of every scene. */
 export type Plan = z.infer<typeof planShape>;
+const settledShape = planShape.transform((plan) => ({ ...plan, scenes: withLights(plan.scenes) }));
 
 /** A story with figures, as plan.json has it: `scriptOf` gives it its places in px. */
 const taleShape = z
@@ -140,7 +143,7 @@ const taleShape = z
   })
   .transform((tale) => {
     let end = 0;
-    const scenes = tale.scenes.map((scene, i) => {
+    const scenes = withLights(tale.scenes).map((scene, i) => {
       const start = end;
       end = Math.round((start + scene.duration) * 1000) / 1000;
       return { id: `s${String(i + 1)}`, start, ...scene };
@@ -341,7 +344,7 @@ async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
     cast: plan.cast.map((one) => ({ ...one, id: undefined, names: namesOf(one) })),
     place: plan.places.find(({ id }) => id === scene.in),
     ...{ before: plan.scenes[i - 1]?.happens, happens, after: plan.scenes[i + 1]?.happens },
-    goesOn: !scene.first,
+    ...{ goesOn: !scene.first, light: scene.light },
     ...{ fact: facts[says - 1], main, biggest, most, start, last },
   };
   const found = await answered(
@@ -397,13 +400,13 @@ export async function makeStory(
   const limits = limitsFor(options);
   const percent = (part: number) => Math.round(100 * part);
   const asked = await askJson({
-    ...{ model, schema: planShape, onCheck: run.addCheck },
+    ...{ model, schema: settledShape, onCheck: run.addCheck },
     request: {
       step: 'cast',
       system: guide('cast', {
         ...{ seconds, fewest: limits.fewest, most: limits.most, cuts: percent(CUTS) },
         ...{ mostCast: story.mostCast, mostPlaces: story.mostPlaces },
-        ...{ mostMoods: look.drawing.moods },
+        ...{ mostMoods: look.drawing.moods, lights: LIGHTS.slice(1).join(', ') },
         ...{ mostOnGround: story.mostOnGround, ways: story.ways.join(', ') },
         fewestWays: Math.min(FEWEST_WAYS, story.ways.length),
         mostWays: Math.min(MOST_WAYS, story.ways.length),

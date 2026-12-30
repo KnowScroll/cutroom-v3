@@ -130,7 +130,7 @@ function momentsOf(script: Script, look: Look): Moment[] {
           at,
           thingsIn(step).map((_, n) => at + n * apart),
         );
-      } else add(step.do, at);
+      } else if (step.do !== 'light') add(step.do, at);
     }
     if (scene === biggest) {
       // Never before its picture stands.

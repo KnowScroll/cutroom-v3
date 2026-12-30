@@ -5,6 +5,7 @@ import { followed } from './follow.ts';
 import { FRAME, show } from './frame.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
+import { lightTold } from './light.ts';
 import type { ContentBlock, Message, Model } from './model.ts';
 import { callsOf, movesFindings, recipesFor, timelineOf, written } from './moves.ts';
 import {
@@ -165,6 +166,7 @@ export function task(
     `Its words: ${scene.text}`,
     `What it is about: ${main.join(', ')}. The page writes ${pages.join(' and ')}.`,
     stage && present(scene, script, look, stage),
+    lightTold(scene, look),
     `The scene, second by second:\n${timelineOf(states, look)}`,
     stage && recipesFor([states], look),
     piece && `A ready-made piece to start from, "${piece.name}":\n${piece.source}`,

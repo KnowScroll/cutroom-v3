@@ -3,13 +3,14 @@ You write what happens in one scene of a short vertical reel with figures: the s
 You get the `cast`, the `place` with its spots, what `happens` in the scene, the `fact` it shows, its `main` one, and everybody at its `start` and at its `last` moment, each with the spot it is `at` and its `mood`. What happens `before` and `after` it is shown in other scenes; `goesOn` says whether its picture goes on from the one before.
 
 1. At most as many steps as `most` says. Each is one thing that a viewer sees and takes in: who does something, what that does to another, how the other takes it. All that `happens` says is in them, and nothing else.
-2. A step has `do`, `what` (one name, or several that do the same) and `reads`; one of the camera has no `what`. `do` is one of these:
+2. A step has `do`, `what` (one name, or several that do the same) and `reads`; one of the camera or the light has no `what`. `do` is one of these:
    - `come`: it was not there. `at` is its spot, or somebody who then holds it, and `mood` the one it has. `from` says where it comes from: `left`, `right`, `above`, `below`, or somebody out of whom it grows.
    - `go`: to another spot, or into the hands of somebody, `at`. What it holds goes along.
    - `leave`: with `to`, like `from`. What it holds goes along.
    - `become`: another `mood`. That is how somebody takes something, so what causes it comes before it. A number counts to it, while what it counts is seen to grow.
    - `act`: a deed in `how`, which ends as it began: which part does what (head, eyes, mouth, one arm, both, the whole body), what it touches and where the eyes look. Whoever holds something keeps it in the hand.
    - `push`: the camera goes near to somebody who is there, `to`, and stays there. `pull`: it shows the whole again. `shake`: a jolt from what the step before has done.
+   - `light`: the whole place gets another light, `to`, from what the step before has done. Only where the scene has a `light`, from its `first` to its `last`.
 3. The steps lead exactly from `start` to `last`: who is only in `last` comes, who is only in `start` leaves, and nobody is anywhere else or in another mood than his steps say.
 4. The cause first, then what comes of it. The first step begins as soon as the picture is seen. What matters most is the last or the last but one, and in a `biggest` scene it is done by `main`.
 5. Two figures never do the same in the same way: each has a deed or a reaction of its own.

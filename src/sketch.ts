@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { camerasOf, isCamera, viewAt } from './camera.ts';
+import { lightAt } from './light.ts';
 import { inChrome, type OpenPage } from './chrome.ts';
 import { boxesOf, easeOf, originalsOf, standsAs } from './follow.ts';
 import { FRAME, show } from './frame.ts';
@@ -157,11 +158,14 @@ function momentsOf(script: Script, look: Look, stage?: Stage): Moment[] {
     const { scene, moments } = one;
     const camera = cameras[i];
     const found: Moment[] = [];
-    const add = (state: State, caption: string, pointed?: string[], over = '') => {
+    const add = (at: number, state: State, caption: string, pointed?: string[], over = '') => {
       const names = scene.names.filter(({ of }) => state.seen.has(of));
       found.push({
         scene,
-        drawing: drawing(state, hand, { of: pointed, faded: look.motion.faded }) + over,
+        drawing:
+          lightAt(scene, at, look) +
+          drawing(state, hand, { of: pointed, faded: look.motion.faded }) +
+          over,
         names,
         caption,
       });
@@ -187,7 +191,7 @@ function momentsOf(script: Script, look: Look, stage?: Stage): Moment[] {
         const middle = after(before, step, 0.5);
         const isBack = !isCamera(step) && drawing(after(before, step), hand) === now;
         if (step.seconds > 0 && isBack && (pointed || drawing(middle, hand) !== now)) {
-          add(middle, `<b>In the middle of the next:</b>`, pointed);
+          add(step.at, middle, `<b>In the middle of the next:</b>`, pointed);
         }
       }
       const captions = [...new Set(steps.filter(({ seconds }) => seconds > 0).map(said))];
@@ -198,7 +202,7 @@ function momentsOf(script: Script, look: Look, stage?: Stage): Moment[] {
       const ways = passed.map((step) => wayOfDots(one, step, look)).join('');
       passed = [];
       const seen = camera ? cameraLine(viewAt(camera, at)) : '';
-      add(state, captions.join('<br>'), undefined, ways + seen);
+      add(at, state, captions.join('<br>'), undefined, ways + seen);
     }
     return found;
   });
@@ -224,9 +228,12 @@ function roomLine({ room }: Look): string {
 function fullest(script: Script, look: Look, stage: Stage) {
   const hand = handOf(script, look, stage);
   return statesOf(script).map(({ scene, moments }) => {
-    const { state } = moments.reduce((a, b) => (b.state.seen.size >= a.state.seen.size ? b : a));
+    const { at, state } = moments.reduce((a, b) =>
+      b.state.seen.size >= a.state.seen.size ? b : a,
+    );
     const names = scene.names.filter(({ of }) => state.seen.has(of));
-    return { scene, drawing: drawing(state, hand), names, caption: '', seen: state.seen };
+    const shown = lightAt(scene, at, look) + drawing(state, hand);
+    return { scene, drawing: shown, names, caption: '', seen: state.seen };
   });
 }
 

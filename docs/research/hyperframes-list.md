@@ -12,21 +12,21 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 178 | 91 | 73 | 14 | 0 |
+| TAKEN | 179 | 91 | 74 | 14 | 0 |
 | STARTED | 10 | 6 | 4 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
 | IN NAME ONLY | 15 | 6 | 7 | 2 | 0 |
-| LEFT OUT | 98 | 9 | 27 | 31 | 31 |
+| LEFT OUT | 97 | 9 | 26 | 31 | 31 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 178 | 91 | 73 | 14 | 0 |
+| done | 179 | 91 | 74 | 14 | 0 |
 | #37 | 6 | 1 | 4 | 1 | 0 |
 | #47 | 1 | 1 | 0 | 0 | 0 |
-| #50 | 21 | 6 | 14 | 1 | 0 |
+| #50 | 20 | 6 | 13 | 1 | 0 |
 | #53 | 14 | 6 | 6 | 2 | 0 |
 | #55 | 3 | 1 | 2 | 0 | 0 |
 | #56 | 2 | 1 | 1 | 0 | 0 |
@@ -283,7 +283,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | B13 | Object grows and becomes the world | motion:41 | TAKEN | HIGH | in a story: `open`, a circle out of the thing | done |
 | B14 | Morph: one container widens into the next | motion:42 | LEFT OUT | MEDIUM | needs two drawings with one outline, and each is drawn alone; carrying a thing across (B15) does its work | not for us: drawn alone |
 | B15 | Carry across: the result lands in the next picture | motion:43 | TAKEN | HIGH | in a story: `carry` | done |
-| B16 | Colour flood: the hero stays, the ground changes | motion:44 | LEFT OUT | MEDIUM | `carry` keeps the hero while the next ground slides in; one ground that changes its light needs moods of a place | #50 |
+| B16 | Colour flood: the hero stays, the ground changes | motion:44 | TAKEN | MEDIUM | in a story: the step `light` gives the whole place another colour in 0.4 s behind who stands there; four colours in the look file | done |
 | B17 | Whip | motion:45 | LEFT OUT | MEDIUM | the owner found the reels too fast; a `slide` of 0.25 s is one, by a number of the look file | not for us: too fast |
 | B18 | Iris from a point | motion:46 | TAKEN | MEDIUM | in a story: `open` | done |
 | B19 | Dip cut: darker for 3 frames before a cut | motion:47 | LEFT OUT | LOW | none | open |

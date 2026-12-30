@@ -2,6 +2,7 @@
 // names alone. Code says when, and where everybody then stands.
 import { z } from 'zod';
 import { withBack } from './camera.ts';
+import { light, lightOf } from './light.ts';
 import type { Look } from './page.ts';
 import type { Place, Script, Step } from './script.ts';
 import { LITTLE, LONGEST_STILL } from './script-check.ts';
@@ -38,9 +39,11 @@ export const act = z.discriminatedUnion('do', [
   /** The camera goes near to somebody who is there; it shows the whole again; a jolt. */
   z.object({ ...seen, do: z.literal('push'), to: name }),
   z.object({ ...seen, do: z.enum(['pull', 'shake']) }),
+  /** The whole place gets another light. */
+  z.object({ ...seen, do: z.literal('light'), to: light }),
 ]);
 export type Act = z.infer<typeof act>;
-/** Who does something in a step: in one of the camera's nobody. */
+/** Who does something in a step: in one of the camera's or of the light nobody. */
 export const whoIn = (step: Act): string[] => ('what' in step ? step.what : []);
 
 export const actsShape = z.object({
@@ -87,7 +90,9 @@ export function throughOf({ steps, last }: Pick<PlanScene, 'steps' | 'last'>, st
  * The steps that lead from the one end of a scene to the other, where nobody has written any: so
  * that nobody holds what he takes away with him, and nothing comes into a hand that is not there.
  */
-export function plainActs({ last, main, happens: reads }: PlanScene, start: Standings): Act[] {
+export function plainActs(scene: PlanScene, start: Standings): Act[] {
+  const { last, main, happens: reads } = scene;
+  const { first, last: to } = lightOf(scene);
   const told = (id: string) => ({ what: [id], reads });
   const isGone = (id = '') => id in start && !(id in last);
   const leaves = Object.keys(start).filter((id) => isGone(id) && !isGone(start[id]?.at));
@@ -107,8 +112,10 @@ export function plainActs({ last, main, happens: reads }: PlanScene, start: Stan
     return step.do === 'leave' ? 0 : isTaken ? 2 : 1;
   };
   const all = [...leaves.map((id): Act => ({ ...told(id), do: 'leave' })), ...changes];
-  if (all.length === 0) return [{ ...told(main), do: 'act', how: reads }];
-  return all.toSorted((a, b) => rank(a) - rank(b));
+  if (all.length === 0) all.push({ ...told(main), do: 'act', how: reads });
+  all.sort((a, b) => rank(a) - rank(b));
+  // It comes of what is done.
+  return to === first ? all : [...all, { do: 'light', to, reads }];
 }
 
 const isDeed = (step: Act) => step.do === 'act' || step.do === 'become';
@@ -138,11 +145,11 @@ export function pacedBy(
   { motion }: Look,
   cast: Pick<Plan, 'cast'>,
 ) {
-  const { acts, arrive, travel, leave, count } = motion;
+  const { acts, arrive, travel, leave, light, count } = motion;
   const long = {
     ...{ come: arrive.seconds, go: travel.seconds, leave: leave.seconds },
     ...{ become: acts.become, act: acts.act, shake: acts.shake },
-    ...{ push: acts.camera, pull: acts.camera },
+    ...{ push: acts.camera, pull: acts.camera, light: light.seconds },
   };
   const steps = scene.steps ?? plainActs(scene, start);
   const own = scene.biggest ? steps.findIndex((step) => whoIn(step).includes(scene.main)) : -1;
@@ -151,8 +158,8 @@ export function pacedBy(
   const all = [start, ...throughOf({ steps, last: scene.last }, start)];
   const touched = steps.map((step, i) => touchedBy(step, { ...all[i], ...all[i + 1] }));
   const paced: { at: number; seconds: number; over: number }[] = [];
-  /** When the camera is still again: it goes one way at a time. */
-  let still = 0;
+  /** When the camera is still again, and the light: each goes one way at a time. */
+  const still = { camera: 0, light: 0 };
   /** The first of those that go together. */
   let first = 0;
   for (const [i, step] of steps.entries()) {
@@ -166,7 +173,8 @@ export function pacedBy(
     if (step.when !== 'with') first = i;
     let at = 0;
     if (before && last) {
-      const isJolt = step.do === 'shake';
+      // Both come of what was done before.
+      const isJolt = step.do === 'shake' || step.do === 'light';
       const isBrought = step.do === 'come' && before.do === 'come' && before.what.includes(step.at);
       if (step.when === 'with') at = last.at + acts.apart * last.seconds;
       else if (step.when === 'after' || isDeed(step) || isJolt) at = last.over;
@@ -184,8 +192,9 @@ export function pacedBy(
     }
     if (i === main) at = Math.max(0, ...paced.map(({ over }) => over)) + acts.still;
     if (what.length === 0) {
-      at = Math.max(at, still);
-      still = at + seconds;
+      const own = step.do === 'light' ? 'light' : 'camera';
+      at = Math.max(at, still[own]);
+      still[own] = at + seconds;
     }
     paced.push({
       at,
@@ -364,6 +373,7 @@ export function scriptOf(tale: Tale, look: Look): Script {
       const camera = { at: begins, seconds, reads };
       if (step.do === 'push') steps.push({ ...camera, do: 'push', to: step.to });
       if (step.do === 'pull' || step.do === 'shake') steps.push({ ...camera, do: step.do });
+      if (step.do === 'light') steps.push({ ...camera, do: 'light', to: step.to });
       const now = after[k] ?? [];
       const before = (after[k - 1] ?? start).map(({ id }) => id);
       const gone = before.filter((id) => !now.some((one) => one.id === id));
@@ -428,6 +438,7 @@ export function scriptOf(tale: Tale, look: Look): Script {
     return {
       ...{ id: scene.id, start: scene.start, duration: scene.duration },
       ...{ in: scene.in, way: scene.way, says: scene.says, happens },
+      light: scene.light ? lightOf(scene).first : undefined,
       ...{ text: scene.text, strong: scene.strong },
       ...{ first: scene.first ? start.map(({ id }) => id) : undefined, main: [scene.main] },
       ...{ steps, order, names: [], biggest: scene.biggest ? own?.begins : undefined, holds },
