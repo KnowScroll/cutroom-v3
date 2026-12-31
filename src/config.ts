@@ -23,12 +23,15 @@ export const STEPS = [
   'picture',
   'describe',
   'draw',
+  'pick',
   'choose',
   'scene',
   'fix',
   'look',
 ] as const;
 export type Step = (typeof STEPS)[number];
+/** Those that are nothing without the pictures they are sent. */
+const SEEING: readonly Step[] = ['pick', 'look'];
 
 const LEVEL = ['off', 'low', 'medium', 'high'] as const;
 export type Level = (typeof LEVEL)[number];
@@ -147,6 +150,8 @@ export const DEFAULTS: {
     describe: { thinking: 'low', thinkingLimit: 20_000 },
     // The largest of 55 drawings that were looked at has 7 KB, about 3,000: this stops a runaway.
     draw: { tries: 2, maxTokens: 16_000 },
+    // It judges too: the owner's rule of 2026-12-31 is that the better of two is picked.
+    pick: { thinking: 'low', thinkingLimit: 8000 },
     choose: {},
     scene: {},
     fix: {},
@@ -458,7 +463,7 @@ function stepsOf(file: File, env: Variables): Record<Step, StepSettings> {
     for (const step of named) steps[step].thinking = level;
   }
   for (const step of STEPS) steps[step].model = env.CUTROOM_LLM_MODEL ?? steps[step].model;
-  steps.look.model = env.CUTROOM_LOOK_MODEL ?? steps.look.model;
+  for (const step of SEEING) steps[step].model = env.CUTROOM_LOOK_MODEL ?? steps[step].model;
   return steps;
 }
 
@@ -470,14 +475,15 @@ function check(steps: Record<Step, StepSettings>, env: Variables): string[] {
   const notes = new Set<string>();
   for (const step of STEPS) {
     const { model, tries, maxTokens, thinking: level, thinkingLimit } = steps[step];
+    const isSeeing = SEEING.includes(step);
     let from = `steps.${step}.model`;
     if (env.CUTROOM_LLM_MODEL !== undefined) from = 'CUTROOM_LLM_MODEL';
-    if (step === 'look' && env.CUTROOM_LOOK_MODEL !== undefined) from = 'CUTROOM_LOOK_MODEL';
+    if (isSeeing && env.CUTROOM_LOOK_MODEL !== undefined) from = 'CUTROOM_LOOK_MODEL';
     const llm = resolveLlm(model, from);
-    if (step === 'look' && !llm.images) {
+    if (isSeeing && !llm.images) {
       const able = Object.keys(MODELS).filter((name) => MODELS[name]?.images);
       throw new Error(
-        `the look step needs a model that reads pictures and "${model}" cannot: set CUTROOM_LOOK_MODEL or steps.look.model to one of ${able.join(', ')}`,
+        `the ${step} step needs a model that reads pictures and "${model}" cannot: set CUTROOM_LOOK_MODEL or steps.${step}.model to one of ${able.join(', ')}`,
       );
     }
     if (tries > 1 && step !== 'draw') {

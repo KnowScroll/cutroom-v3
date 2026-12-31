@@ -51,7 +51,7 @@ void test('a file changes one step, its calls go by it, and the other steps stay
     `thinking "medium" runs as "high" on ${COMMANDCODE}`,
   ]);
   const [plan, none] = [{ thinkingLimit: 100 }, { thinkingLimit: null }];
-  const claude = settings({ steps: { plan, logic: none, facts: none } });
+  const claude = settings({ steps: { plan, logic: none, facts: none, pick: none } });
   assert.deepEqual(loadConfig({ CUTROOM_LLM_MODEL: 'claude-sonnet-5-6' }, claude).notes, [
     'thinking "off" runs as "low" on claude-sonnet-5-6',
     'thinkingLimit does nothing for the plan step: claude-sonnet-5-6 sends no thinking to count',

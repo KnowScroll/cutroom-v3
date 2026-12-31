@@ -58,8 +58,11 @@ interface Asked {
   pictures: string[];
 }
 
-/** Draws the script with a model that gives these drawings of the thing and takes the last of each. */
-async function draw(t: TestContext, drawings: string[], change: string[] = []) {
+/**
+ * Draws the script with a model that gives these drawings of the thing. It takes the one that has
+ * `liked` in it, else the last.
+ */
+async function draw(t: TestContext, drawings: string[], change: string[] = [], liked = 'mended') {
   const asked: Asked[] = [];
   const server = await startFakeModel((res, _headers, _url, body) => {
     const { messages } = JSON.parse(body) as {
@@ -77,8 +80,12 @@ async function draw(t: TestContext, drawings: string[], change: string[] = []) {
     else if (text.includes('Describe thing')) sendAnswer(res, 'A round thing from the front.');
     else if (pictures.length > 0) {
       const offered = text.matchAll(/^(\w+): .*\nFrom the left: .*(\w)$/gm);
-      const picks = [...offered].map(([, id, take]) => ({
-        ...{ id, take, change: id === 'thing' ? change : [] },
+      const cells = [...pictures.join('').matchAll(/<b>(\w)<\/b>((?:(?!<b>)[^])*)/g)];
+      const better = cells.find(([cell]) => cell.includes(liked))?.[1];
+      const picks = [...offered].map(([, id, last]) => ({
+        ...{ id, seen: 'a: a ball; b: a plate', why: 'It is round.' },
+        take: (id === 'thing' && better) || last,
+        change: id === 'thing' ? change : [],
       }));
       sendAnswer(res, JSON.stringify(picks));
     } else sendAnswer(res, text.includes('backdrop.svg') ? place : (drawings.shift() ?? ''));
@@ -92,15 +99,15 @@ async function draw(t: TestContext, drawings: string[], change: string[] = []) {
   const options = { model, run, script, look, chrome };
   const { stage, returned } = await drawStage(options);
   const log = JSON.parse(readFileSync(path.join(run.dir, 'log.json'), 'utf8')) as RunLog;
-  return { asked, options, stage, returned, notes: log.notes };
+  return { asked, options, stage, returned, notes: log.notes, picks: log.picks ?? [] };
 }
 
 void test('one look takes the better try of each, and a broken one goes back once', async (t) => {
   const note = 'The left arm floats: move it under the body.';
   const answers = [thing('one'), thing('two'), thing('mended')];
   const { asked, stage, returned } = await draw(t, answers, [note]);
-  // Two descriptions, two tries of each, one look, one return.
-  assert.equal(asked.length, 8);
+  // Two descriptions, two tries of each, one look, one return, one look at what came back.
+  assert.equal(asked.length, 9);
   const tries = asked.filter(({ text }) => text.startsWith('The medium of the whole film: cut'));
   assert.equal(tries.length, 4);
   assert.equal(tries.filter(({ text }) => text.includes('A round thing')).length, 2);
@@ -108,11 +115,25 @@ void test('one look takes the better try of each, and a broken one goes back onc
   const [seen] = asked.filter(({ pictures }) => pictures.length > 0);
   assert.equal(seen?.pictures.length, 3);
 
-  const { text = '' } = asked.at(-1) ?? {};
+  const { text = '' } = asked.at(-2) ?? {};
   assert.ok(text.startsWith(`1. ${note}`), text);
   assert.match(text, /file: thing\.svg/);
   assert.match(stage.things[0]?.svg ?? '', /id="thing-mended"/);
   assert.equal(returned.get('thing'), 1);
+});
+
+void test('a repaired drawing that is not the better one is not taken', async (t) => {
+  const answers = [thing('one'), thing('two'), thing('mended')];
+  const { asked, stage, notes, picks } = await draw(t, answers, ['Make it rounder.'], 'two');
+  assert.match(stage.things[0]?.svg ?? '', /id="thing-two"/);
+  const last = picks.at(-1);
+  assert.deepEqual([last?.id, last?.why], ['thing', 'It is round.']);
+  assert.ok(last?.repaired && last.repaired !== last.take);
+  assert.match(notes.join('\n'), /^thing is the drawing before its repair[^]*It is round/m);
+  // Whoever picks sees both and is not told which of them is the repair.
+  const { text = '', pictures = [] } = asked.at(-1) ?? {};
+  assert.match(pictures.join(''), /thing-mended/);
+  assert.doesNotMatch(text, /repair|mended|before/i);
 });
 
 void test('a mended drawing changes a colour only where a note asks for it', async (t) => {
@@ -124,7 +145,7 @@ void test('a mended drawing changes a colour only where a note asks for it', asy
   const first = inColour('warm-1', 'M100 100L200 100L200 300Z');
   const mended = inColour('other', 'M100 200L200 200L200 400Z');
   const paints = async (note: string) => {
-    const { stage } = await draw(t, [first, first, mended], [note]);
+    const { stage } = await draw(t, [first, first, mended], [note], 'M100 200L');
     const svg = stage.things[0]?.svg ?? '';
     assert.match(svg, /d="M100 200L/);
     return svg.match(/(?<=fill="var\(--)[\w-]+/g);

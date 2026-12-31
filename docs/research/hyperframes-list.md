@@ -408,7 +408,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | G3 | Search the registry before hand-writing an effect | registry-skill:12 | IN NAME ONLY | MEDIUM | none | #50 |
 | G4 | Snapshot a piece at four moments before trusting it | component-quality-bar:49-50 | LEFT OUT | LOW | none | open |
 | G5 | Contributor rules, publishing pieces | registry | LEFT OUT | does not apply | we publish none | not for us: we publish no pieces |
-| G6 | Compare two versions side by side | compare-and-batch:11-34 | TAKEN | MEDIUM |  | done |
+| G6 | Compare two versions side by side | compare-and-batch:11-34 | TAKEN | MEDIUM | two tries of a drawing (`pick drawings`), and a drawing beside its repair (`pick repairs`): what it asks for, "verifying that a repair preserves the intended look" | done |
 | G7 | Batch, variables, grades | compare-and-batch | LEFT OUT | does not apply | one reel a run | not for us: one reel a run |
 | G8 | Probe the finished file | unattended:20-22 | TAKEN | MEDIUM |  | done |
 | G9 | Look for black and frozen stretches in the file (our own promise) | not HyperFrames' | TAKEN | MEDIUM | empty stretches (black included) and frozen ones, said and logged | done |

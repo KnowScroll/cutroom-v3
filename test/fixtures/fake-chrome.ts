@@ -133,6 +133,10 @@ async function answer({ id, method, params = {}, sessionId }: Asked): Promise<vo
     },
     'Page.getFrameTree': () => ({ frameTree: { frame } }),
     'Page.navigate': () => ({ frameId: page, loaderId: 'loader' }),
+    'Page.setDocumentContent': () => {
+      pages.set(page, String(params['html']));
+      return {};
+    },
     'Runtime.callFunctionOn': () => {
       // Only the function that shows a frame is given anything: the frame, and frames a second.
       const [frame, fps] = (params['arguments'] ?? []) as { value: number }[];

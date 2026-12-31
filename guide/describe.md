@@ -14,7 +14,7 @@ Say, in 100 to 170 words and in this order:
 8. What to leave out.
 
 - The names of the colours: {{palette}}. Things that a viewer tells apart have different main colours.
-- What is less than 200 px wide or high has four or five shapes and one detail: nobody sees more.
+- What is less than 200 px wide or high has four or five shapes and one detail: nobody sees more. A face on it fills most of it.
 - A name or a number that belongs to it is written by the page: leave it out.
 
 Plain sentences. No heading, no list, no code, and nothing about how it moves.

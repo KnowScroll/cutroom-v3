@@ -89,6 +89,11 @@ const lookShape = z.object({
     joint: z.number(),
     /** Of the longer side of its viewBox: what lies further outside is a slip of the pen. */
     far: z.number(),
+    /**
+     * In px of the reel, from the outer edge of one eye to that of the other: with less nobody sees
+     * a face on a phone. In the owner's reels they have 41 in the smallest figure and up to 164.
+     */
+    eyes: z.number(),
     /** In px: a circle narrower than this is a filled dot; in a larger one things may lie. */
     dot: z.number(),
     /** Of the frame: what of the place is large enough to be told as a ground. */

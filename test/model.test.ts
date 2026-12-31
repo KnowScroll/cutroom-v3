@@ -150,7 +150,7 @@ void test('a model name gives its address, key name and auth header; an unknown 
 
 void test('CUTROOM_THINKING gives each step its level; an unknown step or level is refused', () => {
   const each = (level: string) => Object.fromEntries(STEPS.map((step) => [step, level]));
-  const off = { ...each('off'), logic: 'low', facts: 'low', describe: 'low' };
+  const off = { ...each('off'), logic: 'low', facts: 'low', describe: 'low', pick: 'low' };
   const forms: [string | undefined, object][] = [
     [undefined, off],
     ['', off],

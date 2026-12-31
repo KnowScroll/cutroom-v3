@@ -36,6 +36,10 @@
       "tries": 2,
       "maxTokens": 16000
     },
+    "pick": {
+      "thinking": "low",
+      "thinkingLimit": 8000
+    },
     "choose": {},
     "scene": {},
     "fix": {},

@@ -439,8 +439,9 @@ export async function pictureScenes(options: {
   return new Map(moments.map(({ scene }, i) => [scene.id, pictures[i] ?? '']));
 }
 
-/** In px, on the sheet: how high the letter above a drawing is. */
+/** In px, on the sheet: how high the letter above a drawing is, and what is left around each. */
 const LETTER = 50;
+const GAP = 30;
 
 /** The tries of one drawing beside each other, each as large as its cell allows. */
 interface Row {
@@ -461,16 +462,31 @@ function sheetPage(rows: Row[], look: Look): string {
     ]);
     const [left, top, right, bottom] = boundsOf([[[0, 0], size], ...corners]) ?? [0, 0, ...size];
     const [wide, high] = [right - left, bottom - top];
-    const scale = Math.min(((width - 40) / moods - 40) / wide, (height - LETTER - 20) / high);
+    /** The largest that all moods can be in so much height, in as many lines as that takes. */
+    const largest = (room: number) =>
+      Math.max(
+        ...Array.from({ length: moods }, (_, i) =>
+          Math.min(
+            ((width - GAP) / (i + 1) - GAP) / wide,
+            (room / Math.ceil(moods / (i + 1)) - GAP) / high,
+          ),
+        ),
+      );
+    // What is small in the reel is shown once more, on a line of its own, as small as in the stills;
+    // not where that would keep all of it from being clearly larger.
+    const inReel = look.drawing.still / look.drawing.sheet;
+    const room = height - LETTER;
+    const beside = largest(room - inReel * high - GAP);
+    const own = Math.max(...size) < width / 2 && beside > 1.5 * inReel ? inReel : 0;
+    const scale = own ? beside : largest(room);
     // Of the place the frame shows no more than this; of a thing it shows what lies outside too.
     const cut = wide === FRAME.width ? ' style="overflow: hidden"' : '';
-    const box = `width="${show(wide * scale)}" height="${show(high * scale)}"${cut}`;
+    const viewBox = [left, top, wide, high].map((one) => show(one)).join(' ');
+    const at = (by: number) => (svg: string) =>
+      `<svg viewBox="${viewBox}" width="${show(wide * by)}" height="${show(high * by)}"${cut}><g class="drawing">${svg}</g></svg>`;
     const all = drawings.map(({ name, svgs }) => {
-      const each = svgs.map(
-        (svg) =>
-          `<svg viewBox="${[left, top, wide, high].map((one) => show(one)).join(' ')}" ${box}><g class="drawing">${svg}</g></svg>`,
-      );
-      return `<div><b>${name}</b>${each.join('')}</div>`;
+      const lines = [svgs.map(at(scale)), own ? svgs.slice(0, 1).map(at(own)) : []];
+      return `<div><b>${name}</b>${lines.map((one) => `<p>${one.join('')}</p>`).join('')}</div>`;
     });
     return `<section>${all.join('')}</section>`;
   });
@@ -478,25 +494,25 @@ function sheetPage(rows: Row[], look: Look): string {
 ${style(look)}
 html, body { width: auto; height: auto; overflow: visible; background: var(--plain-1); }
 section { display: flex; height: ${String(height)}px; overflow: hidden; }
-section div { width: ${String(width)}px; padding: 0 40px; }
-section svg { display: inline-block; }
-section svg + svg { margin-left: 40px; }
+section div { width: ${String(width)}px; padding: 0 ${String(GAP)}px; }
+section p { display: flex; flex-wrap: wrap; gap: ${String(GAP)}px; margin: 0 -1px ${String(GAP)}px 0; }
 section b { display: block; height: ${String(LETTER)}px; font: 700 36px/50px sans-serif; }
 </style></head><body>${cells.join('')}</body></html>`;
 }
 
 /**
- * In one start of Chrome: a sheet for each row of tries, and stills of this stage, without words and
- * names, in which every place and every object is seen that a scene shows.
+ * In one start of Chrome: a sheet for each row of tries and, with `inPlace`, stills of this stage,
+ * without words and names, in which every place and every object is seen that a scene shows.
  */
 export async function pictureTries(options: {
   script: Script;
   look: Look;
   stage: Stage;
   rows: Row[];
+  inPlace: boolean;
   chrome?: string | undefined;
 }): Promise<{ sheets: string[]; stills: string[] }> {
-  const { script, look, stage, rows, chrome } = options;
+  const { script, look, stage, rows, inPlace, chrome } = options;
   const objects = script.things.filter(({ kind }) => kind === 'object');
   const left = new Set([...objects, ...(script.places ?? [])].map(({ id }) => id));
   const moments = fullest(script, look, stage)
@@ -513,7 +529,7 @@ export async function pictureTries(options: {
   const page = sketchPage(script.title, moments, look, stage);
   const { still, sheet, cell } = look.drawing;
   return withPage(page, { scale: still, chrome }, async (opened) => {
-    const stills = await picturesOf(opened, moments);
+    const stills = inPlace ? await picturesOf(opened, moments) : [];
     const most = Math.max(...rows.map(({ drawings }) => drawings.length));
     const picture = await showOwn(opened, sheetPage(rows, look), most * cell[0]);
     const sheets: string[] = [];

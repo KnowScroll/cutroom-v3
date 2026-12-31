@@ -62,11 +62,16 @@ export interface PartLog {
   end: 'as written' | 'fixed' | 'changed after the look' | 'plain card';
 }
 
-/** What the look at the drawings took of one, "none" or the letter of a try, and what it noted. */
+/** What was taken of one drawing: the letter of a try or "none", or of a repair and the one before. */
 export interface PickEntry {
   id: string;
+  /** What a stranger would call each of them. */
+  seen: string;
   take: string;
   change: string[];
+  /** Between a drawing and its repair: which letter the repair had, and what decided it. */
+  repaired?: string;
+  why?: string | undefined;
 }
 
 export interface LookFinding {

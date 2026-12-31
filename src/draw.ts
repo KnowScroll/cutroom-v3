@@ -330,6 +330,19 @@ function read(text: string, subject: Subject, look: Look): Attempt {
       joints[part] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
     }
   }
+  const scale = Math.min(size[0] / view[2], size[1] / view[3]);
+  const spans = [`${id}-eyes`, ...asked.map((mood) => `${id}-eyes-${mood}`)].flatMap((part) => {
+    const lines = linesOf(part);
+    const [left, , right] = boundsOf(lines) ?? [0, 0, 0];
+    const middle = (left + right) / 2;
+    // What lies over the middle is an eye of its own, as a face from the side has it: narrower.
+    const areTwo = lines.every(
+      (one) => one.every(([x]) => x < middle) || one.every(([x]) => x > middle),
+    );
+    return lines.length > 0 && areTwo ? [(right - left) * scale] : [];
+  });
+  const span = Math.min(...spans);
+  const tiny = `${id}: its eyes are ${show(span, 0)} px wide in the reel, both together, and under ${show(may.eyes)} px nobody sees them on a phone: make the face larger, and the eyes in it`;
   const drawn: Drawing = { id, svg, view, joints };
   if (groups) drawn.moods = Object.fromEntries(moods);
   const drawing = inMood(drawn, asked[0]);
@@ -339,6 +352,7 @@ function read(text: string, subject: Subject, look: Look): Attempt {
     drawing,
     faults: [
       ...(empty > may.gap * longer && !subject.isFigure ? [filled] : []),
+      ...(span < may.eyes ? [tiny] : []),
       ...faults,
       ...keptInside(drawing, subject, look).faults,
       ...new Set(loose),
@@ -538,14 +552,22 @@ function questionsFor(script: Script, look: Look, first: string): (subject: Subj
 }
 
 const picks = z.array(
-  z.object({ id: z.string(), take: z.string(), change: z.array(z.string().min(1)).default([]) }),
+  z.object({
+    ...{ id: z.string(), seen: z.string().min(1), take: z.string() },
+    change: z.array(z.string().min(1)).default([]),
+    why: z.string().optional(),
+  }),
 );
 
 const letterOf = (i: number) => String.fromCharCode(97 + i);
 const NONE = 'none';
 
-/** One look at all tries beside what was asked, and at the first of each in its place. */
+/**
+ * One look at what there is of each beside what was asked: all tries, and the first of each in its
+ * place; or a drawing and its repair, and nobody says which is which.
+ */
 async function choose(options: {
+  step: 'pick drawings' | 'pick repairs';
   model: Model;
   run: Run;
   script: Script;
@@ -555,7 +577,8 @@ async function choose(options: {
   shown: { subject: Subject; tries: Attempt[] }[];
   chrome?: string | undefined;
 }): Promise<PickEntry[] | undefined> {
-  const { model, run, script, shown } = options;
+  const { step, model, run, script, shown } = options;
+  const isRepair = step === 'pick repairs';
   const rows = shown.map(({ subject: { size, moods = { '': '' } }, tries }) => ({
     size,
     drawings: tries.flatMap(({ drawing }, i) =>
@@ -569,24 +592,30 @@ async function choose(options: {
         : [],
     ),
   }));
-  const { sheets, stills } = await run.timed('picture the tries', () =>
-    pictureTries({ ...options, rows }),
+  const { sheets, stills } = await run.timed(
+    isRepair ? 'picture the repairs' : 'picture the tries',
+    () => pictureTries({ ...options, rows, inPlace: !isRepair }),
   );
   const image = (data: string): ContentBlock => ({
     type: 'image',
     source: { type: 'base64', media_type: 'image/jpeg', data },
   });
-  const content = shown.flatMap(({ subject: { id, look: says, moods } }, i): ContentBlock[] => {
-    const [names, sheet] = [rows[i]?.drawings.map(({ name }) => name) ?? [], sheets[i]];
-    if (sheet === undefined) return [];
-    keep(run, `${id}.jpg`, Buffer.from(sheet, 'base64'));
-    const all = Object.entries(moods ?? {}).map(([mood, is]) => `${mood} (${is})`);
-    const each = all.length > 0 ? `\nUnder each letter its moods: ${all.join(', ')}` : '';
-    return [
-      { type: 'text', text: `${id}: ${says}\nFrom the left: ${names.join(', ')}${each}` },
-      image(sheet),
-    ];
-  });
+  const content = shown.flatMap(
+    ({ subject: { id, look: says, moods }, tries }, i): ContentBlock[] => {
+      const [names, sheet] = [rows[i]?.drawings.map(({ name }) => name) ?? [], sheets[i]];
+      if (sheet === undefined) return [];
+      keep(run, `${id}${isRepair ? '-repaired' : ''}.jpg`, Buffer.from(sheet, 'base64'));
+      const all = Object.entries(moods ?? {}).map(([mood, is]) => `${mood} (${is})`);
+      const each = all.length > 0 ? `\nUnder each letter its moods: ${all.join(', ')}` : '';
+      const found = tries.flatMap(({ faults }, i) =>
+        isRepair && faults.length > 0
+          ? [`\nCode found in ${letterOf(i)}: ${faults.join('; ')}`]
+          : [],
+      );
+      const text = `${id}: ${says}\nFrom the left: ${names.join(', ')}${each}${found.join('')}`;
+      return [{ type: 'text', text }, image(sheet)];
+    },
+  );
   for (const [i, still] of stills.entries()) {
     keep(run, `stage-${String(i + 1)}.jpg`, Buffer.from(still, 'base64'));
     content.push({ type: 'text', text: 'The first of each, in their places:' }, image(still));
@@ -595,8 +624,8 @@ async function choose(options: {
     return await askJson({
       model,
       request: {
-        step: 'look drawings',
-        system: guide('look-drawings', { ...FRAME }),
+        step,
+        system: guide(step.replace(' ', '-'), { ...FRAME }),
         messages: [
           { role: 'user', content: [{ type: 'text', text: explained(script) }, ...content] },
         ],
@@ -605,10 +634,12 @@ async function choose(options: {
       check: (answer) =>
         shown.flatMap(({ subject: { id } }, i) => {
           const own = answer.filter((one) => one.id === id);
-          const can = [...(rows[i]?.drawings.map(({ name }) => name) ?? []), NONE];
+          const letters = rows[i]?.drawings.map(({ name }) => name) ?? [];
+          const can = isRepair ? letters : [...letters, NONE];
           if (own.length !== 1) return [`"${id}" has to be in the list once`];
-          return own.flatMap(({ take, change }) => {
+          return own.flatMap(({ take, change, why }) => {
             if (!can.includes(take)) return [`${id}: "take" is one of ${can.join(', ')}`];
+            if (isRepair && !why) return [`${id}: say in "why" what decided it`];
             const isTold = take !== NONE || change.length > 0;
             return isTold ? [] : [`${id}: say in "change" what is wrong with all of them`];
           });
@@ -617,7 +648,8 @@ async function choose(options: {
     });
   } catch (e) {
     if (!gaveUp(e)) throw e;
-    run.addNote(`nobody chose between the drawings: ${e.message}`);
+    const what = isRepair ? 'a drawing and its repair' : 'the drawings';
+    run.addNote(`nobody chose between ${what}: ${e.message}`);
     return undefined;
   }
 }
@@ -818,18 +850,23 @@ export async function drawStage(options: {
     tries.filter(({ drawing }) => drawing).toSorted((a, b) => a.faults.length - b.faults.length)[0];
   const shown = drawn.filter(usable);
   const chosen =
-    shown.length > 0 ? await choose({ ...options, stage: await stageNow(), shown }) : [];
+    shown.length > 0
+      ? await choose({ ...options, step: 'pick drawings', stage: await stageNow(), shown })
+      : [];
   if (chosen) run.setPicks(chosen);
 
   const returned = new Map<string, number>();
   const failed: string[] = [];
-  await Promise.all(
+  const all = await Promise.all(
     drawn.map(async (one) => {
       const { subject, asked, tries } = one;
       const { id } = subject;
       const pick = chosen?.find((found) => found.id === id);
-      let best = pick ? tries[pick.take.charCodeAt(0) - 97] : usable(one);
-      if (pick?.take === NONE) best = undefined;
+      const isRefused = pick?.take === NONE;
+      const taken = pick && !isRefused ? tries[pick.take.charCodeAt(0) - 97] : undefined;
+      let best = isRefused ? undefined : (taken ?? usable(one));
+      const before = best ?? usable(one);
+      let after: Attempt | undefined;
       const faults = best ? best.faults : tries.flatMap((attempt) => attempt.faults);
       let notes = [...(pick?.change ?? []), ...faults];
       let times = 0;
@@ -840,29 +877,69 @@ export async function drawStage(options: {
               system,
               asked: `${asked}\n\n${guide('draw-simpler', { wrong: notes.join('\n') })}`,
             });
-        // Nobody looks at it again: it stays unless code finds more in it than in the one before.
-        const isBetter = made.drawing && made.faults.length <= (best?.faults.length ?? Infinity);
-        if (isBetter) best = made;
-        notes = isBetter ? made.faults : [...notes, ...made.faults];
+        // The next return begins with the one in which code finds less.
+        const isNext = made.drawing && made.faults.length <= (best?.faults.length ?? Infinity);
+        if (made.drawing && (isNext || !after)) after = made;
+        if (isNext) best = made;
+        notes = isNext ? made.faults : [...notes, ...made.faults];
       }
       returned.set(id, times);
-      if (!best && pick) {
-        best = usable(one);
-        run.addNote(
-          `${id} is a drawing that the look would not take, for no simpler one could be used:\n${notes.join('\n')}`,
-        );
-      }
-      if (best?.drawing) {
-        const { drawing, faults: turns } = keptInside(best.drawing, subject, look);
-        for (const one of turns) run.addNote(one);
-        drawings.set(id, drawing);
-        await stageNow();
-      } else {
-        failed.push(...notes);
-        run.addNote(`${id} is a plain shape, for nobody could draw it:\n${notes.join('\n')}`);
-      }
+      if (before?.drawing) drawings.set(id, before.drawing);
+      return { subject, before, after, isRefused, notes };
     }),
   );
+
+  const repairs = all
+    .flatMap(({ subject, before, after }) => {
+      // How far an arm turns, and around what, is not in the svg.
+      const isSame = JSON.stringify(before?.drawing) === JSON.stringify(after?.drawing);
+      return before && after && !isSame ? [{ subject, before, after }] : [];
+    })
+    // By turns the first and the second, so that a liking for one letter does not decide.
+    .map(({ subject, before, after }, i) => ({
+      ...{ subject, after },
+      tries: i % 2 === 0 ? [before, after] : [after, before],
+    }));
+  const compared =
+    repairs.length > 0
+      ? await choose({
+          ...options,
+          ...{ step: 'pick repairs' as const, stage: await stageNow(), shown: repairs },
+        })
+      : [];
+  const verdicts = repairs.flatMap(({ subject: { id }, after, tries }): PickEntry[] => {
+    const own = compared?.find((one) => one.id === id);
+    return own ? [{ ...own, repaired: letterOf(tries.indexOf(after)) }] : [];
+  });
+  if (verdicts.length > 0) run.setPicks([...(chosen ?? []), ...verdicts]);
+
+  for (const { subject, before, after, isRefused, notes } of all) {
+    const { id } = subject;
+    const verdict = verdicts.find((one) => one.id === id);
+    // Without a verdict the one in which code finds less; the repair only where that is certain.
+    const isBetter = verdict
+      ? verdict.take === verdict.repaired
+      : isRefused || (after?.faults.length ?? Infinity) < (before?.faults.length ?? Infinity);
+    const best = after && isBetter ? after : (before ?? after);
+    if (verdict && !isBetter) {
+      run.addNote(
+        `${id} is the drawing before its repair, the better of the two: ${verdict.why ?? ''}`,
+      );
+    }
+    if (isRefused && !after && best) {
+      run.addNote(
+        `${id} is a drawing that the look would not take, for no simpler one could be used:\n${notes.join('\n')}`,
+      );
+    }
+    if (best?.drawing) {
+      const { drawing, faults: turns } = keptInside(best.drawing, subject, look);
+      for (const one of turns) run.addNote(one);
+      drawings.set(id, drawing);
+    } else {
+      failed.push(...notes);
+      run.addNote(`${id} is a plain shape, for nobody could draw it:\n${notes.join('\n')}`);
+    }
+  }
   // What is made of points the page draws, whoever failed.
   if (drawings.size === 0 && script.things.every(({ kind }) => kind === 'object')) {
     throw new Error(`nothing could be drawn:\n${failed.join('\n')}`);
