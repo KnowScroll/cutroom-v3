@@ -33,6 +33,8 @@ interface Question<T> {
   check: (answer: T) => string[];
   /** The same, but it only costs one more call: an answer with nothing else wrong is never lost. */
   wish?: ((answer: T) => string[]) | undefined;
+  /** True where wishes are only told to the log, and an answer that can be used never goes back. */
+  noWish?: boolean | undefined;
   /** So many wishes go back at once, the first ones; the log has all of them. */
   most?: number | undefined;
   /** How much is wrong with an answer that can be used; else it is the number of wishes. */
@@ -44,11 +46,13 @@ interface Question<T> {
 }
 
 export class RefusedError extends Error {
-  /** The last answer that was refused. */
+  /** The last answer that was refused, and what is wrong with it. */
   readonly answer: string | undefined;
-  constructor(message: string, answer?: string) {
+  readonly findings: string[];
+  constructor(message: string, answer?: string, findings: string[] = []) {
     super(message);
     this.answer = answer;
+    this.findings = findings;
   }
 }
 
@@ -113,13 +117,15 @@ export async function ask<T>(options: Question<T> & { read: (text: string) => un
     const all = [...findings, ...wishes];
     const ok = all.length === 0;
     onCheck({ step, seconds: 0, ok, findings: all }, ok ? undefined : text);
-    const isOver = wentBack.size >= returns || wentBack.has(wrong);
+    const isKept = wrong === 'wish' && options.noWish;
+    const isOver = isKept || wentBack.size >= returns || wentBack.has(wrong);
     if (best && (ok || isOver)) return best.answer;
     if (isOver) {
       const times = ['once', 'twice', 'three times', 'four times'][wentBack.size] ?? '';
       throw new RefusedError(
         `the ${request.step} step was refused ${times}:\n${findings.join('\n')}`,
         text,
+        findings,
       );
     }
     wentBack.add(wrong);
@@ -133,4 +139,72 @@ export async function ask<T>(options: Question<T> & { read: (text: string) => un
 /** Asks for JSON: the last ```json block, or the whole answer when it has none. */
 export function askJson<T>(options: Question<T>): Promise<T> {
   return ask({ ...options, read: (text) => JSON.parse(fenced(text, 'json') ?? text) as unknown });
+}
+
+/** An answer with its letter among several to the same question; '' where only one was asked for. */
+export interface Lettered<T> {
+  letter: string;
+  answer: T;
+  /**
+   * Sends it back once with its wishes, and gives what comes of it, better or not. Not there when
+   * nothing is wrong with it or no more may go back.
+   */
+  again?: (() => Promise<T>) | undefined;
+}
+
+/**
+ * Asks for several answers at once and gives those that can be used. What is refused costs one of
+ * them and no time: only when none can be used does the one with the least wrong go back. Wishes
+ * cost no call here: who takes one of the answers sends that one back when it needs it.
+ */
+export async function askVersions<T>(question: Question<T>, count: number): Promise<Lettered<T>[]> {
+  if (count === 1) return [{ letter: '', answer: await askJson(question) }];
+  const { model, request, onCheck } = question;
+  const most = question.returns ?? model.returns?.(request.step) ?? 1;
+  const one = async (
+    letter: string,
+    { returns, ...more }: Pick<Question<T>, 'returns' | 'first' | 'noWish'>,
+    left = most,
+  ): Promise<Lettered<T>> => {
+    const step: ModelRequest['step'] = `${request.step} ${letter}`;
+    let wrong: string | undefined;
+    const answer = await askJson({
+      ...{ ...question, ...more, returns, request: { ...request, step } },
+      // Who asked compares it with the one before.
+      weigh: () => 0,
+      onCheck: (entry, text) => {
+        // What was wrong with the one that goes back is in the log already.
+        if (more.first !== undefined && entry.step === step) return;
+        wrong = text;
+        if (entry.step !== step) left -= 1;
+        onCheck(entry, text);
+      },
+    });
+    const first = wrong;
+    if (first === undefined || left < 1) return { letter, answer };
+    return { letter, answer, again: async () => (await one(letter, { returns: 1, first })).answer };
+  };
+
+  const usable: Lettered<T>[] = [];
+  const refused: { letter: string; why: Error }[] = [];
+  await Promise.all(
+    Array.from({ length: count }, async (_, i) => {
+      const letter = String.fromCharCode(97 + i);
+      try {
+        usable.push(await one(letter, { returns: 0 }));
+      } catch (why) {
+        if (!gaveUp(why)) throw why;
+        refused.push({ letter, why });
+      }
+    }),
+  );
+  // Which came first says nothing.
+  const inOrder = (a: { letter: string }, b: { letter: string }) => (a.letter < b.letter ? -1 : 1);
+  if (usable.length > 0) return usable.toSorted(inOrder);
+  const [least] = refused
+    .toSorted(inOrder)
+    .flatMap(({ letter, why }) => (why instanceof RefusedError ? [{ letter, why }] : []))
+    .toSorted((a, b) => a.why.findings.length - b.why.findings.length);
+  if (!least) throw refused[0]?.why ?? new Error('no answer was asked for');
+  return [await one(least.letter, { returns: most, first: least.why.answer, noWish: true })];
 }

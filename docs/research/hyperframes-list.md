@@ -69,11 +69,11 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S9 | One real piece of data travels from hook to payoff | story:11, explainer:14 | TAKEN | MEDIUM | as one of the devices | done |
 | S10 | Every claim traces to a source; a number without one is left out or marked | story:12-13,87, explainer:28, data:7 | IN NAME ONLY | HIGH | a number not sure of is left out | later: plan 10 |
 | S11 | Check the science and logic of each step before animating | explainer:29 | TAKEN | HIGH | a call each for logic and facts, which did not write the story; `facts` has no source to look into | done |
-| S12 | Three storylines that are three different films, then one | story:17 | TAKEN | HIGH | `guide/idea.md`; the model picks, and the sketch page names the two others | done |
+| S12 | Three storylines that are three different films, then one | story:17 | TAKEN | HIGH | `guide/idea.md`; two answers of two storylines each instead of one of three, so that they differ more; `pick idea` takes one, and the sketch page names the others | done |
 | S13 | Five or more ideas first; keep the three that differ most; one is bold | story:17 | TAKEN | HIGH | `guide/idea.md` | done |
 | S14 | A storyline says its first two seconds, beats, look and sound | story:19-23 | TAKEN | HIGH | without the sound: the reels are silent so far | done |
-| S15 | Pick the one a stranger follows and remembers, before the most striking picture | story:25 | TAKEN | HIGH | `take` in `guide/idea.md` | done |
-| S16 | Save all three, so a later turn can switch; name the other two | story:27,30 | TAKEN | LOW | all of them in `idea.json`; the sketch page names those not taken | done |
+| S15 | Pick the one a stranger follows and remembers, before the most striking picture | story:25 | TAKEN | HIGH | `guide/pick-idea.md`, after the owner's rule that one understands why it is so | done |
+| S16 | Save all three, so a later turn can switch; name the other two | story:27,30 | TAKEN | LOW | all four in `idea.json`; the sketch page names those not taken | done |
 | S17 | Show the three and stop until the person picks | story:29 | LEFT OUT | does not apply | no step waits for a person | not for us: no step waits for a person |
 | S18 | Devices: a moment in a day, a character does the work, one object across, before and after, and so on | story:33-43 | TAKEN | HIGH | `guide/idea.md`; without those about a product or a brand | done |
 | S19 | Device: the object is the explanation | story:44, explainer:11 | TAKEN | HIGH | the one device we took, for every subject | done |
@@ -408,7 +408,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | G3 | Search the registry before hand-writing an effect | registry-skill:12 | IN NAME ONLY | MEDIUM | none | #50 |
 | G4 | Snapshot a piece at four moments before trusting it | component-quality-bar:49-50 | LEFT OUT | LOW | none | open |
 | G5 | Contributor rules, publishing pieces | registry | LEFT OUT | does not apply | we publish none | not for us: we publish no pieces |
-| G6 | Compare two versions side by side | compare-and-batch:11-34 | TAKEN | MEDIUM | two tries of a drawing (`pick drawings`) and of a scene (`pick scenes`), and both beside their repairs: the same moments of each, as it asks for, "verifying that a repair preserves the intended look" | done |
+| G6 | Compare two versions side by side | compare-and-batch:11-34 | TAKEN | MEDIUM | two tries of a drawing (`pick drawings`) and of a scene (`pick scenes`), and both beside their repairs: the same moments of each, as it asks for, "verifying that a repair preserves the intended look"; two versions of a storyline, of the story made of it and of its steps, read as a stranger would see them (`guide/pick-idea.md`, `guide/pick-story.md`, after review:18 and :29) | done |
 | G7 | Batch, variables, grades | compare-and-batch | LEFT OUT | does not apply | one reel a run | not for us: one reel a run |
 | G8 | Probe the finished file | unattended:20-22 | TAKEN | MEDIUM |  | done |
 | G9 | Look for black and frozen stretches in the file (our own promise) | not HyperFrames' | TAKEN | MEDIUM | empty stretches (black included) and frozen ones, said and logged | done |

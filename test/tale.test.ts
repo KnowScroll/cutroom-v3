@@ -330,6 +330,7 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
     'It rises',
   ];
   const stressed = lines.with(1, 'Yeast is *hungry*');
+  const unnamed = lines.with(1, 'It wants to eat');
   const wordy = [
     ...lines.slice(0, 4),
     'words that nobody could ever read all of in time '.repeat(3),
@@ -339,26 +340,32 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   );
   const byScene = (all: string[]) =>
     Object.fromEntries(all.map((one, i) => [`s${String(i + 1)}`, one]));
-  /** Nobody is told to come, to leave or in which mood he is. */
+  /** Nobody is told to come, to leave or in which mood he is. The other version shows no cause. */
   const deeds = [
     { do: 'act', what: 'cook-2', how: 'steps back', reads: 'x' },
     { do: 'act', what: ['cook-1'], how: 'blows', reads: 'x' },
     { do: 'act', what: 'bubble', how: 'swells', reads: 'x' },
   ];
+  const others = [{ do: 'act', what: 'bubble', how: 'floats', reads: 'x' }];
   const answers = new Map<string, unknown[]>([
-    ['You find the story', [idea, { facts: better, storyline: idea.storylines[0] }]],
+    ['You find the story', [idea, idea, { facts: better, storyline: idea.storylines[0] }]],
     ['You check the logic', [shown('logic')]],
     ['You check claims', [{ claims }]],
     [
       'You turn a storyline',
-      [changed(cast, { 'scenes.1.in': 'cellar' }), changed(cast, { 'scenes.1.way.to': 'oven' })],
+      [
+        changed(cast, { 'scenes.1.in': 'cellar' }),
+        // It can be used, and breaks a scene: the question says a fact already.
+        changed(cast, { 'scenes.0.says': ['yeast'] }),
+        changed(cast, { 'scenes.1.way.to': 'oven' }),
+      ],
     ],
-    ['You write the words', [{ versions: [wordy, stressed].map(byScene) }]],
+    ['You write the words', [{ versions: [wordy, unnamed, stressed].map(byScene) }]],
     ...scenes.map((scene, i): [string, unknown[]] => {
       const steps = plainActs(scene, startsOf(scenes)[i] ?? {});
       const nobody = { steps: [{ do: 'come', what: 'baker', at: 'nowhere', reads: 'x' }] };
       const said = [
-        [{ steps }],
+        [{ steps }, { steps }],
         [
           nobody,
           {
@@ -368,19 +375,33 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
             ],
           },
         ],
-        [shown('acts')],
-        [{ steps: deeds }],
-        [nobody, nobody],
+        [shown('acts'), shown('acts')],
+        [{ steps: deeds }, { steps: others }],
+        [nobody, nobody, nobody],
       ];
       const happens = JSON.stringify(`"happens": ${JSON.stringify(scene.happens)}`);
       return [happens.slice(1, -1), said[i] ?? []];
     }),
   ]);
+  /** Of the storylines the third; of all else the version with one of these words, whichever letter it has. */
+  const picksIn = (body: string) =>
+    body.split('## ').flatMap((part) => {
+      const versions = [...part.matchAll(/Version ([a-z]):((?:(?!Version [a-z]:).)*)/g)];
+      const [id = ''] = part.split('\\n');
+      const own =
+        versions.find(([, , shown = '']) => /cook-1: blows|is hungry/.test(shown)) ?? versions[0];
+      const take = id === 'idea' ? 'c' : own?.[1];
+      const why = `One sees the cause in ${id}.`;
+      return take
+        ? [{ ...{ id, take, why, seen: 'x' }, change: ['Beat 2: show the hunger.'] }]
+        : [];
+    });
   const requests: string[] = [];
   const server = await startFakeModel((res, _headers, _path, body) => {
     requests.push(body);
     const asked = [...answers].find(([step]) => body.includes(step));
-    sendAnswer(res, JSON.stringify(asked?.[1].shift()));
+    const isPick = body.includes('You choose ');
+    sendAnswer(res, JSON.stringify(isPick ? picksIn(body) : asked?.[1].shift()));
   });
   t.after(server.close);
   const [seconds, brief] = [20, 'x'];
@@ -406,25 +427,28 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   assert.equal(Math.round(1000 * long), 20_000);
   const mend = requests.find((one) => one.includes('Someone else has checked')) ?? '';
   assert.match(mend, /let what they eat turn into the gas/);
+  assert.match(mend, /Beat 2: show the hunger/);
   assert.match(mend, /holds only like this: \\"The gas makes bubbles/);
   const log = JSON.parse(readFileSync(path.join(run.dir, 'log.json'), 'utf8')) as RunLog;
-  assert.deepEqual(log.calls.map(({ step }) => step).toSorted(), [
-    'acts s1',
-    'acts s2',
-    'acts s2 again',
-    'acts s3',
-    'acts s4',
-    'acts s5',
-    'acts s5 again',
-    'cast',
+  const steps = log.calls.map(({ step }) => step.replace(/^cast . again/, 'cast again'));
+  assert.deepEqual(steps.toSorted(), [
+    ...['s1', 's2', 's3', 's4'].flatMap((id) => [`acts ${id} a`, `acts ${id} b`]),
+    'acts s5 a',
+    'acts s5 a again',
+    'acts s5 b',
+    'cast a',
     'cast again',
+    'cast b',
     'facts',
-    'idea',
+    'idea a',
+    'idea b',
     'idea mended',
     'logic',
+    'pick acts',
+    'pick idea',
     'words',
   ]);
-  assert.match(log.notes.join('\n'), /the acts s5 step was refused twice/);
+  assert.match(log.notes.join('\n'), /the acts s5 a step was refused twice/);
   assert.match(log.notes.join('\n'), /s3: it begins near, so a step was added: "pull" from 0 to/);
   assert.match(log.notes.join('\n'), /s2: its way in is "slide": "oven" is not seen at the end/);
 
@@ -434,5 +458,7 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   const { page } = await sketchScript(sketched);
   assert.ok(readdirSync(path.join(run.dir, 'sketch')).length > 8);
   for (const changes of [{}, ...OTHERS]) standsRight(changed(script, changes) as Tale);
-  assert.match(readFileSync(page, 'utf8'), /Not taken: "The bet of two breads"/);
+  const html = readFileSync(page, 'utf8');
+  assert.match(html, /Not taken: "One bubble"/);
+  assert.match(html, /Of s4 version [ab] is taken: One sees the cause in s4/);
 });

@@ -8,7 +8,9 @@
     "thinkingLimit": null
   },
   "steps": {
-    "idea": {},
+    "idea": {
+      "tries": 2
+    },
     "logic": {
       "thinking": "low",
       "thinkingLimit": 8000
@@ -18,9 +20,12 @@
       "thinkingLimit": 8000
     },
     "cast": {
+      "tries": 2,
       "returns": 2
     },
-    "acts": {},
+    "acts": {
+      "tries": 2
+    },
     "words": {},
     "plan": {
       "returns": 2
@@ -54,7 +59,7 @@
     "story": {
       "kind": null,
       "ideas": 5,
-      "storylines": 3,
+      "storylines": 2,
       "wordings": 4,
       "mostCast": 6,
       "mostPlaces": 3,

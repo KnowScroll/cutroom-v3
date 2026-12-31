@@ -2,9 +2,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { act, name, plainActs, scriptOf, text, timed, withWholes, type Act } from './acts.ts';
-import { askJson, gaveUp } from './ask.ts';
+import { askJson, askVersions, gaveUp, type Lettered } from './ask.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
+import { CLEAR, inTurn, lighter, looksOf, shownBy, takenOf, type Version } from './pick-story.ts';
 import { wordsClass, type Look } from './page.ts';
 import { roomOf } from './room.ts';
 import {
@@ -73,8 +74,6 @@ const ideaShape = z.object({
   facts,
   ideas: z.array(text),
   storylines: z.array(storyline).min(1),
-  take: z.number().int().min(1),
-  because: text,
 });
 const mendedShape = z.object({ facts, storyline });
 const logicShape = z.object({ chain: z.array(text), wrong: z.array(text) });
@@ -271,31 +270,45 @@ async function findStory(options: Asked) {
     kinds: kind === 'figures' ? ' This time all of them are `figures`.' : '',
   });
   const ask = { role: 'user' as const, content: `Brief: ${brief}` };
-  const idea = await askJson({
+  const fits = (one: Storyline) => !kind || one.kind === kind;
+  const question = {
     ...{ model, schema: ideaShape, onCheck: run.addCheck },
-    request: { step: 'idea', system, messages: [ask] },
-    check: ({ facts: said, take, storylines: all }) => {
-      const one = all[take - 1];
-      if (!one) {
-        const has = String(all.length);
-        return [...tooMany(said), `"take" is ${String(take)}, and there are ${has} storylines`];
-      }
-      return kind && one.kind !== kind
-        ? [...tooMany(said), `the storyline you take has to be of the kind "${kind}"`]
-        : tooMany(said);
-    },
-    wish: ({ ideas: lines, storylines: all }) => [
+    request: { step: 'idea' as const, system, messages: [ask] },
+    check: ({ facts: said, storylines: all }: z.infer<typeof ideaShape>) => [
+      ...tooMany(said),
+      ...(all.some(fits) ? [] : [`no storyline is of the kind "${kind ?? ''}"`]),
+    ],
+    wish: ({ ideas: lines, storylines: all }: z.infer<typeof ideaShape>) => [
       ...(lines.length < ideas ? [`"ideas" has ${String(lines.length)} of ${String(ideas)}`] : []),
       ...(all.length < storylines
         ? [`there are ${String(all.length)} storylines, and ${String(storylines)} are asked for`]
         : []),
     ],
     most: MOST_AT_ONCE,
+  };
+  const answers = await askVersions(question, model.tries?.('idea') ?? 1);
+  // One list: nobody is told who wrote which.
+  const all = answers.flatMap(({ answer }) =>
+    answer.storylines.filter(fits).map((storyline) => ({ storyline, idea: answer })),
+  );
+  const versions = all.map(({ storyline }, i): Version => {
+    const { name, world, look, opens, beats, claim } = storyline;
+    const shown = [`Where: ${world}. ${look}`, `It opens: ${opens}`, inTurn(beats)];
+    return {
+      ...{ letter: String.fromCharCode(97 + i), name },
+      shown: [...shown, `It ends on: ${claim}`].join('\n'),
+      ...{ found: [], weight: 0 },
+    };
   });
-  const taken = idea.storylines[idea.take - 1] ?? idea.storylines[0];
-  if (!taken) throw new Error('an idea has a storyline: its form says so');
+  const parts = [{ id: 'idea', about: '', versions }];
+  const picked = await takenOf(options, { step: 'pick idea', before: [], parts });
+  const pick = picked.taken.get('idea');
+  const chosen = all[versions.findIndex(({ letter }) => letter === pick?.letter)];
+  if (!pick || !chosen) throw new Error('an answer has a storyline that fits: it was checked');
+  const { storyline: taken, idea } = chosen;
 
-  const { wrong, lines, ...checked } = await checkStory(options, idea.facts, taken);
+  const { wrong: found, lines, ...checked } = await checkStory(options, idea.facts, taken);
+  const wrong = [...found, ...pick.change.slice(0, 3)];
   let told = { facts: idea.facts, storyline: taken };
   if (wrong.length > 0) {
     const mended = await answered(
@@ -310,7 +323,7 @@ async function findStory(options: Asked) {
             { role: 'assistant', content: json(idea) },
             {
               role: 'user',
-              content: `Someone else has checked the storyline that you took:\n${wrong.join('\n')}\n\nMend this in it and in the facts, and change nothing else. Answer with one json block: {"facts": [...], "storyline": {...}}, both in the same form as before.`,
+              content: `Your storyline "${taken.name}" is taken. Someone else has checked it:\n${wrong.join('\n')}\n\nMend this in it and in the facts, and change nothing else. Answer with one json block: {"facts": [...], "storyline": {...}}, both in the same form as before.`,
             },
           ],
         },
@@ -321,7 +334,7 @@ async function findStory(options: Asked) {
   }
   writeFileSync(
     path.join(run.dir, 'idea.json'),
-    `${JSON.stringify({ ...idea, ...checked, told }, null, 2)}\n`,
+    `${JSON.stringify({ answers, ...checked, told }, null, 2)}\n`,
   );
   const mended = told.storyline === taken ? 'not mended' : 'mended';
   const line = ({ name: one, device, form, claim: end }: Storyline) =>
@@ -329,20 +342,57 @@ async function findStory(options: Asked) {
   return {
     ...told,
     lines: [
-      `Taken: ${line(taken)}, because ${idea.because}`,
-      ...idea.storylines.filter((one) => one !== taken).map((one) => `Not taken: ${line(one)}`),
+      `Taken: ${line(taken)}. ${pick.why}`,
+      ...all.flatMap(({ storyline: one }) => (one === taken ? [] : [`Not taken: ${line(one)}`])),
       ...lines,
       ...(wrong.length > 0 ? [`What was found is ${mended}.`] : []),
     ],
   };
 }
 
-/** The steps of one scene, in a call that writes no other; without an answer, code writes them. */
+/** How much of what is found breaks a scene, so that a version without it is clearly better. */
+interface Weighed<T> extends Version {
+  answer: T;
+  /** Sends it back once. There only where a finding breaks a scene. */
+  again?: (() => Promise<Weighed<T>>) | undefined;
+}
+/** `over`: the seconds that its steps take more than there are. */
+function versionOf<T>(
+  { letter, answer, again }: Lettered<T>,
+  seen: (answer: T) => { shown: string; found: Finding[]; over?: number },
+): Weighed<T> {
+  const { shown, found, over = 0 } = seen(answer);
+  const breaking = found.filter(({ most }) => most).length;
+  return {
+    ...{ letter, answer, shown },
+    found: [
+      ...found.map(({ plain }) => plain),
+      ...(over < 1 ? [] : [`Its steps take ${over.toFixed(1)} s more than there are.`]),
+    ],
+    weight: CLEAR * breaking + over,
+    again:
+      breaking > 0 && again
+        ? async () => versionOf({ letter, answer: await again() }, seen)
+        : undefined,
+  };
+}
+/** What is taken goes back where that is due; what comes of it is taken where less is wrong with it. */
+async function repaired<T>(run: Run, id: string, one: Weighed<T>): Promise<T> {
+  const next = await one.again?.();
+  if (!next) return one.answer;
+  const isLess = lighter(next, one) < 0;
+  const kept = isLess ? 'what came of it is taken' : 'nothing better came of it';
+  run.addNote(`${id} version ${one.letter} went back for what breaks it, and ${kept}`);
+  return isLess ? next.answer : one.answer;
+}
+
+/** The versions of the steps of one scene, in calls that write no other. */
 async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
   const { model, run, seconds, look } = options;
   const limits = limitsFor(options);
   const [scene, start = {}] = [plan.scenes[i], startsOf(plan.scenes)[i]];
-  if (!scene) return undefined;
+  const id = `s${String(i + 1)}`;
+  if (!scene) return { id, about: '', versions: [] };
   const isLast = i === plan.scenes.length - 1;
   const planOf = (one: PlanScene): Plan => ({ ...plan, scenes: plan.scenes.with(i, one) });
   const faultsOf = (steps: Act[]) => planFaults(planOf({ ...scene, steps }), facts);
@@ -351,7 +401,8 @@ async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
   const { lands, stays } = spentIn(scene, isLast, look);
   // In the longest that the reel may be, for else an opening has time for one step alone. After a deed
   // there is time to take it in; never fewer than it takes from the one end to the other.
-  const free = Math.max(1, longOf(scene, LONGER * seconds) - lands - stays);
+  const longest = longOf(scene, LONGER * seconds);
+  const free = Math.max(1, longest - lands - stays);
   const { act: deed, rest } = look.motion.acts;
   const most = Math.max(
     plainActs(scene, start).length,
@@ -366,44 +417,60 @@ async function actsFor(options: Asked, plan: Plan, i: number, facts: string[]) {
     ...{ goesOn: !scene.first, light: scene.light },
     ...{ fact: sentenceOf(facts, scene.says), main, biggest, most, start, last },
   };
-  const found = await answered(
-    run,
-    askJson({
+  const foundIn = (steps: Act[]): Finding[] => {
+    const one = { ...scene, steps };
+    const duration = longOf(one);
+    const spent = { lands, stays };
+    const paced = timed({ scene: one, start, duration, cast: plan.cast }, spent, look);
+    const alone = { ...plan, scenes: [{ ...one, first: start }] };
+    const [stands = []] = stillsOf(alone, look);
+    const has = { ...one, duration, steps: paced };
+    return [
+      ...paceFindings(has, start, { i, isLast, look, cast: plan.cast }),
+      ...sceneFindings(planOf(one), i, stands, look, limits, true),
+    ];
+  };
+  const question = askVersions(
+    {
       ...{ model, onCheck: run.addCheck },
-      schema: z
-        .object({ steps })
-        .transform((said) => ({ ...led(plan, i, said.steps), written: said.steps.length })),
+      schema: z.object({ steps }).transform((said) => {
+        const { steps, notes } = led(plan, i, said.steps);
+        const written = said.steps.length;
+        const completed = notes.length > 0 ? [`completed: ${notes.join('; ')}`] : [];
+        return {
+          ...{ steps, written },
+          notes: [...completed, ...(written > most ? [tooMany(written)] : [])],
+        };
+      }),
       request: {
-        ...{ step: `acts s${String(i + 1)}`, system: guide('acts', {}) },
+        ...{ step: `acts ${id}`, system: guide('acts', {}) },
         messages: [{ role: 'user', content: json(asked) }],
       },
       check: ({ steps }) => faultsOf(steps),
       wish: ({ steps, written }) => {
         // Nobody can be placed by names that are not there.
         if (faultsOf(steps).length > 0) return [];
-        const one = { ...scene, steps };
-        const duration = longOf(one);
-        const spent = { lands, stays };
-        const paced = timed({ scene: one, start, duration, cast: plan.cast }, spent, look);
-        const alone = { ...plan, scenes: [{ ...one, first: start }] };
-        const [stands = []] = stillsOf(alone, look);
-        const has = { ...one, duration, steps: paced };
-        const found = [
-          ...paceFindings(has, start, { i, isLast, look, cast: plan.cast }),
-          ...sceneFindings(planOf(one), i, stands, look, limits, true),
-        ].map(({ exact }) => exact);
+        const found = foundIn(steps).map(({ exact }) => exact);
         return written > most ? [tooMany(written), ...found] : found;
       },
       most: MOST_AT_ONCE,
-    }),
+    },
+    model.tries?.('acts') ?? 1,
   );
-  if (!found) return undefined;
-  const say = (what: string) => {
-    run.addNote(`acts s${String(i + 1)}: ${what}`);
+  const there = Object.entries(start).map(([one, { mood }]) => (mood ? `${one}, ${mood}` : one));
+  return {
+    id,
+    about: [
+      `In ${scene.in}. At its start: ${there.join('; ') || 'nobody'}.`,
+      ...(asked.fact ? [`It is about this: ${asked.fact}`] : []),
+    ].join('\n'),
+    versions: ((await answered(run, question)) ?? []).map((version) =>
+      versionOf(version, ({ steps }) => ({
+        ...{ shown: shownBy(steps), found: foundIn(steps) },
+        over: Math.max(0, (needsOf(planOf({ ...scene, steps }), look)[i] ?? 0) - longest),
+      })),
+    ),
   };
-  if (found.notes.length > 0) say(`completed: ${found.notes.join('; ')}`);
-  if (found.written > most) say(tooMany(found.written));
-  return found.steps;
 }
 
 /** Writes the script of a reel and saves it as plan.json: a story with figures, or a drawing. */
@@ -427,37 +494,52 @@ export async function makeStory(
 
   const limits = limitsFor(options);
   const percent = (part: number) => Math.round(100 * part);
-  const { notes: completed, ...asked } = await askJson({
-    ...{ model, onCheck: run.addCheck },
-    schema: planShape
-      .extend({ scenes: z.array(planScene.extend({ says })).min(2) })
-      .transform((plan) => settled(plan, facts, look.drawing.moods)),
-    request: {
-      step: 'cast',
-      system: guide('cast', {
-        ...{ seconds, fewest: limits.fewest, most: limits.most, cuts: percent(CUTS) },
-        ...{ mostCast: story.mostCast, mostPlaces: story.mostPlaces },
-        ...{ mostMoods: look.drawing.moods, lights: LIGHTS.slice(1).join(', ') },
-        ...{ mostOnGround: story.mostOnGround, ways: story.ways.join(', ') },
-        fewestWays: Math.min(FEWEST_WAYS, story.ways.length),
-        mostWays: Math.min(MOST_WAYS, story.ways.length),
-        ...{ biggestFrom: percent(BIGGEST_FROM), biggestTo: percent(BIGGEST_TO) },
-      }),
-      messages: [
-        {
-          role: 'user',
-          content: `Brief: ${brief}\n\n${json(found)}`,
-        },
-      ],
+  const foundIn = (plan: Plan) => planFindings(plan, { facts, look, limits });
+  const versions = await askVersions(
+    {
+      ...{ model, onCheck: run.addCheck },
+      schema: planShape
+        .extend({ scenes: z.array(planScene.extend({ says })).min(2) })
+        .transform((plan) => settled(plan, facts, look.drawing.moods)),
+      request: {
+        step: 'cast',
+        system: guide('cast', {
+          ...{ seconds, fewest: limits.fewest, most: limits.most, cuts: percent(CUTS) },
+          ...{ mostCast: story.mostCast, mostPlaces: story.mostPlaces },
+          ...{ mostMoods: look.drawing.moods, lights: LIGHTS.slice(1).join(', ') },
+          ...{ mostOnGround: story.mostOnGround, ways: story.ways.join(', ') },
+          fewestWays: Math.min(FEWEST_WAYS, story.ways.length),
+          mostWays: Math.min(MOST_WAYS, story.ways.length),
+          ...{ biggestFrom: percent(BIGGEST_FROM), biggestTo: percent(BIGGEST_TO) },
+        }),
+        messages: [
+          {
+            role: 'user',
+            content: `Brief: ${brief}\n\n${json(found)}`,
+          },
+        ],
+      },
+      check: (answer) => planFaults(answer, facts),
+      wish: (answer) => (planFaults(answer, facts).length > 0 ? [] : worthACall(foundIn(answer))),
+      most: MOST_AT_ONCE,
+      weigh: (answer) => weightOf(foundIn(answer)),
     },
-    check: (answer) => planFaults(answer, facts),
-    wish: (answer) =>
-      planFaults(answer, facts).length > 0
-        ? []
-        : worthACall(planFindings(answer, { facts, look, limits })),
-    most: MOST_AT_ONCE,
-    weigh: (answer) => weightOf(planFindings(answer, { facts, look, limits })),
+    model.tries?.('cast') ?? 1,
+  );
+  const goal = `What has to be understood in the end:\n${facts.join('\n')}`;
+  const plans = versions.map((version) =>
+    versionOf(version, (answer) => {
+      const happens = answer.scenes.map((one) => `In ${one.in}. ${one.happens}`);
+      return { shown: `${looksOf(answer)}\n${inTurn(happens)}`, found: foundIn(answer) };
+    }),
+  );
+  const castTaken = await takenOf(options, {
+    ...{ step: 'pick cast', before: [goal] },
+    parts: [{ id: 'plan', about: '', versions: plans }],
   });
+  const best = plans.find(({ letter }) => letter === castTaken.taken.get('plan')?.letter);
+  if (!best) throw new Error('a question for versions gives one that can be used, or fails');
+  const { notes: completed, ...asked } = await repaired(run, 'plan', best);
   const { plan, notes } = withWays(asked, story.ways);
   for (const note of [...completed, ...notes]) run.addNote(note);
 
@@ -486,11 +568,12 @@ export async function makeStory(
   const ids = scenes.map((_, i) => `s${String(i + 1)}`);
   type Versions = z.infer<typeof wordsShape>['versions'];
   const missing = (version: Versions[number]) => ids.filter((id) => !(id in version));
-  const lightest = (versions: Versions) =>
+  const whole = (versions: Versions) =>
     versions
       .filter((version) => missing(version).length === 0)
-      .map((version) => weighed(ids.flatMap((id) => version[id] ?? [])))
-      .toSorted((a, b) => a.weight - b.weight)[0] ?? weighed([]);
+      .map((version) => weighed(ids.flatMap((id) => version[id] ?? [])));
+  const lightest = (versions: Versions) =>
+    whole(versions).toSorted((a, b) => a.weight - b.weight)[0] ?? weighed([]);
   const wording = askJson({
     ...{ model, schema: wordsShape, onCheck: run.addCheck },
     request: {
@@ -536,12 +619,31 @@ export async function makeStory(
     most: MOST_AT_ONCE,
     weigh: ({ versions: all }) => lightest(all).weight,
   });
-  const [{ versions }, ...acts] = await Promise.all([
+  const [worded, ...acts] = await Promise.all([
     wording,
     ...scenes.map((_, i) => actsFor(options, plan, i, facts)),
   ]);
-  scenes = scenes.map((scene, i) => ({ ...scene, steps: acts[i] }));
-  const { version } = lightest(versions);
+  const wordings = whole(worded.versions).map(({ version, found, weight }, i) => ({
+    ...{ letter: String.fromCharCode(97 + i), version, weight },
+    shown: inTurn(version.map((one) => one.text)),
+    found: found.map(({ plain }) => plain),
+  }));
+  const actsTaken = await takenOf(options, {
+    ...{ step: 'pick acts', before: [goal, looksOf(plan)] },
+    parts: [...acts, { id: 'words', about: '', versions: wordings, isAside: true }],
+  });
+  const letterOf = (id: string) => actsTaken.taken.get(id)?.letter;
+  scenes = await Promise.all(
+    scenes.map(async (scene, i) => {
+      const { id = '', versions: all = [] } = acts[i] ?? {};
+      const taken = all.find(({ letter }) => letter === letterOf(id));
+      if (!taken) return scene;
+      const { steps, notes } = await repaired(run, id, taken);
+      for (const note of notes) run.addNote(`acts ${id}: ${note}`);
+      return { ...scene, steps };
+    }),
+  );
+  const { version = [] } = wordings.find(({ letter }) => letter === letterOf('words')) ?? {};
   const { tale, notes: wholes } = withWholes(
     taleShape.parse({
       ...{ kind: 'figures', seconds, ...plan, explanation: facts },
@@ -560,7 +662,7 @@ export async function makeStory(
     );
   }
   savePlan(run.dir, tale);
-  return { script: tale, told };
+  return { script: tale, told: [...told, ...castTaken.lines, ...actsTaken.lines] };
 }
 
 export function savePlan(dir: string, plan: Script | Tale): void {

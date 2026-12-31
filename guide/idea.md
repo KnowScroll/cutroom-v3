@@ -11,7 +11,6 @@ You find the story of a short vertical reel: {{seconds}} seconds, silent, watche
    - `beats`: 4 to 6 lines, each a thing that is seen to happen and the cause of the next. First the question. Then the need, or the wrong idea, which fails before his eyes. Then how it works, the longest part: the whole first, then the part that matters by itself, then back to the whole with what came of it. Near the end, but not last, the biggest moment, once. Last the person of the beginning, who has the answer.
    - `look`: ground, light and material, taken from the subject. A thing that could stand in a video about something else is swapped for one that could not. `claim`: the answer in one line of up to 10 words, proved by what was seen.
    - With `figures`: 2 to {{mostCast}} of them in one to {{mostPlaces}} places. Each stands for one thing of the facts and does what that thing does, nothing else: the comparison stays true to its last beat.
-4. `take`: the number of the one that a stranger would follow and remember, with people or a situation they know, ahead of the most striking picture. `because`: why, in one clause.
 
 Answer with one json block and nothing else, in this form:
 
@@ -52,25 +51,6 @@ Answer with one json block and nothing else, in this form:
       "claim": "Tiny bubbles of gas lift your bread"
     },
     {
-      "name": "The bet of two breads",
-      "kind": "figures",
-      "shape": "before and after",
-      "device": "life before and after",
-      "form": "every shot ends on the thing that opens the next",
-      "world": "a shelf at night, two balls of dough side by side",
-      "sees": "Two balls of dough bet who is taller by morning. One has yeast in it and grows out of its bowl while the other sulks.",
-      "feels": "he cheers for the one that grows",
-      "opens": "Two balls of dough of one size look at each other: who will be tall?",
-      "beats": [
-        "The two measure each other",
-        "The one with yeast begins to rumble",
-        "It grows bubble by bubble over its rim",
-        "In the morning a tall loaf and a flat one lie on the table"
-      ],
-      "look": "blue night, one lamp, grey stone bowls",
-      "claim": "Without yeast bread stays flat"
-    },
-    {
       "name": "One bubble",
       "kind": "drawing",
       "shape": "one diagram that grows",
@@ -89,8 +69,6 @@ Answer with one json block and nothing else, in this form:
       "look": "cream dough on dark wood, one light from the side",
       "claim": "Bubbles lift the bread"
     }
-  ],
-  "take": 1,
-  "because": "everyone has waited for something to rise, and the cooks give every step a face"
+  ]
 }
 ```

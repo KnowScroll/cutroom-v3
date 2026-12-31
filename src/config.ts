@@ -33,7 +33,7 @@ export type Step = (typeof STEPS)[number];
 /** Those that are nothing without the pictures they are sent. */
 const SEEING: readonly Step[] = ['pick', 'look'];
 /** Of several answers to these somebody takes the better one. */
-const PICKED: readonly Step[] = ['draw', 'scene'];
+const PICKED: readonly Step[] = ['idea', 'cast', 'acts', 'draw', 'scene'];
 
 const LEVEL = ['off', 'low', 'medium', 'high'] as const;
 export type Level = (typeof LEVEL)[number];
@@ -68,10 +68,10 @@ export const WAYS = ['cut', 'slide', 'dive', 'pull-out', 'open', 'carry'] as con
 export interface StorySettings {
   /** null: the model takes the kind that suits the subject. "drawing" skips the search for a story. */
   kind: 'figures' | 'drawing' | null;
-  /** Ideas of a line each, and the storylines made of them. */
+  /** Ideas of a line each, and the storylines made of them, in each version of the idea. */
   ideas: number;
   storylines: number;
-  /** Versions of the words on screen, of which code takes one. */
+  /** Versions of the words on screen, of which one is taken. */
   wordings: number;
   /** Each of the cast and each place is drawn in calls of its own. */
   mostCast: number;
@@ -139,12 +139,12 @@ export const DEFAULTS: {
     thinkingLimit: null,
   },
   steps: {
-    idea: {},
+    idea: { tries: 2 },
     // They judge, and nothing else thinks. The limit is about 30 s of DeepSeek's thinking.
     logic: { thinking: 'low', thinkingLimit: 8000 },
     facts: { thinking: 'low', thinkingLimit: 8000 },
-    cast: { returns: 2 },
-    acts: {},
+    cast: { tries: 2, returns: 2 },
+    acts: { tries: 2 },
     words: {},
     plan: { returns: 2 },
     picture: { returns: 2 },
@@ -167,7 +167,7 @@ export const DEFAULTS: {
     story: {
       kind: null,
       ideas: 5,
-      storylines: 3,
+      storylines: 2,
       wordings: 4,
       mostCast: 6,
       mostPlaces: 3,
