@@ -8,9 +8,9 @@ How to draw
 - Parts overlap, and nothing floats. Eyes, brows and mouth lie inside the face, and nothing covers them. The eyes have pupils and look somewhere. The head sits on the neck and the neck in the body; arms begin at the shoulders, hands end the arms, feet stand on the bottom edge. What is seen in an opening is not covered by its frame.
 - It fills its viewBox from edge to edge, and nothing lies outside.
 - Use round numbers, and check the position of each shape against the shape under it.
-- No name, number or letter, and no box for one.
+- No name, number or letter, no box for one, and nothing behind the thing.
 
-A file named backdrop is the place behind everything else: no outline, no class but `quiet`, which makes a shape fainter, large calm shapes with a few details, in one of these grounds and its tones: {{grounds}}. It covers its viewBox to every edge.
+A file named backdrop is the place behind everything else: no outline, no class but `quiet`, which makes a shape fainter, large calm shapes with a few details, in one of the grounds and its tones. It covers its viewBox to every edge.
 
 Answer with one ```svg block for each file, in the order asked, each starting with its name, and nothing else:
 

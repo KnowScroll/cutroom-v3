@@ -1,6 +1,9 @@
 // The colour of each thing of a script and how the page draws what is made of points, both from the
 // words of its look: no model is asked for them.
-import type { Look } from './page.ts';
+import { attribute } from './outline.ts';
+import { colours as coloursIn, type Look } from './page.ts';
+import { chain } from './picture.ts';
+import { readMarkup } from './refusals.ts';
 import type { Script, Thing } from './script.ts';
 
 /** For things whose look names no colour, in this order; the main thing takes the first. */
@@ -32,6 +35,11 @@ const COLOUR_WORD = new RegExp(
   `\\b(?:(light|pale|soft|dark|deep)[ -])?(${[...MEANT.keys()].join('|')})\\b`,
   'i',
 );
+/** "hero" of "hero-light". */
+const baseOf = (name = '') => name.replace(/-(?:light|dark)$/, '');
+const CLEAR = /\b(?:clear|colou?rless|transparent|translucent|see-through)\b(?!-)/i;
+/** Where the words that name a thing end and those of its details begin. */
+const DETAIL = /[,;:.]|\b(?:with|under|in|on|at|by|behind|and|who|that|whose|\w+ing)\b/i;
 const lightOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 /** The colour that a look names, as the look file has it: "hero" or "hero-light". */
@@ -70,14 +78,24 @@ export function coloursOf(script: Script, look: Look): Map<string, string> {
   const often = (id: string) => main.filter((one) => one === id).length;
   const colours = new Map<string, string>();
   for (const thing of script.things) {
-    // Of somebody who acts, a colour word is one detail among many: a hat, a bowl.
-    const isFigure = thing.kind === 'object' && thing.figure;
-    const said = isFigure ? undefined : namedIn(thing.look, look);
-    if (said) colours.set(thing.look, said);
+    if (colours.has(thing.look)) continue;
+    // Of somebody who acts, a colour word in the look is one detail among many: a hat, a bowl. What
+    // he stands for has his colour, unless another one has it already.
+    const isFigure = thing.kind === 'object' && thing.figure !== undefined;
+    const said = isFigure
+      ? (namedIn(thing.is ?? '', look) ??
+        (CLEAR.test(thing.look.split(DETAIL)[0] ?? '') ? 'paper' : undefined))
+      : namedIn(thing.look, look);
+    const isTaken = isFigure && [...colours.values()].some((one) => baseOf(one) === baseOf(said));
+    if (said && !isTaken) colours.set(thing.look, said);
     else if (isPointer(thing) || isThin(thing)) colours.set(thing.look, 'ink');
   }
-  const taken = new Set([...colours.values()].map((one) => one.replace(/-(light|dark)$/, '')));
-  const free = ORDER.filter((one) => !taken.has(one));
+  const taken = [...colours.values()].map(baseOf);
+  // What is nearly the colour of another thing comes last.
+  const isNear = (one: string) => Number(taken.some((is) => `${is}2` === one || `${one}2` === is));
+  const free = ORDER.filter((one) => !taken.includes(one)).toSorted(
+    (a, b) => isNear(a) - isNear(b),
+  );
   const left = script.things
     .filter((one) => !colours.has(one.look))
     .toSorted((a, b) => often(b.id) - often(a.id));
@@ -85,6 +103,69 @@ export function coloursOf(script: Script, look: Look): Map<string, string> {
     if (!colours.has(says)) colours.set(says, free.shift() ?? ORDER[colours.size % 5] ?? 'other');
   }
   return colours;
+}
+
+const PAINT = /(?<=\s(?:fill|stroke)="var\(--)[\w-]+/g;
+/** Where a colour lies on the colour wheel, in degrees; NaN for what is nearly white, grey or black. */
+function onWheel(hex: string): number {
+  const [r = 0, g = 0, b = 0] = lightOf(hex);
+  if (Math.max(r, g, b) - Math.min(r, g, b) < 50) return NaN;
+  return (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI;
+}
+
+/** The shapes of a drawing by their forms, each with its part and its colours. */
+function paintedIn(svg: string) {
+  const all = new Map<string, Record<'fill' | 'stroke', string | undefined> & { part: string }>();
+  for (const tag of readMarkup(`<svg>${svg}</svg>`).tags) {
+    const form = tag.attributes.filter(([key]) =>
+      /^(?:d|points|transform|width|height|[cr]?[xyr]\d?)$/.test(key),
+    );
+    if (form.length === 0 || tag.name === 'g') continue;
+    let key = `${tag.name} ${form.join(' ')}`;
+    // Two moods can have the same form.
+    while (all.has(key)) key += '+';
+    const colour = (of: string) => /^var\(--([\w-]+)\)$/.exec(attribute(tag, of) ?? '')?.[1];
+    // The eyes of two moods are one part of a head.
+    const [part = ''] = chain(tag).flatMap((one) =>
+      attribute(one, 'data-mood') === undefined ? (attribute(one, 'id') ?? []) : [],
+    );
+    all.set(key, { part, fill: colour('fill'), stroke: colour('stroke') });
+  }
+  return all;
+}
+
+/**
+ * A mended drawing in the colours it had, and what was put back for which. A note is on one part: so
+ * it asked for no change of a colour that several parts had and that is gone from the whole drawing.
+ * The shapes that nobody touched show what came for it; that is put back unless a note names it.
+ */
+export function inOwnColours(before: string, after: string, notes: string[], look: Look) {
+  const [said, back] = [notes.join(' '), new Map<string, string>()];
+  const { palette, grounds } = coloursIn(look);
+  const hexes = new Map([...palette, ...grounds]);
+  const words = said.toLowerCase().match(/[a-z]+/g) ?? [];
+  const asked = words.flatMap((word) => MEANT.get(word) ?? []).map(onWheel);
+  const isAsked = (name: string) => {
+    const is = onWheel(hexes.get(`--${name}`) ?? '');
+    const isNear = (one: number) => Math.abs(((one - is + 540) % 360) - 180) < 45;
+    return (
+      said.includes(`--${name}`) ||
+      asked.some((one) => (Number.isNaN(one) ? Number.isNaN(is) : isNear(one)))
+    );
+  };
+  const [had, has] = [paintedIn(before), paintedIn(after)];
+  const known = new Set<string>(before.match(PAINT));
+  const left = new Set<string>(after.match(PAINT));
+  for (const colour of known) {
+    const those = [...had].filter(([, { fill, stroke }]) => [fill, stroke].includes(colour));
+    if (left.has(colour) || new Set(those.map(([, { part }]) => part)).size < 2) continue;
+    for (const [form, { fill }] of those) {
+      const is = has.get(form)?.[fill === colour ? 'fill' : 'stroke'];
+      const isNew = is && !known.has(is) && baseOf(is) !== baseOf(colour);
+      if (isNew && !isAsked(is) && !back.has(is)) back.set(is, colour);
+    }
+  }
+  return { svg: after.replace(PAINT, (is) => back.get(is) ?? is), back };
 }
 
 const FULL = 'filled|solid|disc|disk|ball';

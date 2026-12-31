@@ -115,6 +115,44 @@ void test('one look takes the better try of each, and a broken one goes back onc
   assert.equal(returned.get('thing'), 1);
 });
 
+void test('a mended drawing changes a colour only where a note asks for it', async (t) => {
+  const inColour = (colour: string, arm: string) => {
+    const paint = `class="ink" fill="var(--${colour})"`;
+    const body = `<circle id="thing-body" ${paint} cx="300" cy="300" r="300"/>`;
+    return file('thing', '600 600', `${body}<path id="thing-arm" ${paint} d="${arm}"/>`);
+  };
+  const first = inColour('warm-1', 'M100 100L200 100L200 300Z');
+  const mended = inColour('other', 'M100 200L200 200L200 400Z');
+  const paints = async (note: string) => {
+    const { stage } = await draw(t, [first, first, mended], [note]);
+    const svg = stage.things[0]?.svg ?? '';
+    assert.match(svg, /d="M100 200L/);
+    return svg.match(/(?<=fill="var\(--)[\w-]+/g);
+  };
+  assert.deepEqual(await paints('The dark arm floats: move it down.'), ['warm-1', 'warm-1']);
+  assert.deepEqual(await paints('The orange hat is lost: move it up.'), ['warm-1', 'warm-1']);
+  assert.deepEqual(await paints('It has to be green.'), ['other', 'other']);
+});
+
+void test('a thing has no ground of its own', () => {
+  const [subject] = subjectsOf(script, look).filter(({ id }) => id === 'thing');
+  assert.ok(subject);
+  const ground = '<rect width="600" height="600" fill="var(--cold-1)"/>';
+  const band = '<path d="M0 100L600 90L600 200L0 210Z" fill="var(--plain-1)"/>';
+  const partsOf = (inside: string) =>
+    readDrawing(file('thing', '600 600', inside), subject, look).drawing?.svg.match(/<\w+/g);
+  const arrow = '<path class="ink" d="M0 0L600 300L0 600Z" fill="var(--strong)"/>';
+  assert.deepEqual(partsOf(`<g id="thing-back">${ground}${band}</g>${band}${arrow}`), ['<path']);
+  // A body of its own stays, though it goes from edge to edge without an outline.
+  const beam = '<path d="M0 100L600 90L600 200L0 210Z" fill="var(--paper)"/>';
+  assert.deepEqual(partsOf(ground + beam + arrow), ['<path', '<path']);
+  // Seen in a frame it is what the thing shows, and under a small sign it is the thing.
+  const frame = '<rect class="ink" width="600" height="600" rx="60" fill="none"/>';
+  assert.deepEqual(partsOf(ground + frame), ['<rect', '<rect']);
+  const sign = '<circle class="ink" cx="300" cy="300" r="90" fill="var(--strong)"/>';
+  assert.deepEqual(partsOf(ground + sign), ['<rect', '<circle']);
+});
+
 void test('a drawing that cannot be used costs a try, not the reel', async (t) => {
   const second = await draw(t, [ENDLESS, thing('good')]);
   assert.equal(second.asked.length, 7);

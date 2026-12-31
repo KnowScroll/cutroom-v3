@@ -655,6 +655,44 @@ export function seenShapes(svg: string) {
   const painted = shapes.filter(isPainted);
   return { tags: all, painted, seen: painted.map(({ tag }) => tag) };
 }
+
+/**
+ * A thing without the ground it was drawn on: a pale shape without an outline that has all four
+ * corners of the file, and the pale bands across it. It stays where it could be the thing itself:
+ * where lines run along all corners, as of a window, and where what is left is small in the file.
+ */
+export function withoutGround(svg: string, [wide, high]: Point): string {
+  const { tags, painted } = seenShapes(svg);
+  const corners = WHOLE.map(([x, y]): Point => [x && wide, y && high]);
+  // As near as a frame with round corners comes, and nearer than a ball that fills the file.
+  const isAt = (corner: Point, { lines = [] }: Shape) =>
+    distance(corner, lines) < 0.1 * Math.min(wide, high);
+  const lined = painted.filter(({ stroke }) => stroke !== 'none');
+  if (corners.every((corner) => lined.some((one) => isAt(corner, one)))) return svg;
+  const gone = new Set<Tag | undefined>();
+  let isBehind = false;
+  for (const shape of painted) {
+    const { tag, fill, stroke, lines = [] } = shape;
+    const isPale =
+      /^var\(--[a-z]+-\d+\)$/.test(fill) ||
+      chain(tag).some((one) => classesOf(one).includes('quiet'));
+    const [left, top, right, bottom] = boundsOf(lines) ?? [NaN, NaN, NaN, NaN];
+    const isAcross = (left <= 1 && right >= wide - 1) || (top <= 1 && bottom >= high - 1);
+    const isWhole = corners.every((corner) => isAt(corner, shape));
+    isBehind = stroke === 'none' && isPale && (isWhole || (isBehind && isAcross));
+    if (isBehind) gone.add(tag);
+  }
+  const rest = painted.flatMap(({ tag, lines = [] }) => (gone.has(tag) ? [] : lines));
+  const [left, top, right, bottom] = boundsOf(rest) ?? [0, 0, 0, 0];
+  // The things of the saved runs reach 0.9 of their file and more.
+  const isSmall = Math.max((right - left) / wide, (bottom - top) / high) < 0.85;
+  if (gone.size === 0 || isSmall) return svg;
+  let i = 0;
+  return svg
+    .replace(/<(\w+)\b[^<>]*>(?:\s*<\/\1>)?/g, (text) => (gone.has(tags[i++]) ? '' : text))
+    .replace(/<g\b[^<>]*>\s*<\/g>/g, '');
+}
+
 /** The lines of what is seen in a part of a drawing, by its id. */
 export function seenLines(svg: string): (id: string) => Line[] {
   const { painted } = seenShapes(svg);

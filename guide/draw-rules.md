@@ -1,7 +1,7 @@
 The look
 
 - Flat solid fills, 3 to 5 tones in every object: each large part has its colour, a lighter tone where the light falls from the upper left and a darker one on the side away from it, as shapes of their own that stay inside the part.
-- Colours only as `fill="var(--name)"`, never typed: {{palette}}.
+- Colours only as `fill="var(--name)"`, never typed: {{palette}}; the grounds {{grounds}}.
 - `class="ink"` on every shape that makes the outline of the object or of a large part: it gives it the ink line around it. Tones, highlights and small details have no class and no line. A line inside, such as a fold, a crack or a closed mouth, is one path with `class="fine"`. These two give a line its colour and width: write no `stroke` and no `stroke-width`. A wire or a rope is one path with `class="thick"` and `stroke="var(--name)"`.
 - Rounded joins, soft shapes, large expressive faces.
 

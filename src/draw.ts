@@ -21,10 +21,18 @@ import {
   type View,
 } from './page.ts';
 import { keptInside, sorted, suffix } from './moods.ts';
-import { coloursOf, strokesOf } from './paint.ts';
+import { coloursOf, inOwnColours, strokesOf } from './paint.ts';
 import { attribute, boundsOf } from './outline.ts';
 import { drawnNumber, isNumber } from './count.ts';
-import { boundsIn, chain, drawingFindings, listed, looseJoints } from './picture.ts';
+import {
+  boundsIn,
+  chain,
+  drawingFindings,
+  listed,
+  looseJoints,
+  seenLines,
+  withoutGround,
+} from './picture.ts';
 import { readMarkup, valuesOf } from './refusals.ts';
 import { explained, values } from './scene.ts';
 import type { Place, Script } from './script.ts';
@@ -47,6 +55,8 @@ export interface Subject {
   isPlace?: boolean;
   /** Where the ground of such a place begins, from the top down. */
   ground?: number | undefined;
+  /** One of a cast: how large it is says the kind it is of, and how wide its look. */
+  isFigure?: boolean;
   /** The page writes it: no model draws it. */
   isNumber?: boolean;
   /** What is different in each of its moods, by their names: one file has them all. */
@@ -70,7 +80,8 @@ export function subjectsOf(script: Script, { drawing }: Look): Subject[] {
     const size = box.size.map((one) => Math.max(1, Math.round(one))) as Place;
     const all = thing.kind === 'object' ? Object.entries(thing.moods ?? {}) : [];
     const moods = all.length > 0 ? Object.fromEntries(all.slice(0, drawing.moods)) : undefined;
-    return [{ id, look, size, moods, isNumber: isNumber(thing) }];
+    const isFigure = thing.kind === 'object' && thing.figure !== undefined;
+    return [{ id, look, size, moods, isFigure, isNumber: isNumber(thing) }];
   });
   const all = [...places, ...objects];
   const originals = originalsOf(script);
@@ -148,8 +159,9 @@ function fileIn(text: string, id: string): { tag: string; inside: string } | und
   const own = files.find(([, name]) => name === id) ?? (files.length === 1 ? files[0] : undefined);
   const [, , tag, inside] = own ?? [];
   if (tag === undefined || inside === undefined) return undefined;
-  const bare = inside.replace(/<!--[\s\S]*?-->|<(title|desc)\b[\s\S]*?<\/\1>/g, '').trim();
-  return { tag, inside: bare };
+  const bare = inside.replace(/<!--[\s\S]*?-->|<(title|desc)\b[\s\S]*?<\/\1>/g, '');
+  // An element that says nothing and holds nothing draws nothing, whatever its name.
+  return { tag, inside: bare.replace(/<(\w+)\s*(?:\/>|>\s*<\/\1\s*>)/g, '').trim() };
 }
 
 /**
@@ -186,12 +198,13 @@ function read(text: string, subject: Subject, look: Look): Attempt {
   if (!file) return { faults: [`${id}: the answer has no <svg> for ${id}.svg`] };
 
   const asked = Object.keys(subject.moods ?? {});
-  const groups = asked.length > 1 ? sorted(file.inside, subject) : undefined;
+  const drawnIn = isPlace ? file.inside : withoutGround(file.inside, size);
+  const groups = asked.length > 1 ? sorted(drawnIn, subject) : undefined;
   if (groups && groups.svg === undefined) return { faults: [...groups.faults] };
   const joints: Record<string, Place> = {};
   const turned: { part: string; mood: string; by: number }[] = [];
   const unread: string[] = [];
-  const unjointed = (groups?.svg ?? file.inside).replace(/<\w+\b[^<>]*>/g, (tag) => {
+  const unjointed = (groups?.svg ?? drawnIn).replace(/<\w+\b[^<>]*>/g, (tag) => {
     const [, x, y] = /\sdata-joint\s*=\s*["']\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*["']/.exec(tag) ?? [];
     const part = ID.exec(tag)?.[1] ?? '';
     if (x && y && part) joints[part] = [Number(x), Number(y)];
@@ -302,6 +315,14 @@ function read(text: string, subject: Subject, look: Look): Attempt {
     }
     return [mood, { lacks, turns: Object.fromEntries(turns.map(({ part, by }) => [part, by])) }];
   });
+  // Eyes and a mouth turn around nothing: they open and close around their own middle.
+  const [linesOf, near] = [seenLines(svg), may.joint * longer];
+  for (const [part, [x, y]] of Object.entries(joints)) {
+    const box = /-(?:eyes|mouth)(?:-|$)/.test(part) ? boundsOf(linesOf(part)) : undefined;
+    if (box && Math.max(box[0] - x, box[1] - y, x - box[2], y - box[3]) > near) {
+      joints[part] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    }
+  }
   const drawn: Drawing = { id, svg, view, joints };
   if (groups) drawn.moods = Object.fromEntries(moods);
   const drawing = inMood(drawn, asked[0]);
@@ -310,7 +331,7 @@ function read(text: string, subject: Subject, look: Look): Attempt {
   return {
     drawing,
     faults: [
-      ...(empty > may.gap * longer ? [filled] : []),
+      ...(empty > may.gap * longer && !subject.isFigure ? [filled] : []),
       ...faults,
       ...keptInside(drawing, subject, look).faults,
       ...new Set(loose),
@@ -398,8 +419,13 @@ function keep(run: Run, name: string, data: string | Buffer): void {
 }
 
 /** Has a drawing that is nearly right changed where the notes say, and nowhere else. */
-export const mend = (hand: Hand, subject: Subject, drawing: Drawing, notes: string[]) =>
-  drawnBy(hand, subject, `draw ${subject.id} mended`, {
+export async function mend(
+  hand: Hand,
+  subject: Subject,
+  drawing: Drawing,
+  notes: string[],
+): Promise<Attempt> {
+  const made = await drawnBy(hand, subject, `draw ${subject.id} mended`, {
     system: guide('draw-fix', values(hand.look)),
     asked: [
       notes.map((one, i) => `${String(i + 1)}. ${one}`).join('\n'),
@@ -409,6 +435,14 @@ export const mend = (hand: Hand, subject: Subject, drawing: Drawing, notes: stri
       .filter(Boolean)
       .join('\n\n'),
   });
+  if (!made.drawing) return made;
+  const { svg, back } = inOwnColours(drawing.svg, made.drawing.svg, notes, hand.look);
+  if (back.size > 0) {
+    const all = [...back].map(([is, was]) => `${was} for ${is}`).join(', ');
+    hand.run.addNote(`${subject.id} was mended in colours that no note asked for: again ${all}`);
+  }
+  return { ...made, drawing: { ...made.drawing, svg } };
+}
 
 /** What becomes of a thing, scene by scene: from that is known which of its parts have to move. */
 function doneWith(id: string, script: Script, states: SceneStates[]): string {
@@ -447,7 +481,7 @@ function figureTold({ things }: Script, { id, size, moods = {} }: Subject, { fig
   }
   for (const [mood, is] of others) {
     told.push(
-      `Then say in one or two sentences what is different when it is ${mood}: ${is}. Of a face that is the eyes, the brows, the cheeks and the mouth, and how each arm is held; of a thing its form. All else stays as it is.`,
+      `Then say in one or two sentences what is different when it is ${mood}: ${is}. Of a face that is the eyes, the brows, the cheeks and the mouth, how each arm is held, and where its hands and what it holds or wears are; of a thing its form. All else stays as it is.`,
     );
   }
   return told.join('\n');
@@ -460,10 +494,12 @@ function questionsFor(script: Script, look: Look, first: string): (subject: Subj
   const { place, places, things } = script;
   const list = (ones: { id: string; look: string }[]) =>
     ones.map((one) => `${one.id}: ${one.look}`).join('\n');
+  const colourOf = (says: string) => `--${colours.get(says) ?? 'hero'}`;
+  const inColour = things.map(({ id, look: says }) => `${id}: ${says}, ${colourOf(says)}`);
   const all = [
     explained(script),
     places ? `The places:\n${list(places)}` : `The place behind every scene: ${place}`,
-    `The things, back to front:\n${list(things)}`,
+    `The things, back to front, each with its main colour:\n${inColour.join('\n')}`,
   ].join('\n\n');
   /** Where the things stand in a place at the end of its scenes. */
   const boxesIn = (id: string) =>
@@ -477,7 +513,7 @@ function questionsFor(script: Script, look: Look, first: string): (subject: Subj
     if (!isPlace) {
       const figure = figureTold(script, subject, look);
       const free = figure ? ', except where the words above or nature give it another' : '';
-      return `${asked}${figure && `${figure}\n\n`}Its main colour is ${colours.get(says) ?? 'hero'}${free}. What becomes of it:\n${doneWith(id, script, states)}`;
+      return `${asked}${figure && `${figure}\n\n`}Its main colour is ${colourOf(says)}${free}. What becomes of it:\n${doneWith(id, script, states)}`;
     }
     const { ground } = subject;
     return [

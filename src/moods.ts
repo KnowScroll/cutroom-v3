@@ -112,7 +112,19 @@ export function sorted(file: string, { id, moods = {} }: Subject) {
     const mark = marks.get(tag) ?? GONE;
     if (mark === GONE || isEnd) return mark === GONE ? '' : text;
     const name = [nameOf(tag), ...(/(?<=")[\w-]+/.exec(mark) ?? [])].join('-');
-    const bare = text.replace(/\sdata-mood="[^"]*"/, '').replace(ID, ` id="${name}"`);
+    // Of two of one name in each other the outer one is the part, with what the inner one says.
+    const twins = nameOf(tag)
+      ? tags.filter((one) => one !== tag && nameOf(one) === nameOf(tag) && marks.get(one) === mark)
+      : [];
+    const isInner = chain(tag).some((one) => twins.includes(one));
+    const inner = twins.filter((one) => chain(one).includes(tag));
+    let bare = text.replace(/\sdata-mood="[^"]*"/, '').replace(ID, isInner ? '' : ` id="${name}"`);
+    if (isInner) bare = bare.replace(/\sdata-(?:joint|turn)\s*=\s*(?:"[^"]*"|'[^']*')/g, '');
+    for (const key of ['data-joint', 'data-turn']) {
+      const [value] = inner.flatMap((one) => attribute(one, key) ?? []);
+      if (isInner || value === undefined || attribute(tag, key) !== undefined) continue;
+      bare = bare.replace(/^<\w+/, (start) => `${start} ${key}="${value}"`);
+    }
     const isTop = mark !== '' && marks.get(tag.parent) !== mark;
     return isTop ? bare.replace(/^<\w+/, `$& ${mark}`) : bare;
   });
