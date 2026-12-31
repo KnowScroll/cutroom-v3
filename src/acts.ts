@@ -43,6 +43,20 @@ export const act = z.discriminatedUnion('do', [
   z.object({ ...seen, do: z.literal('light'), to: light }),
 ]);
 export type Act = z.infer<typeof act>;
+const spotEach = z.looseObject({ what: z.array(name), at: z.array(name) });
+/** Several with a spot for each are a step for each, together. */
+function oneSpotEach(step: unknown): unknown[] {
+  const { data } = spotEach.safeParse(step);
+  if (data?.what.length !== data?.at.length || !data) return [step];
+  return data.what.map((what, i) => ({
+    ...{ ...data, what, at: data.at[i] },
+    ...(i > 0 && { when: 'with' }),
+  }));
+}
+export const steps = z
+  .array(z.unknown())
+  .transform((all) => all.flatMap(oneSpotEach))
+  .pipe(z.array(act).min(1));
 /** Who does something in a step: in one of the camera's or of the light nobody. */
 export const whoIn = (step: Act): string[] => ('what' in step ? step.what : []);
 /** Whom it needs besides: who gives or takes, who is gone near to. A side of the frame may be among them. */
@@ -110,13 +124,19 @@ export function plainActs(scene: PlanScene, start: Standings): Act[] {
     if (old.at !== at) return [{ ...told(id), do: 'go', at, ...(mood && { mood }) }];
     return mood && old.mood !== mood ? [{ ...told(id), do: 'become', mood }] : [];
   });
-  // First who leaves with empty hands, so that there is room; a new mood answers what has come. Who
-  // holds something leaves, or is taken into a hand, only when that is out of his own.
+  const isLeft = (at: string) =>
+    Object.entries(last).some(([id, to]) => start[id]?.at === at && to.at !== at);
+  // First who leaves with empty hands, so that there is room; then who comes, for he is what moves
+  // the others; a new mood answers what has come. Who holds something leaves, or is taken into a
+  // hand, only when that is out of his own.
   const rank = (step: Act) => {
-    if (step.do === 'become') return 4;
+    if (step.do === 'become') return 6;
     const isTaken = 'at' in step && step.at in last;
-    if ((step.do === 'leave' || isTaken) && whoIn(step).some(hands)) return 3;
-    return step.do === 'leave' ? 0 : isTaken ? 2 : 1;
+    if ((step.do === 'leave' || isTaken) && whoIn(step).some(hands)) return 5;
+    if (step.do === 'leave') return 0;
+    if (isTaken) return 4;
+    if (step.do !== 'come') return 2;
+    return isLeft(step.at) ? 3 : 1;
   };
   const all = [...leaves.map((id): Act => ({ ...told(id), do: 'leave' })), ...changes];
   if (all.length === 0) all.push({ ...told(main), do: 'act', how: reads });

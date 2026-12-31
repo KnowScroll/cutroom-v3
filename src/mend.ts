@@ -80,15 +80,23 @@ export function led(plan: Plan, i: number, written: Act[]): { steps: Act[]; note
     put({ do: 'come', what: [id], at, reads, ...(mood && { mood }), ...(when && { when }) });
     notes.push(`added ${said(steps.at(-1) ?? { do: 'pull', reads })}`);
   }
-  for (const [k, step] of written.entries()) {
-    const what = whoIn(step);
+  const isAlready = (id: string, { at, mood }: { at: string; mood?: string | null | undefined }) =>
+    all[id]?.at === at && (!mood || all[id].mood === mood);
+  for (const [k, one] of written.entries()) {
+    const what = whoIn(one);
+    let step = one;
+    if (one.do === 'come' && what.every((id) => id in all)) {
+      const { reads: how, at, mood, when } = one;
+      step = { do: 'go', what, at, reads: how, ...(mood && { mood }), ...(when && { when }) };
+      notes.push(`${named(what)} is there already, so its "come" is a "go"`);
+    }
     const isWay = step.do === 'come' || step.do === 'go';
     for (const id of [...(isWay ? [] : what), ...othersIn(step)]) bring(id, k);
     const [mood, ...others] = new Set(what.map((id) => moodOf(id, written.slice(k + 1))));
     if (step.do === 'come' && !step.mood && mood && others.length === 0) {
       put({ ...step, mood });
       notes.push(`${said(step)} is "${mood}"`);
-    } else if (step.do === 'go' && !step.mood && what.every((id) => all[id]?.at === step.at)) {
+    } else if (step.do === 'go' && what.every((id) => isAlready(id, step))) {
       const { at, reads: how, when } = step;
       put({ do: 'act', what, how, reads: how, ...(when && { when }) });
       notes.push(`${named(what)} is at "${at}" already, so its "go" is an "act"`);

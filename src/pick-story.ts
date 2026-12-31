@@ -88,10 +88,38 @@ export function shownBy(steps: Act[]): string {
 
 const picks = z.array(
   z.object({
-    ...{ id: z.string(), seen: z.string(), take: z.string(), why: z.string() },
-    change: z.array(z.string()).default([]),
+    ...{ id: z.string().nullish(), take: z.string().nullish() },
+    ...{ seen: z.string().nullish(), why: z.string().nullish() },
+    change: z.array(z.string()).nullish(),
   }),
 );
+type Choice = Taken & { id: string; seen: string };
+
+/**
+ * What an answer takes of the parts that are open. Where that is one part and nothing is taken under
+ * its `id`, all counts that is not about one that is `shut`. What says two things says nothing.
+ */
+function takenIn(
+  answer: z.infer<typeof picks>,
+  open: { id: string; near: Version[] }[],
+  shut: { id: string }[],
+): Choice[] {
+  return open.flatMap(({ id, near }) => {
+    const named = answer.filter((one) => one.id === id);
+    const isNamed = open.length > 1 || named.some(({ take }) => take);
+    const own = isNamed ? named : answer.filter((one) => !shut.some((part) => part.id === one.id));
+    const [letter, ...others] = new Set(own.flatMap(({ take }) => take ?? []));
+    const isOne = near.some((one) => one.letter === letter);
+    if (letter === undefined || !isOne || others.length > 0) return [];
+    const all = (key: 'seen' | 'why') => [...new Set(own.flatMap((one) => one[key] ?? []))];
+    return [
+      {
+        ...{ id, letter, seen: all('seen').join(' '), why: all('why').join(' ') },
+        change: [...new Set(own.flatMap(({ change }) => change ?? []))],
+      },
+    ];
+  });
+}
 
 /**
  * Which version of each part is taken, and a line for each that says why. Where code sees no clear
@@ -109,7 +137,10 @@ export async function takenOf(
   });
   const isRead = all.some(({ near, isAside }) => near.length > 1 && !isAside);
   const open = isRead ? all.filter(({ near }) => near.length > 1) : [];
-  let picked: z.infer<typeof picks> = [];
+  const shut = all.filter((part) => !open.includes(part));
+  let picked: Choice[] = [];
+  let answer: z.infer<typeof picks> = [];
+  const names = (all: { id: string }[]) => all.map(({ id }) => id).join(', ');
   if (open.length > 0) {
     const told = all.map((part) => {
       const { id, about, best, near } = part;
@@ -120,23 +151,32 @@ export async function takenOf(
       const settled = best ? [`Settled:\n${best.shown}`] : [];
       return [`## ${id}`, about, ...(open.includes(part) ? each : settled)].filter(Boolean);
     });
-    const content = [`Brief: ${brief}`, ...before, ...told.map((one) => one.join('\n'))];
+    const content = [
+      ...[`Brief: ${brief}`, ...before, ...told.map((one) => one.join('\n'))],
+      `Choose for these and for nothing else: ${names(open)}.`,
+      ...shut.flatMap(({ id, isAside, best }) =>
+        isAside && best ? [`"${id}" may be in the list, too, with a "change" and no "take".`] : [],
+      ),
+    ];
     try {
-      picked = await askJson({
+      answer = await askJson({
         ...{ model, schema: picks, onCheck: run.addCheck },
         request: {
           ...{ step, system: guide(step === 'pick idea' ? 'pick-idea' : 'pick-story', {}) },
           messages: [{ role: 'user', content: content.join('\n\n') }],
         },
-        check: (answer) =>
-          open.flatMap(({ id, near }) => {
-            const own = answer.filter((one) => one.id === id);
-            if (own.length !== 1) return [`"${id}" has to be in the list once`];
-            const letters = near.map(({ letter }) => letter);
-            const isOne = letters.includes(own[0]?.take ?? '');
-            return isOne ? [] : [`${id}: "take" is one of ${letters.join(', ')}`];
-          }),
+        // What it leaves out is no reason to wait for all of it again.
+        check: (said) =>
+          takenIn(said, open, shut).length > 0
+            ? []
+            : open.map(({ id, near }) => {
+                const letters = near.map(({ letter }) => letter).join(', ');
+                return `"${id}" has to be in the list once, and its "take" is one of ${letters}`;
+              }),
       });
+      picked = takenIn(answer, open, shut);
+      const left = open.filter(({ id }) => !picked.some((one) => one.id === id));
+      if (left.length > 0) run.addNote(`${step} says nothing of ${names(left)}, so code chose`);
     } catch (e) {
       if (!gaveUp(e)) throw e;
       run.addNote(`nobody chose between the versions, so code did: ${e.message}`);
@@ -145,7 +185,8 @@ export async function takenOf(
 
   const called = ({ letter, name }: Version) =>
     name ? `"${name}" (${letter})` : `version ${letter}`;
-  const chosen = all.flatMap(({ id, versions, best, next }) => {
+  const chosen = all.flatMap((part) => {
+    const { id, versions, best, next } = part;
     if (!best) return [];
     const pick = picked.find((one) => one.id === id);
     let why = 'no other could be used';
@@ -155,7 +196,10 @@ export async function takenOf(
           ? `code finds less in it than in ${called(next)}: ${next.found.join(' ') || 'it is a little longer.'}`
           : `code finds as much in ${called(next)}, and this one was first`;
     }
-    const { take: letter = best.letter, change = [] } = pick ?? {};
+    // Of what is settled one version was shown, so what has to be changed is about that one.
+    const own = shut.includes(part) ? answer.filter((one) => one.id === id) : [];
+    const change = pick?.change ?? own.flatMap((one) => one.change ?? []);
+    const letter = pick?.letter ?? best.letter;
     return [{ id, letter, why: pick?.why ?? why, seen: pick?.seen, change, versions }];
   });
   const lines = chosen.flatMap(({ id, letter, why, seen, versions }) => {

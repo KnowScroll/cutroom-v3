@@ -1,8 +1,18 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { act, name, plainActs, scriptOf, text, timed, withWholes, type Act } from './acts.ts';
-import { askJson, askVersions, gaveUp, type Lettered } from './ask.ts';
+import {
+  act,
+  name,
+  plainActs,
+  scriptOf,
+  steps,
+  text,
+  timed,
+  withWholes,
+  type Act,
+} from './acts.ts';
+import { askJson, askVersions, gaveUp, sentBack, type Lettered } from './ask.ts';
 import { guide } from './guide.ts';
 import type { Run } from './job.ts';
 import { CLEAR, inTurn, lighter, looksOf, shownBy, takenOf, type Version } from './pick-story.ts';
@@ -23,6 +33,7 @@ import {
 import { led, settled } from './mend.ts';
 import { LIGHTS, lightShape, withLights } from './light.ts';
 import {
+  linesFor,
   named,
   nearFindings,
   sentenceOf,
@@ -86,7 +97,6 @@ const claimsShape = z.object({
     }),
   ),
 });
-const steps = z.array(act).min(1);
 /** A line of the words, with its one stressed word between stars. */
 const line = text.transform((said) => {
   const strong = /\*([^\s*]+)\*/.exec(said)?.[1];
@@ -569,22 +579,26 @@ export async function makeStory(
   type Versions = z.infer<typeof wordsShape>['versions'];
   const missing = (version: Versions[number]) => ids.filter((id) => !(id in version));
   const whole = (versions: Versions) =>
-    versions
-      .filter((version) => missing(version).length === 0)
-      .map((version) => weighed(ids.flatMap((id) => version[id] ?? [])));
-  const lightest = (versions: Versions) =>
-    whole(versions).toSorted((a, b) => a.weight - b.weight)[0] ?? weighed([]);
-  const wording = askJson({
+    versions.flatMap((version, i) =>
+      missing(version).length > 0
+        ? []
+        : [{ nr: i + 1, ...weighed(ids.flatMap((id) => version[id] ?? [])) }],
+    );
+  const inOrder = (versions: Versions) => whole(versions).toSorted((a, b) => a.weight - b.weight);
+  const lightest = (versions: Versions) => inOrder(versions)[0] ?? weighed([]);
+  const perLine = (size: number) => Math.floor((words.right - words.left - 70) / (0.55 * size));
+  const wordsAsked = {
     ...{ model, schema: wordsShape, onCheck: run.addCheck },
     request: {
-      step: 'words',
+      step: 'words' as const,
       system: guide('words', {
         versions: story.wordings,
-        letters: Math.floor((words.right - words.left - 70) / (0.55 * look.type.headline.size)),
+        ...{ letters: perLine(look.type.headline.size), small: perLine(look.type.label.size) },
+        lines: linesFor(look),
       }),
       messages: [
         {
-          role: 'user',
+          role: 'user' as const,
           content: `Brief: ${brief}\n\n${json({
             claim: storyline.claim,
             scenes: Object.fromEntries(
@@ -601,11 +615,16 @@ export async function makeStory(
         },
       ],
     },
-    check: ({ versions: all }) =>
+    check: ({ versions: all }: z.infer<typeof wordsShape>) =>
       all.some((version) => missing(version).length === 0)
         ? []
         : all.map((one, i) => `version ${String(i + 1)} has no line for ${named(missing(one))}`),
-    wish: ({ versions: all }) => {
+    wish: ({ versions: all }: z.infer<typeof wordsShape>) => {
+      // What the best one has the others have too, and any of them may be taken.
+      const isDue = worthACall(lightest(all).found).length > 0;
+      const found = inOrder(all).flatMap(({ nr, found: own }) =>
+        worthACall(own).map((one) => `version ${String(nr)}, ${one}`),
+      );
       const more = all.flatMap((one) => Object.keys(one).filter((id) => !ids.includes(id)));
       return [
         ...(more.length > 0
@@ -613,17 +632,17 @@ export async function makeStory(
               `there is no scene ${named(new Set(more))}: say it in the line of a scene that shows it`,
             ]
           : []),
-        ...worthACall(lightest(all).found),
+        ...(isDue ? found : []),
       ];
     },
     most: MOST_AT_ONCE,
-    weigh: ({ versions: all }) => lightest(all).weight,
-  });
-  const [worded, ...acts] = await Promise.all([
-    wording,
+    weigh: ({ versions: all }: z.infer<typeof wordsShape>) => lightest(all).weight,
+  };
+  const [wording, ...acts] = await Promise.all([
+    askJson(wordsAsked),
     ...scenes.map((_, i) => actsFor(options, plan, i, facts)),
   ]);
-  const wordings = whole(worded.versions).map(({ version, found, weight }, i) => ({
+  const wordings = whole(wording.versions).map(({ version, found, weight }, i) => ({
     ...{ letter: String.fromCharCode(97 + i), version, weight },
     shown: inTurn(version.map((one) => one.text)),
     found: found.map(({ plain }) => plain),
@@ -633,8 +652,33 @@ export async function makeStory(
     parts: [...acts, { id: 'words', about: '', versions: wordings, isAside: true }],
   });
   const letterOf = (id: string) => actsTaken.taken.get(id)?.letter;
-  scenes = await Promise.all(
-    scenes.map(async (scene, i) => {
+  /** The words that are taken; they go back once where the pick says that they do not fit a scene. */
+  async function worded(): Promise<Line[]> {
+    const own = wordings.find(({ letter }) => letter === letterOf('words'));
+    const change = actsTaken.taken.get('words')?.change ?? [];
+    if (!own || change.length === 0) return own?.version ?? [];
+    const { request } = wordsAsked;
+    const as = own.version.map(({ text, strong }) =>
+      strong ? text.replace(strong, `*${strong}*`) : text,
+    );
+    const versions = [Object.fromEntries(ids.map((id, i) => [id, as[i]]))];
+    const content = json({ versions });
+    const messages = [
+      ...request.messages,
+      { role: 'assistant' as const, content },
+      sentBack(change),
+    ];
+    const asked = { ...request, step: 'words mended' as const, messages };
+    const again = await answered(run, askJson({ ...wordsAsked, returns: 0, request: asked }));
+    const next = whole(again?.versions ?? [])[0];
+    const isTaken = next && next.weight - own.weight < CLEAR;
+    const kept = isTaken ? 'what came of it is taken' : 'nothing better came of it';
+    run.addNote(`the words went back, and ${kept}: ${change.join(' ')}`);
+    return isTaken ? next.version : own.version;
+  }
+  const [version, ...stepped] = await Promise.all([
+    worded(),
+    ...scenes.map(async (scene, i) => {
       const { id = '', versions: all = [] } = acts[i] ?? {};
       const taken = all.find(({ letter }) => letter === letterOf(id));
       if (!taken) return scene;
@@ -642,8 +686,8 @@ export async function makeStory(
       for (const note of notes) run.addNote(`acts ${id}: ${note}`);
       return { ...scene, steps };
     }),
-  );
-  const { version = [] } = wordings.find(({ letter }) => letter === letterOf('words')) ?? {};
+  ]);
+  scenes = stepped;
   const { tale, notes: wholes } = withWholes(
     taleShape.parse({
       ...{ kind: 'figures', seconds, ...plan, explanation: facts },

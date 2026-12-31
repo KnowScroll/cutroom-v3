@@ -12,7 +12,7 @@ Who and where
 
 Scenes
 
-3. {{fewest}} to {{most}} scenes. `says` names the fact that `happens` shows, or two: every fact is in one, in order. The first scene asks the question: `[]`. The last one says the last fact, the answer.
+3. {{fewest}} to {{most}} scenes. `says` names the fact that `happens` shows, or two: every fact is in one, in order. The first scene asks the question: `[]`. The last one is the last beat: it says the last fact and shows the answer to the question that was asked.
 4. `happens`: in one or two sentences what is seen from its beginning to its end and what one understands from it: who does what to whom, and how the other takes it. Each scene has a picture idea of its own, also where two facts are alike.
 5. `last`: everything seen at the end of the scene, with the spot it is `at` and its `mood`. What a figure holds or wears is `at` that figure; what is `small` is held or hangs. At most {{mostOnGround}} stand on the ground at once.
 6. A scene goes on where the one before ended: then it has no `first`. Only a new place or a jump in time has `first`, in the form of `last`, and a `way`, how one gets there. It is caused by something on screen:

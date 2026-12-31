@@ -342,7 +342,8 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
     Object.fromEntries(all.map((one, i) => [`s${String(i + 1)}`, one]));
   /** Nobody is told to come, to leave or in which mood he is. The other version shows no cause. */
   const deeds = [
-    { do: 'act', what: 'cook-2', how: 'steps back', reads: 'x' },
+    // He stands there already, and has a list of spots.
+    { do: 'come', what: ['cook-2'], at: ['floor'], reads: 'steps back' },
     { do: 'act', what: ['cook-1'], how: 'blows', reads: 'x' },
     { do: 'act', what: 'bubble', how: 'swells', reads: 'x' },
   ];
@@ -360,7 +361,10 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
         changed(cast, { 'scenes.1.way.to': 'oven' }),
       ],
     ],
-    ['You write the words', [{ versions: [wordy, unnamed, stressed].map(byScene) }]],
+    [
+      'You write the words',
+      [{ versions: [wordy, unnamed, lines].map(byScene) }, { versions: [byScene(stressed)] }],
+    ],
     ...scenes.map((scene, i): [string, unknown[]] => {
       const steps = plainActs(scene, startsOf(scenes)[i] ?? {});
       const nobody = { steps: [{ do: 'come', what: 'baker', at: 'nowhere', reads: 'x' }] };
@@ -385,17 +389,26 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   ]);
   /** Of the storylines the third; of all else the version with one of these words, whichever letter it has. */
   const picksIn = (body: string) =>
-    body.split('## ').flatMap((part) => {
-      const versions = [...part.matchAll(/Version ([a-z]):((?:(?!Version [a-z]:).)*)/g)];
-      const [id = ''] = part.split('\\n');
-      const own =
-        versions.find(([, , shown = '']) => /cook-1: blows|is hungry/.test(shown)) ?? versions[0];
-      const take = id === 'idea' ? 'c' : own?.[1];
-      const why = `One sees the cause in ${id}.`;
-      return take
-        ? [{ ...{ id, take, why, seen: 'x' }, change: ['Beat 2: show the hunger.'] }]
-        : [];
-    });
+    body
+      .split('## ')
+      .slice(1)
+      .flatMap((part): object[] => {
+        const versions = [...part.matchAll(/Version ([a-z]):((?:(?!Version [a-z]:).)*)/g)];
+        const [id = ''] = part.split('\\n');
+        const own =
+          versions.find(([, , shown = '']) => /cook-1: blows|is hungry/.test(shown)) ?? versions[0];
+        // Of what is settled it names a version, too, and there is none.
+        const take = id === 'idea' ? 'c' : (own?.[1] ?? 'z');
+        const why = `One sees the cause in ${id}.`;
+        const change = ['Beat 2: show the hunger.'];
+        // As a real model wrote it: what is seen by itself, and what is taken without an "id".
+        if (id === 'idea')
+          return [
+            { id, seen: 'x' },
+            { take, why, change },
+          ];
+        return [{ ...{ id, take, why, seen: 'x' }, ...(id === 'words' && { change }) }];
+      });
   const requests: string[] = [];
   const server = await startFakeModel((res, _headers, _path, body) => {
     requests.push(body);
@@ -447,6 +460,7 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
     'pick acts',
     'pick idea',
     'words',
+    'words mended',
   ]);
   assert.match(log.notes.join('\n'), /the acts s5 a step was refused twice/);
   assert.match(log.notes.join('\n'), /s3: it begins near, so a step was added: "pull" from 0 to/);

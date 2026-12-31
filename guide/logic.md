@@ -5,7 +5,7 @@ Go through the beats in order and write into `chain`, for each, a short line: wh
 1. Does each beat follow from the one before? Has every cause that is shown its effect, and everything that happens a cause that was shown?
 2. Is every fact seen to happen in some beat, the answer included?
 3. Does a figure do something that the thing it stands for does not do, or leave out what decides the matter? Would a viewer believe something false afterwards?
-4. Does the end answer the question of the beginning? Would the claim be proved to someone who saw only the pictures?
+4. Does the last beat show the answer to the question that was asked, and not to another one? Would the claim be proved to someone who saw only the pictures?
 
 `wrong` has one sentence for each thing that does not hold, at most three, the worst first: which beat, what is wrong, and the smallest change that mends it. Taste is no fault. When all holds it is empty: that is a good answer.
 

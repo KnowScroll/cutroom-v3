@@ -267,6 +267,12 @@ export function orderFindings(explanation: string[], scenes: { says: number[] }[
   return found;
 }
 
+/** How many lines of the smaller type the box of the words holds. */
+export function linesFor(look: Look): number {
+  const { words } = roomOf(look);
+  return Math.floor((words.bottom - words.top - 30) / (1.15 * look.type.label.size));
+}
+
 /** Whether the words of each scene can be read, in its time and in their box. */
 export function wordsFindings(
   scenes: Pick<ScriptScene, 'text' | 'strong' | 'duration'>[],
@@ -275,14 +281,15 @@ export function wordsFindings(
   const { found, say } = listOf();
   const { words } = roomOf(look);
   const { label } = look.type;
-  const lines = Math.floor((words.bottom - words.top - 30) / (1.15 * label.size));
+  const lines = linesFor(look);
   for (const [i, { text, strong, duration }] of scenes.entries()) {
     const id = `s${String(i + 1)}`;
     if (strong && !text.split(/\s+/).some((word) => bare(word) === bare(strong))) {
       const exact = `"strong" is "${strong}", and that is no single word of its "text"`;
       say(id, 'The stressed word is not in its line.', exact, 'small');
     }
-    const count = text.trim().split(/\s+/).length;
+    const all = text.trim().split(/\s+/);
+    const count = all.length;
     const need = TO_READ + A_WORD * count;
     if (duration < need - 0.001) {
       const exact = `${String(count)} words need ${sec(need)} s, and the scene has ${sec(duration)} s`;
@@ -299,9 +306,11 @@ export function wordsFindings(
       const exact = `"${long}" is about ${px(wideOf(long, label.size))} px wide, and a line holds ${px(most)}: use a shorter word`;
       say(id, 'A word is too long for its line.', exact, 'most');
     }
-    const taken = linesOf(text, label.size, most).length;
+    const linesIn = (some: string[]) => linesOf(some.join(' '), label.size, most).length;
+    const taken = linesIn(all);
     if (taken > lines) {
-      const exact = `its words take ${String(taken)} lines, and there is room for ${String(lines)}: use fewer`;
+      const fit = all.findLastIndex((_, k) => linesIn(all.slice(0, k + 1)) <= lines) + 1;
+      const exact = `its ${String(count)} words take ${String(taken)} lines, and there is room for ${String(lines)}, which the first ${String(fit)} fill: use fewer`;
       say(id, 'The words do not fit into their box.', exact, 'most');
     }
   }

@@ -223,7 +223,7 @@ function body(llm: Llm, request: ModelRequest, effort: Level, maxTokens: number)
   };
 }
 
-type Limit = <T>(task: () => Promise<T>) => Promise<T>;
+type Limit = (<T>(task: () => Promise<T>) => Promise<T>) & { isFree: () => boolean };
 
 /** MiniMax answers 429 near 10 concurrent requests; design §3 caps it at 4. */
 function inFlight(service: Service, asked: number): number {
@@ -233,7 +233,7 @@ function inFlight(service: Service, asked: number): number {
 function limiter(max: number): Limit {
   let active = 0;
   const waiting: (() => void)[] = [];
-  return async (task) => {
+  const run = async <T>(task: () => Promise<T>): Promise<T> => {
     if (active < max) active += 1;
     else await new Promise<void>((resolve) => waiting.push(resolve));
     try {
@@ -245,6 +245,22 @@ function limiter(max: number): Limit {
       else active -= 1;
     }
   };
+  return Object.assign(run, { isFree: () => active < max });
+}
+
+/**
+ * Once a call has thought for so much of its limit, the same is asked beside it without thinking.
+ * In the second real story 5 of 6 picks were stopped at theirs, after 23 to 51 s, and an answer
+ * without thinking took 7 to 19 s: begun here it is there by then, and what thinks little costs none.
+ */
+const BESIDE_FROM = 1 / 4;
+interface Beside {
+  /** Told, again and again, that the call has thought for that long. */
+  onLong?: () => void;
+  /** The same without thinking, once it is under way: then nothing waits for a new attempt. */
+  other?: Promise<ModelResult>;
+  /** Stops a call whose answer nobody needs any more. */
+  unneeded?: AbortSignal;
 }
 
 /** In ms, before each new attempt at a call whose error can be retried. */
@@ -272,11 +288,20 @@ export function createModel(options: {
   const llm = resolveLlm(options.model);
   const limit = options.limit ?? limiter(inFlight(llm.service, options.maxInFlight));
 
-  async function stream(request: ModelRequest, level: Level, answer: Answer): Promise<void> {
+  async function stream(
+    request: ModelRequest,
+    level: Level,
+    answer: Answer,
+    { onLong, unneeded }: Beside,
+  ): Promise<void> {
+    const stops = [
+      ...(request.limit === undefined ? [] : [AbortSignal.timeout(request.limit * 1000)]),
+      ...(unneeded ? [unneeded] : []),
+    ];
     const res = await fetch(options.endpoint ?? llm.url, {
       method: 'POST',
       redirect: 'error',
-      signal: request.limit === undefined ? null : AbortSignal.timeout(request.limit * 1000),
+      signal: AbortSignal.any(stops),
       headers: llmHeaders(llm, apiKey),
       body: JSON.stringify(
         body(llm, request, level, request.maxTokens ?? settingsOf(request.step).maxTokens),
@@ -296,6 +321,7 @@ export function createModel(options: {
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
       for (const line of lines) readLine(line.trim(), answer);
+      if (limit !== null && answer.thought > BESIDE_FROM * limit) onLong?.();
       // Leaving the loop by a throw ends the stream.
       if (limit !== null && answer.thought > limit) {
         // What the stopped call used is not said: better unknown than the count it began with.
@@ -307,7 +333,11 @@ export function createModel(options: {
     readLine(buffer.trim(), answer);
   }
 
-  async function call(request: ModelRequest, level: Level): Promise<ModelResult> {
+  async function call(
+    request: ModelRequest,
+    level: Level,
+    beside: Beside = {},
+  ): Promise<ModelResult> {
     const started = performance.now();
     const answer: Answer = {
       text: '',
@@ -333,14 +363,16 @@ export function createModel(options: {
 
     let stopReason: string;
     try {
-      await stream(request, level, answer);
+      await stream(request, level, answer, beside);
       stopReason = finished(llm, answer);
     } catch (e) {
       let detail = String(e);
       let retryable = true;
       let cutOff: string | undefined;
       if (e instanceof ModelError) ({ message: detail, retryable, cutOff } = e);
-      else if (e instanceof Error && e.name === 'TimeoutError') {
+      else if (beside.unneeded?.aborted) {
+        [detail, retryable] = ['stopped: the answer with thinking was there first', false];
+      } else if (e instanceof Error && e.name === 'TimeoutError') {
         detail = `stopped: not done in ${String(request.limit)} s`;
       } else if (e instanceof Error) {
         const cause = e.cause instanceof Error ? ` (${e.cause.message})` : '';
@@ -371,16 +403,20 @@ export function createModel(options: {
     return { text, seconds, inputTokens, cachedTokens, outputTokens, costUsd, stopReason };
   }
 
-  async function callWithRetries(request: ModelRequest, level: Level): Promise<ModelResult> {
+  async function callWithRetries(
+    request: ModelRequest,
+    level: Level,
+    beside?: Beside,
+  ): Promise<ModelResult> {
     for (const wait of options.retryWaits ?? RETRY_WAITS) {
       try {
-        return await call(request, level);
+        return await call(request, level, beside);
       } catch (e) {
-        if (!(e instanceof ModelError && e.retryable)) throw e;
+        if (!(e instanceof ModelError && e.retryable) || beside?.other) throw e;
       }
-      await sleep(wait);
+      await sleep(wait, undefined, { signal: beside?.unneeded });
     }
-    return call(request, level);
+    return call(request, level, beside);
   }
 
   const model: Model = (request) =>
@@ -388,17 +424,31 @@ export function createModel(options: {
     limit(async () => {
       const level = settingsOf(request.step).thinking;
       if (request.limit !== undefined) return call(request, level);
+      const unneeded = new AbortController();
+      const beside: Beside = {
+        onLong: () => {
+          if (beside.other || !limit.isFree()) return;
+          beside.other = limit(() =>
+            callWithRetries(request, 'off', { unneeded: unneeded.signal }),
+          );
+          // What becomes of it matters only where its answer is needed.
+          beside.other.catch(() => undefined);
+        },
+      };
       let why: string;
       try {
-        return await callWithRetries(request, level);
+        const result = await callWithRetries(request, level, beside);
+        unneeded.abort();
+        return result;
       } catch (e) {
-        if (level === 'off' || !(e instanceof ModelError && e.cutOff !== undefined)) throw e;
-        why = e.cutOff;
+        const goesOn = e instanceof ModelError && (beside.other ?? e.cutOff) !== undefined;
+        if (level === 'off' || !goesOn) throw e;
+        why = e.cutOff ?? e.message;
       }
       // Real run 10: a scene thought for all of its 64,000 tokens. MiniMax-M3 has no lower level.
       onNote?.(`${request.step} went on without thinking: ${why}`);
       // The same question, asked fresh: nothing of the thinking goes back.
-      return callWithRetries(request, 'off');
+      return beside.other ?? callWithRetries(request, 'off');
     });
   model.returns = (step) => settingsOf(step).returns;
   model.tries = (step) => settingsOf(step).tries;
