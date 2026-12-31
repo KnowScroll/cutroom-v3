@@ -17,8 +17,8 @@ read from the file that `CUTROOM_ENV_FILE` names: `MINIMAX_API_KEY`; `OPENROUTER
 `commandcode:deepseek/deepseek-v4.1-flash`.
 
 The model thinks before it answers only where it checks a story (`logic`, `facts`), where it says how
-each thing is to be drawn (`describe`) and where it picks the better of two drawings (`pick`). `CUTROOM_THINKING` turns that on for the steps it names, read
-from left to right: `plan,scene`, `plan=high,scene=low`, `all`, `all,look=off`. The steps are `idea`,
+each thing is to be drawn (`describe`) and where it picks the better of two drawings or scenes
+(`pick`). `CUTROOM_THINKING` turns that on for the steps it names, read from left to right: `plan,scene`, `plan=high,scene=low`, `all`, `all,look=off`. The steps are `idea`,
 `logic`, `facts`, `cast`, `acts`, `words` (a story with figures), `plan`, `picture` (the second call of a script;
 unless it is named it thinks as `plan` does), `describe`, `draw` (also a drawing sent back), `pick`, `choose`,
 `scene`, `fix` (a scene sent back) and `look`; the levels are `off`, `low`,

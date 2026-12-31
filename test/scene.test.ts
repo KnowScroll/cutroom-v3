@@ -7,6 +7,7 @@ import { after, test, type TestContext } from 'node:test';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
 import { joinPage, readLook, type SceneCode, type Stage } from '../src/page.ts';
+import { pickScenes } from '../src/pick.ts';
 import { pictureFindings } from '../src/picture.ts';
 import { writeScene, writeScenes } from '../src/scene.ts';
 import { statesOf } from '../src/states.ts';
@@ -29,6 +30,7 @@ const stage: Stage = {
   things: [{ id: 'thing', svg: '<circle id="thing-body" class="ink" cx="440" cy="860" r="300"/>' }],
 };
 const look = readLook();
+const chrome = path.join(import.meta.dirname, 'fixtures/fake-chrome.ts');
 
 /** What the step of the third scene asks for. */
 const GIVEN =
@@ -54,6 +56,7 @@ async function setUp(
   t: TestContext,
   slug: string,
   reply: (res: ServerResponse, body: string, url: string) => void,
+  versions = 1,
 ) {
   const server = await startFakeModel((res, _headers, url, body) => {
     reply(res, body, url);
@@ -67,6 +70,7 @@ async function setUp(
     maxInFlight: 10,
     endpoint: server.url,
   });
+  model.tries = () => versions;
   return { url: server.url, options: { model, run, script, look, stage } };
 }
 
@@ -134,6 +138,60 @@ void test('a scene refused twice, or whose call fails for good, becomes a plain 
   );
   assert.match(log.notes.join('\n'), /s2 is a plain card: .*refused twice/);
   assert.match(log.notes.join('\n'), /s5 is a plain card: .*HTTP 400/);
+});
+
+void test('the better of two scenes is taken, by who sees both beside each other', async (t) => {
+  const pick = (body: string) => {
+    const { messages } = JSON.parse(body) as {
+      messages: { content: { text?: string; source?: { data: string } }[] }[];
+    };
+    const parts = messages.flatMap(({ content }) => content);
+    const liked = parts.flatMap(({ text = '' }, i) => {
+      const [, id, letter] = /^(s\d) (\w) at/.exec(text) ?? [];
+      const picture = Buffer.from(parts[i + 1]?.source?.data ?? '', 'base64').toString();
+      return id && picture.includes(`${id}-better`) ? [[id, letter] as const] : [];
+    });
+    return [...new Map(liked)].map(([id, take]) => ({
+      id,
+      seen: 'a ball',
+      take,
+      why: 'It is seen.',
+    }));
+  };
+  const answers: Record<string, string[]> = {
+    s1: ['<b id="s1-better"></b>', '<b id="s1-other"></b>'],
+    s2: ['<b id="s2-other"></b>', '<b id="s2-better"></b>'],
+    // One that cannot be used costs a try and no choice.
+    s3: ['<p class="words">Words</p>', '<b id="s3-other"></b>'],
+  };
+  const asked: string[] = [];
+  const three = { ...script, scenes: script.scenes.slice(0, 3) };
+  const reply = (res: ServerResponse, body: string) => {
+    asked.push(body);
+    const id = /Scene (s\d),/.exec(body)?.[1] ?? '';
+    const html = answers[id]?.shift();
+    if (html === undefined) sendAnswer(res, JSON.stringify(pick(body)));
+    else sendAnswer(res, answerOf({ ...sceneOf(ids.indexOf(id)), html }));
+  };
+  const { options } = await setUp(t, 'versions', reply, 2);
+  const written = await writeScenes({ ...options, script: three, pieces: new Map() });
+  await pickScenes({ ...options, ...written, script: three, chrome });
+
+  assert.equal(asked.length, 7);
+  assert.deepEqual(
+    ['s1', 's2', 's3'].map((id) => written.scenes.get(id)?.html),
+    ['<b id="s1-better"></b>', '<b id="s2-better"></b>', '<b id="s3-other"></b>'],
+  );
+  const page = joinPage(options.run.dir, three, look, stage);
+  assert.deepEqual(page.match(/s\d-(?:better|other)/g), ['s1-better', 's2-better', 's3-other']);
+  const log = JSON.parse(readFileSync(path.join(options.run.dir, 'log.json'), 'utf8')) as RunLog;
+  assert.deepEqual(
+    log.picks.map(({ id, why }) => [id, why]),
+    [
+      ['s1', 'It is seen.'],
+      ['s2', 'It is seen.'],
+    ],
+  );
 });
 
 void test('what a scene may not hold is refused with the exact finding', async (t) => {

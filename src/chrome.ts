@@ -310,12 +310,13 @@ async function close(browser: Browser): Promise<void> {
 }
 
 /**
- * Starts a Chrome for the index.html in `dir` and gives `work` a way to open it, as often as it
- * likes. When `work` is done or has failed, or the time is over, that Chrome is gone.
+ * Starts a Chrome for the index.html in `dir`, and in each of the folders `beside` it, and gives
+ * `work` a way to open them, as often as it likes; `which` is 0 for that in `dir`. When `work` is done or has failed, or the time is over, that Chrome is gone.
  */
 export async function inChrome<T>(
   options: {
     dir: string;
+    beside?: string[];
     /** In seconds, for all of it. */
     limit: number;
     /** What `work` waits for now, for the message when the time is over. */
@@ -324,16 +325,20 @@ export async function inChrome<T>(
     chrome?: string | undefined;
     readyLimit?: number | undefined;
   },
-  work: (open: (scale?: number, before?: (page: Page) => void) => Promise<OpenPage>) => Promise<T>,
+  work: (
+    open: (scale?: number, before?: (page: Page) => void, which?: number) => Promise<OpenPage>,
+  ) => Promise<T>,
 ): Promise<T> {
-  const { dir, limit, waitingFor, chrome, readyLimit = READY_LIMIT } = options;
-  const source = readFileSync(path.join(dir, 'index.html'), 'utf8');
-  const { html, lost } = await wholePage(source);
-  for (const one of lost) process.stderr.write(`warning: ${one}. Chrome tries it itself.\n`);
+  const { dir, beside = [], limit, waitingFor, chrome, readyLimit = READY_LIMIT } = options;
+  const sources = [dir, ...beside].map((one) => readFileSync(path.join(one, 'index.html'), 'utf8'));
+  const pages = await Promise.all(sources.map(wholePage));
+  for (const one of new Set(pages.flatMap(({ lost }) => lost))) {
+    process.stderr.write(`warning: ${one}. Chrome tries it itself.\n`);
+  }
   const server = createServer((request, response) => {
-    const found = request.url === '/';
+    const found = pages[Number(request.url?.slice(1))];
     response.writeHead(found ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(found ? html : '');
+    response.end(found?.html);
   });
   let browser: Browser | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -353,9 +358,11 @@ export async function inChrome<T>(
       started.on('disconnected', () => {
         reject(new Error('Chrome ended in the middle of its work'));
       });
-      const open = async (scale = 1, before?: (page: Page) => void) => {
+      const open = async (scale = 1, before?: (page: Page) => void, which = 0) => {
+        const [source = '', lost = []] = [sources[which], pages[which]?.lost];
         const more = { scale, before, readyLimit, onCrash: reject };
-        const opened = await openPage({ browser: started, url, lost, ...more });
+        const at = `${url}${String(which)}`;
+        const opened = await openPage({ browser: started, url: at, lost, ...more });
         const places = () => JSON.stringify((window as Reel).__places ?? {});
         if (placed?.page !== source) {
           placed = { page: source, places: await opened.page.evaluate(places) };

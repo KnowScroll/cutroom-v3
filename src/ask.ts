@@ -43,7 +43,14 @@ interface Question<T> {
   onCheck: (entry: CheckEntry, refused?: string) => void;
 }
 
-export class RefusedError extends Error {}
+export class RefusedError extends Error {
+  /** The last answer that was refused. */
+  readonly answer: string | undefined;
+  constructor(message: string, answer?: string) {
+    super(message);
+    this.answer = answer;
+  }
+}
 
 /** True for a question that is over for good, by the answers to it or by its service: no fault of ours. */
 export const gaveUp = (e: unknown): e is Error =>
@@ -112,6 +119,7 @@ export async function ask<T>(options: Question<T> & { read: (text: string) => un
       const times = ['once', 'twice', 'three times', 'four times'][wentBack.size] ?? '';
       throw new RefusedError(
         `the ${request.step} step was refused ${times}:\n${findings.join('\n')}`,
+        text,
       );
     }
     wentBack.add(wrong);

@@ -35,7 +35,7 @@ import {
   withoutUnseen,
 } from './picture.ts';
 import { readMarkup, valuesOf } from './refusals.ts';
-import { explained, values } from './scene.ts';
+import { explained, letterOf, values } from './scene.ts';
 import type { Place, Script } from './script.ts';
 import { pictureTries } from './sketch.ts';
 import { boxOf, rangeOf, sizeOf, statesOf, type SceneStates } from './states.ts';
@@ -551,7 +551,7 @@ function questionsFor(script: Script, look: Look, first: string): (subject: Subj
   };
 }
 
-const picks = z.array(
+export const picks = z.array(
   z.object({
     ...{ id: z.string(), seen: z.string().min(1), take: z.string() },
     change: z.array(z.string().min(1)).default([]),
@@ -559,14 +559,13 @@ const picks = z.array(
   }),
 );
 
-const letterOf = (i: number) => String.fromCharCode(97 + i);
 const NONE = 'none';
 
 /**
  * One look at what there is of each beside what was asked: all tries, and the first of each in its
  * place; or a drawing and its repair, and nobody says which is which.
  */
-async function choose(options: {
+export async function choose(options: {
   step: 'pick drawings' | 'pick repairs';
   model: Model;
   run: Run;
@@ -853,7 +852,7 @@ export async function drawStage(options: {
     shown.length > 0
       ? await choose({ ...options, step: 'pick drawings', stage: await stageNow(), shown })
       : [];
-  if (chosen) run.setPicks(chosen);
+  if (chosen) run.addPicks(chosen);
 
   const returned = new Map<string, number>();
   const failed: string[] = [];
@@ -911,7 +910,7 @@ export async function drawStage(options: {
     const own = compared?.find((one) => one.id === id);
     return own ? [{ ...own, repaired: letterOf(tries.indexOf(after)) }] : [];
   });
-  if (verdicts.length > 0) run.setPicks([...(chosen ?? []), ...verdicts]);
+  run.addPicks(verdicts);
 
   for (const { subject, before, after, isRefused, notes } of all) {
     const { id } = subject;

@@ -8,8 +8,16 @@ import { guide } from './guide.ts';
 import type { Run } from './job.ts';
 import { ModelError, type ContentBlock, type Model } from './model.ts';
 import { recipesFor } from './moves.ts';
-import type { Look, SceneCode, Stage } from './page.ts';
-import { explained, presentIn, stillTold, task, values, writeScenes } from './scene.ts';
+import type { Look, Stage } from './page.ts';
+import {
+  explained,
+  presentIn,
+  stillTold,
+  task,
+  values,
+  writeScenes,
+  type Written,
+} from './scene.ts';
 import type { Script } from './script.ts';
 import { statesOf } from './states.ts';
 
@@ -67,7 +75,7 @@ export async function writeReel(options: {
   /** A still of each scene, by its id, for a model that reads pictures. */
   stills?: Map<string, string> | undefined;
   maxTokens?: number | null;
-}): Promise<{ scenes: Map<string, SceneCode>; cards: Set<string> }> {
+}): Promise<Written> {
   const { model, run, script, look } = options;
   const maxTokens = options.maxTokens ?? WHOLE_REEL_TOKENS;
   const answers = await ask({

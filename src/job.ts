@@ -62,15 +62,16 @@ export interface PartLog {
   end: 'as written' | 'fixed' | 'changed after the look' | 'plain card';
 }
 
-/** What was taken of one drawing: the letter of a try or "none", or of a repair and the one before. */
+/** What was taken of one drawing or scene: the letter of a version, or "none". */
 export interface PickEntry {
   id: string;
   /** What a stranger would call each of them. */
   seen: string;
   take: string;
   change: string[];
-  /** Between a drawing and its repair: which letter the repair had, and what decided it. */
+  /** Where a repair is among them: the letter of the last one. */
   repaired?: string;
+  /** What decided it. */
   why?: string | undefined;
 }
 
@@ -107,8 +108,8 @@ export interface RunLog {
   checks: CheckEntry[];
   /** By scene id; "stage" is there only when it went back to its writer. */
   scenes: Record<string, PartLog>;
-  /** null when nobody chose between the drawings. */
-  picks: PickEntry[] | null;
+  /** In their order: the drawings, their repairs, the scenes, what was repaired after that. */
+  picks: PickEntry[];
   /** null when nobody was asked, or when there was no answer that could be read. */
   stranger: Sight[] | null;
   /** null when there was no answer that could be read. */
@@ -142,7 +143,7 @@ export interface Run {
   addTry: (id: string, entry: TryEntry) => void;
   addKept: (id: string, entry: KeptEntry) => void;
   setEnd: (id: string, end: PartLog['end']) => void;
-  setPicks: (picks: PickEntry[]) => void;
+  addPicks: (picks: PickEntry[]) => void;
   setStranger: (seen: Sight[]) => void;
   setLook: (findings: LookFinding[], which: 'look' | 'secondLook') => void;
   setVideo: (file: string) => void;
@@ -196,7 +197,7 @@ export function createRun(options: {
     calls: [],
     checks: [],
     scenes: {},
-    picks: null,
+    picks: [],
     stranger: null,
     look: null,
     secondLook: null,
@@ -254,8 +255,8 @@ export function createRun(options: {
       part(id).end = end;
       save();
     },
-    setPicks(picks) {
-      log.picks = picks;
+    addPicks(picks) {
+      log.picks.push(...picks);
       save();
     },
     setStranger(seen) {

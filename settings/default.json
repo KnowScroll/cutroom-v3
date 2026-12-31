@@ -41,7 +41,9 @@
       "thinkingLimit": 8000
     },
     "choose": {},
-    "scene": {},
+    "scene": {
+      "tries": 2
+    },
     "fix": {},
     "look": {}
   },

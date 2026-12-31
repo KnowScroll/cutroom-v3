@@ -99,7 +99,7 @@ async function draw(t: TestContext, drawings: string[], change: string[] = [], l
   const options = { model, run, script, look, chrome };
   const { stage, returned } = await drawStage(options);
   const log = JSON.parse(readFileSync(path.join(run.dir, 'log.json'), 'utf8')) as RunLog;
-  return { asked, options, stage, returned, notes: log.notes, picks: log.picks ?? [] };
+  return { asked, options, stage, returned, notes: log.notes, picks: log.picks };
 }
 
 void test('one look takes the better try of each, and a broken one goes back once', async (t) => {

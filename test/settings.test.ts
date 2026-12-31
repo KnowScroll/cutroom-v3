@@ -98,7 +98,7 @@ void test('an unknown option or a bad value is refused with its name', () => {
     // A byte order mark before it is no part of the JSON.
     ['\uFEFF{"reel":{"seconds":200}}', /at reel\.seconds/],
     [{ all: { model: 'gpt-9' } }, /all\.model: unknown model "gpt-9"/],
-    [{ steps: { scene: { tries: 2 } } }, /tries is 2 for the scene step/],
+    [{ steps: { fix: { tries: 2 } } }, /tries is 2 for the fix step/],
     [{ all: { model: COMMANDCODE, maxTokens: 70_000 } }, /writes at most 65536/],
     ['MINIMAX_API_KEY=made-up-secret', /^Error: Bad settings in .*\nit is not valid JSON$/],
   ];

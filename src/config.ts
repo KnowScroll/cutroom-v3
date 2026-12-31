@@ -32,6 +32,8 @@ export const STEPS = [
 export type Step = (typeof STEPS)[number];
 /** Those that are nothing without the pictures they are sent. */
 const SEEING: readonly Step[] = ['pick', 'look'];
+/** Of several answers to these somebody takes the better one. */
+const PICKED: readonly Step[] = ['draw', 'scene'];
 
 const LEVEL = ['off', 'low', 'medium', 'high'] as const;
 export type Level = (typeof LEVEL)[number];
@@ -153,7 +155,7 @@ export const DEFAULTS: {
     // It judges too: the owner's rule of 2026-12-31 is that the better of two is picked.
     pick: { thinking: 'low', thinkingLimit: 8000 },
     choose: {},
-    scene: {},
+    scene: { tries: 2 },
     fix: {},
     look: {},
   },
@@ -486,7 +488,7 @@ function check(steps: Record<Step, StepSettings>, env: Variables): string[] {
         `the ${step} step needs a model that reads pictures and "${model}" cannot: set CUTROOM_LOOK_MODEL or steps.${step}.model to one of ${able.join(', ')}`,
       );
     }
-    if (tries > 1 && step !== 'draw') {
+    if (tries > 1 && !PICKED.includes(step)) {
       throw new Error(
         `Bad settings: tries is ${String(tries)} for the ${step} step, which asks for one version only so far: set it to 1`,
       );

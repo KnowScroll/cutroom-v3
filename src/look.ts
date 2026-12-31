@@ -11,7 +11,7 @@ import type { LookFinding, Run, Sight } from './job.ts';
 import type { ContentBlock, Model } from './model.ts';
 import { FPS, FRAME, show } from './frame.ts';
 import type { Look } from './page.ts';
-import type { Script } from './script.ts';
+import type { Script, ScriptScene } from './script.ts';
 import { sentenceOf } from './script-check.ts';
 import { endOf, startsAnew, stateAt, statesOf, wayOf, type SceneStates } from './states.ts';
 import { landsAt } from './ways.ts';
@@ -41,7 +41,7 @@ const list = z.array(z.object({ scene: z.string(), problem: z.string().min(1) })
 const sights = z.array(z.object({ scene: z.string(), sees: z.string().min(1) })).min(1);
 
 /** PNG files in base64, by the second of the reel they show. */
-type Stills = Map<string, string>;
+export type Stills = Map<string, string>;
 
 /** A scene that looks different after the fixes, and what the writers who changed it were told. */
 export interface Changed {
@@ -108,20 +108,35 @@ export function glancesAt(one: SceneStates, before: SceneStates | undefined, loo
   return all.toSorted((a, b) => Number(a.at) - Number(b.at));
 }
 
-const takeStills = (dir: string, glances: Glance[], chrome?: string): Promise<Stills> =>
-  inChrome({ dir, limit: LIMIT, chrome }, async (open) => {
-    const page = await open(SCALE);
-    const stills: Stills = new Map();
-    for (const { at, why } of glances) {
-      // Up to the next frame, since a scene may start between two; `at` is off by 0.5 ms at most.
-      await page.goTo(Math.ceil(Number(at) * FPS - 0.02) / FPS);
-      const size = why === '' ? SCALE : PHONE_WIDTH / FRAME.width;
-      stills.set(at, await page.picture('png', size));
-    }
-    return stills;
-  });
+/** Of the pages in these folders, all in one Chrome and at once: the stills of each. */
+export const takeStills = (
+  [dir, ...beside]: [string, ...string[]],
+  glances: Glance[][],
+  chrome?: string,
+): Promise<Stills[]> =>
+  inChrome({ dir, beside, limit: LIMIT, chrome }, (open) =>
+    Promise.all(
+      glances.map(async (own, i) => {
+        const page = await open(SCALE, undefined, i);
+        const stills: Stills = new Map();
+        for (const { at, why } of own) {
+          // Up to the next frame, since a scene may start between two; `at` is off by 0.5 ms at most.
+          await page.goTo(Math.ceil(Number(at) * FPS - 0.02) / FPS);
+          const size = why === '' ? SCALE : PHONE_WIDTH / FRAME.width;
+          stills.set(at, await page.picture('png', size));
+        }
+        return stills;
+      }),
+    ),
+  );
 
-const still = (label: string, data: string | undefined): ContentBlock[] =>
+/** The words of a scene, what it is to show and what it is about. */
+export function aboutOf({ id, in: place, says, text, main }: ScriptScene, script: Script): string {
+  const sentence = sentenceOf(script.explanation, says) ?? 'It only asks the question.';
+  return `${id}${place ? `, in "${place}"` : ''}, "${text}". ${sentence}\nIt is about: ${main.join(', ')}.`;
+}
+
+export const still = (label: string, data: string | undefined): ContentBlock[] =>
   data === undefined
     ? []
     : [
@@ -186,7 +201,7 @@ export async function lookAtPage(options: {
     }))
     .filter(({ scene: { id } }) => !again || sentOf(id));
   const glances = shown.flatMap((one) => one.glances);
-  const stills = await takeStills(run.dir, glances, chrome);
+  const [stills = new Map<string, string>()] = await takeStills([run.dir], [glances], chrome);
 
   const untold = shown.flatMap(({ scene: { id }, glances }) =>
     glances.flatMap(({ at }) => still(`${id} at ${at} s`, stills.get(at))),
@@ -195,11 +210,10 @@ export async function lookAtPage(options: {
     reel.stranger && !again ? await askStranger(model, run, untold, reel.strangerLimit) : [];
 
   const pictures = shown.flatMap(({ scene, camera, glances }): ContentBlock[] => {
-    const { id, start, says, text, main, names, steps } = scene;
+    const { id, start, names, steps } = scene;
     const sent = sentOf(id);
-    const sentence = sentenceOf(script.explanation, says) ?? 'It only asks the question.';
     const sees = seen.filter((one) => one.scene === id).map((one) => one.sees);
-    const about = `${id}${scene.in ? `, in "${scene.in}"` : ''}, "${text}". ${sentence}\nIt is about: ${main.join(', ')}.${names.length > 0 ? ` Its names: ${names.map((one) => `"${one.text}" at ${one.of}`).join(', ')}.` : ''}`;
+    const about = `${aboutOf(scene, script)}${names.length > 0 ? ` Its names: ${names.map((one) => `"${one.text}" at ${one.of}`).join(', ')}.` : ''}`;
     const lines = [
       about,
       ...sees.map((one) => `A stranger, told nothing, saw in these stills: ${one}`),

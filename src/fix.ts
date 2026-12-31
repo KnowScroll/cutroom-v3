@@ -4,6 +4,7 @@ import { DEFAULTS, type ReelSettings } from './config.ts';
 import { isNumber } from './count.ts';
 import {
   BACKDROP,
+  choose,
   drawingIn,
   drawnFor,
   drawnOn,
@@ -13,21 +14,22 @@ import {
   subjectsOf,
 } from './draw.ts';
 import { followed } from './follow.ts';
-import { secondsSince, type LookFinding, type Run, type TryEntry } from './job.ts';
-import { lookAtPage, SCRIPT, type Changed } from './look.ts';
+import { secondsSince, type LookFinding, type PickEntry, type Run, type TryEntry } from './job.ts';
+import { lookAtPage, SCRIPT, type Changed, type Stills } from './look.ts';
 import type { Model } from './model.ts';
 import {
   joinPage,
-  placeOf,
   saveScene,
   stagesOf,
+  type Drawing,
   type Look,
   type SceneCode,
   type Stage,
 } from './page.ts';
+import { askWhich, pictureVersions, type Version as Shown } from './pick.ts';
 import { drawingFindings, hidesStage, pictureFindings } from './picture.ts';
 import { sceneFindings } from './refusals.ts';
-import { plainCard, useCard, writeScene, type Crop } from './scene.ts';
+import { laidUnder, letterOf, plainCard, useCard, writeScene, type Crop } from './scene.ts';
 import type { Script } from './script.ts';
 import { statesOf } from './states.ts';
 
@@ -78,6 +80,20 @@ function whyNot<T>({ score: last }: Version<T>, { score: best }: Version<T>): st
     : `the last one has more ${String(COUNTED[i])}: ${String(last[i])}, not ${String(best[i])}`;
 }
 
+/** The page at one time: as it was written, and after each round of fixes. */
+interface Film {
+  stage: Stage;
+  scenes: Map<string, SceneCode>;
+  /** What a look took of it: all of what was new in it. */
+  stills?: Stills;
+}
+
+/** A scene, a drawing or a stage as one text; what a writer notes beside its code is not seen. */
+const keyOf = (one: unknown) =>
+  JSON.stringify(one, (key, value: unknown) => (key === 'notes' ? undefined : value));
+const isSame = (a: unknown, b: unknown) => keyOf(a) === keyOf(b);
+const distinct = <T>(all: T[]): T[] => [...new Map(all.map((one) => [keyOf(one), one])).values()];
+
 const errorsIn = (found: Finding[]) => found.filter(({ severity }) => severity === 'error').length;
 
 /** Checks a page and has its scenes and its stage fixed, each by its own writer. */
@@ -108,6 +124,10 @@ export function pageFixer(options: {
   fix: (problems?: LookFinding[], last?: boolean) => Promise<Changed[]>;
   /** The faults in the pictures, as they are now, that their code shows. */
   picture: () => string[];
+  /** Gets the stills of the page as it is now. */
+  saw: (stills: Stills) => void;
+  /** What was repaired is seen beside what was there before, and the better one stays. */
+  pick: () => Promise<void>;
 } {
   const { run, script, look, scenes, cards, readsPictures, chrome } = options;
   const { fixes = DEFAULTS.reel.fixes, returned = new Map<string, number>() } = options;
@@ -124,11 +144,12 @@ export function pageFixer(options: {
   const drawings = subjects.map(({ id }) => id);
   /** Whose drawing each shows: that of the first of those that look the same. */
   const first = new Map(subjects.map((one) => [one.id, drawnFor(one, subjects).id]));
-  /** What is on the page before a scene draws anything. */
-  const shared = (id: string, one = stage) => ({
-    stage: stagesOf(script, look, one).get(id) ?? '',
-    backdrop: placeOf(one, script.scenes.find((scene) => scene.id === id) ?? {}).svg,
-  });
+  const shared = (id: string, one = stage) => laidUnder(script, look, one, id);
+  const films: Film[] = [{ stage, scenes: new Map(scenes) }];
+  /** Each scene and stage, by its key, that had an error: that had to go, so nobody asks about it. */
+  const faulty = new Set<string>();
+  /** What the check, the looks and the code found in each version of a scene, by its key. */
+  const foundIn = new Map<string, Set<string>>();
   let count = 0;
   const known = new Map<string, Finding[]>();
 
@@ -200,10 +221,15 @@ export function pageFixer(options: {
       const told = [...own, ...broken];
       const judged = id === STAGE ? all : own;
       const picture = part.picture(code);
+      const errors = errorsIn(told);
+      const findings = [...told.map(({ text }) => text), ...seen, ...picture];
+      const key = keyOf(code);
+      if (errors > 0) faulty.add(key);
+      foundIn.set(key, new Set([...(foundIn.get(key) ?? []), ...findings]));
       return {
         code,
-        findings: [...told.map(({ text }) => text), ...seen, ...picture],
-        errors: errorsIn(told),
+        findings,
+        errors,
         score: [
           errorsIn(judged),
           Number(part.hides(code)),
@@ -292,10 +318,30 @@ export function pageFixer(options: {
     });
   }
 
+  /** A stage with another drawing, which is then that of all that look the same. */
+  const withDrawing = (one: Stage, id: string, drawing: Pick<Drawing, 'id' | 'svg'>): Stage =>
+    id === BACKDROP
+      ? { ...one, backdrop: drawing.svg }
+      : {
+          ...one,
+          places: one.places?.map((place) => (place.id === id ? drawing : place)),
+          things: one.things.map((thing) =>
+            first.get(thing.id) === id ? named(drawing, thing.id) : thing,
+          ),
+        };
+
+  /** What scenes do with parts that this stage does not have. */
+  const lostOn = (one: Stage, codes: Map<string, SceneCode>): string[] => {
+    const stages = stagesOf(script, look, one);
+    return script.scenes.flatMap((scene) => {
+      const code = codes.get(scene.id);
+      return code ? sceneFindings(scene, code, stages.get(scene.id) ?? '') : [];
+    });
+  };
+
   /**
-   * Each drawing that is named goes back to be changed there and nowhere else, as often as one may,
-   * and is then that of all that look the same. What a new one breaks in a scene names none: that is
-   * told to those that went back just before.
+   * Each drawing that is named goes back to be changed there and nowhere else, as often as one may.
+   * What a new one breaks in a scene names none: that is told to those that went back just before.
    */
   async function redraw(code: Stage, findings: string[], before: string[]): Promise<string[]> {
     const notes = new Map<string, string[]>();
@@ -328,22 +374,9 @@ export function pageFixer(options: {
         refused.push(...faults);
         continue;
       }
-      const one =
-        id === BACKDROP
-          ? { ...next, backdrop: drawing.svg }
-          : {
-              ...next,
-              places: next.places?.map((place) => (place.id === id ? drawing : place)),
-              things: next.things.map((thing) =>
-                first.get(thing.id) === id ? named(drawing, thing.id) : thing,
-              ),
-            };
-      const stages = stagesOf(script, look, one);
+      const one = withDrawing(next, id, drawing);
       // The scenes are written on the parts of the one before.
-      const lost = script.scenes.flatMap((scene) => {
-        const written = scenes.get(scene.id);
-        return written ? sceneFindings(scene, written, stages.get(scene.id) ?? '') : [];
-      });
+      const lost = lostOn(one, scenes);
       if (lost.length > 0) refused.push(...lost.map((finding) => `${id}: ${finding}`));
       else {
         next = one;
@@ -427,6 +460,7 @@ export function pageFixer(options: {
     for (const [id, sent] of await settle(parts, after, problems)) told.set(id, sent);
     // Whoever reads the page next finds what was kept, not what was tried last.
     joinPage(run.dir, script, look, stage);
+    films.push({ stage, scenes: new Map(scenes) });
 
     const under = (id: string, one: Stage) => JSON.stringify(shared(id, one));
     const drawn = (code?: SceneCode) => JSON.stringify([code?.html, code?.css, code?.js]);
@@ -445,7 +479,138 @@ export function pageFixer(options: {
     ...[...scenes].flatMap(([id, code]) => pictureFindings(id, code, shared(id))),
   ];
 
-  return { check, fix, picture };
+  function saw(stills: Stills): void {
+    const now = films.at(-1);
+    if (now) now.stills = stills;
+  }
+
+  /** What was taken, where that is not the one that is there now. */
+  function olderOf<T>(id: string, all: T[], now: T, verdicts: PickEntry[]): T | undefined {
+    const verdict = verdicts.find((one) => one.id === id);
+    if (!verdict) return undefined;
+    const last = all.findIndex((one) => isSame(one, now));
+    run.addPicks([{ ...verdict, repaired: letterOf(last) }]);
+    const taken = all.find((_, i) => letterOf(i) === verdict.take);
+    if (taken === undefined || isSame(taken, now)) return undefined;
+    run.addNote(`${id} was better before it was repaired: ${verdict.why ?? ''}`);
+    return taken;
+  }
+
+  function put(one: Film): void {
+    stage = one.stage;
+    saveStage(run.dir, script, look, stage);
+    for (const [id, code] of one.scenes) {
+      scenes.set(id, code);
+      saveScene(run.dir, code);
+    }
+  }
+
+  /** The reel is paid for and complete by now: when this fails, it stays as it is. */
+  async function pick(): Promise<void> {
+    const before: Film = { stage, scenes: new Map(scenes) };
+    try {
+      await compare(before);
+    } catch (e) {
+      put(before);
+      const why = e instanceof Error ? e.message : String(e);
+      run.addNote(`all repairs stay, for the comparison with what was there before failed: ${why}`);
+    }
+  }
+
+  /**
+   * One call for all that was repaired since the scenes were written, whatever found something wrong
+   * with it, and one beside it for the drawings.
+   */
+  async function compare(before: Film): Promise<void> {
+    const canBeUsed = (one: unknown, now: unknown) => isSame(one, now) || !faulty.has(keyOf(one));
+    // By turns the last one is the first, so that a liking for one letter does not decide.
+    const inTurn = <T>(all: T[], i: number) => (i % 2 === 0 ? all : all.toReversed());
+
+    const versions = new Map<string, Shown[]>();
+    for (const [id, now] of scenes) {
+      const own = distinct(films.flatMap((one) => one.scenes.get(id) ?? []));
+      const all = own.filter((code) => canBeUsed(code, now));
+      if (all.length < 2 || cards.has(id)) continue;
+      const under = shared(id);
+      const shown = all.map((code) => {
+        // The one that is taken will lie on the drawings that are there now.
+        const seen = films.find(
+          (one) =>
+            one.stills && isSame(one.scenes.get(id), code) && isSame(shared(id, one.stage), under),
+        );
+        return { code, stills: seen?.stills, found: [...(foundIn.get(keyOf(code)) ?? [])] };
+      });
+      versions.set(id, inTurn(shown, versions.size));
+    }
+    const stages = films.map((one) => one.stage).filter((one) => canBeUsed(one, stage));
+    const redrawn = subjects
+      .filter(({ id }) => first.get(id) === id)
+      .map((subject) => {
+        const all = distinct(stages.flatMap((one) => drawnOn(one, subject.id) ?? []));
+        return { subject, tries: all.map((drawing) => ({ drawing, faults: [] })) };
+      })
+      .filter(({ tries }) => tries.length > 1)
+      .map((one, i) => ({ ...one, tries: inTurn(one.tries, i) }));
+
+    const choice = { ...options, stage, versions };
+    const pictures =
+      versions.size > 0
+        ? await run.timed('picture the repaired scenes', () => pictureVersions(choice, 'repairs'))
+        : undefined;
+    const [ofScenes, ofDrawings] = await Promise.all([
+      pictures ? askWhich(choice, 'pick repaired scenes', pictures) : [],
+      redrawn.length > 0
+        ? choose({ ...options, step: 'pick repairs', stage, shown: redrawn })
+        : undefined,
+    ]);
+
+    const next: Film = { stage, scenes: new Map(scenes) };
+    for (const { subject, tries } of redrawn) {
+      const all = tries.map(({ drawing }) => drawing);
+      const { id } = subject;
+      const older = olderOf(id, all, drawnOn(stage, id) ?? { id, svg: '' }, ofDrawings ?? []);
+      if (older) next.stage = withDrawing(next.stage, id, older);
+    }
+    for (const [id, now] of scenes) {
+      const all = versions.get(id)?.map(({ code }) => code) ?? [];
+      const older = olderOf(id, all, now, ofScenes);
+      if (older) next.scenes.set(id, older);
+    }
+    if (
+      isSame(next.stage, stage) &&
+      [...scenes].every(([id, now]) => next.scenes.get(id) === now)
+    ) {
+      return;
+    }
+
+    const errors = errorsIn(await check());
+    const lost = lostOn(next.stage, next.scenes);
+    put(next);
+    if (lost.length > 0 || errorsIn(await check()) > errors) {
+      put(before);
+      run.addNote(
+        'all repairs stay, for what was there before does not go with the rest of the page',
+      );
+      return;
+    }
+    const endOf = (is: (one: Film) => boolean) =>
+      (['as written', 'fixed'] as const)[films.findIndex(is)] ?? 'changed after the look';
+    for (const [id, code] of next.scenes) {
+      if (code === before.scenes.get(id)) continue;
+      run.setEnd(
+        id,
+        endOf((one) => isSame(one.scenes.get(id), code)),
+      );
+    }
+    if (next.stage !== before.stage) {
+      run.setEnd(
+        STAGE,
+        endOf((one) => isSame(one.stage, stage)),
+      );
+    }
+  }
+
+  return { check, fix, picture, saw, pick };
 }
 
 /**
@@ -466,6 +631,7 @@ export async function lookAndFix(options: {
 }): Promise<void> {
   const { page, run, script, say, reel = DEFAULTS.reel } = options;
   const first = await run.timed('look', () => lookAtPage(options));
+  page.saw(first.stills);
   say(`look: ${String(first.problems.length)} problems`);
   // No writer of a scene can mend these, and the reel does not wait for another script. What is made
   // of points the page draws, as the script says.
@@ -480,9 +646,10 @@ export async function lookAndFix(options: {
   if (changed.length === 0 || !reel.secondLook) return;
 
   const again = { changed, before: first.stills };
-  const { problems } = await run.timed('look after the fixes', () =>
+  const { problems, stills } = await run.timed('look after the fixes', () =>
     lookAtPage({ ...options, again }),
   );
+  page.saw(stills);
   say(
     `second look: ${String(problems.length)} of ${String(changed.length)} changed scenes go back`,
   );

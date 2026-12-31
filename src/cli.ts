@@ -11,6 +11,7 @@ import { createRun, openRun, secondsSince, slugify, type Run } from './job.ts';
 import { resolveLlm } from './llm.ts';
 import { createModels, type Model } from './model.ts';
 import { readLook, type Look, type Stage } from './page.ts';
+import { pickScenes } from './pick.ts';
 import { writeReel } from './reel.ts';
 import { renderVideo } from './render.ts';
 import { trackFor, type Track } from './sound.ts';
@@ -40,10 +41,11 @@ Usage:
   node src/cli.ts [--help]
 
 make writes the script of the reel, picks a catalogue piece for each scene, draws the places and each
-thing, writes the scenes and joins them into index.html, in a run folder under var/runs/. It checks
-that page, has a model look at it, and sends what is wrong back to the writer of that scene. The
-model looks once more at the scenes that this changed, and what a fix made worse goes back once. Then
-it renders the page to out.mp4 and checks the video.
+thing, writes two versions of each scene, takes the better ones and joins them into index.html, in a
+run folder under var/runs/. It checks that page, has a model look at it, and sends what is wrong back
+to the writer of that scene. The model looks once more at the scenes that this changed, and what a fix
+made worse goes back once; at the end whatever was better before its repair is put back. Then it
+renders the page to out.mp4 and checks the video.
 
 The settings, such as the model and the thinking of each step, the length of the reel and how often
 an answer goes back, come from the JSON file that --settings or CUTROOM_SETTINGS names; what it does
@@ -256,17 +258,20 @@ async function make(args: string[]): Promise<void> {
   const { writer, wholeReelMaxTokens: maxTokens, fixes } = reel;
   const from = { model, run, script, look, stage, pieces, stills };
   /** Version B of design §3, else version A. */
-  const { scenes, cards } = await run.timed(writer, () =>
+  const written = await run.timed(writer, () =>
     writer === 'reel' ? writeReel({ ...from, maxTokens }) : writeScenes(from),
   );
+  await run.timed('pick the scenes', () => pickScenes({ ...from, ...written }));
+  const { scenes, cards } = written;
   say(`pieces.json: a piece for ${String(pieces.size)} of the scenes`);
   say(`scenes/: ${String(scenes.size - cards.size)} of ${String(scenes.size)} scenes written`);
 
-  const written = { stage, returned, scenes, cards };
   const readsPictures = resolveLlm(config.steps.fix.model).images;
-  const page = pageFixer({ model, run, script, look, fixes, readsPictures, ...written });
+  const made = { stage, returned, scenes, cards };
+  const page = pageFixer({ model, run, script, look, fixes, readsPictures, ...made });
   await run.timed('check and fix', () => page.fix());
   await lookAndFix({ model, page, run, script, look, say, reel });
+  await run.timed('pick the repairs', () => page.pick());
   const found = await run.timed('last check', () => page.check());
   const left = found.filter(({ severity }) => severity === 'error');
   if (left.length > 0) {

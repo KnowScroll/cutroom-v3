@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ask, fenced, gaveUp, sentBack } from './ask.ts';
+import { ask, fenced, gaveUp, RefusedError, sentBack } from './ask.ts';
 import type { Piece } from './catalog.ts';
 import { followed } from './follow.ts';
 import { FRAME, show } from './frame.ts';
@@ -184,10 +184,35 @@ const pictured = (words: string, data: string): ContentBlock[] => [
 export const stillTold = (id: string, data: string) =>
   pictured(`${id} at its fullest, as the page has it without anything of yours:`, data);
 
+/** What is on the page before a scene draws anything. */
+export const laidUnder = (script: Script, look: Look, stage: Stage, id: string) => ({
+  stage: stagesOf(script, look, stage).get(id) ?? '',
+  backdrop: placeOf(stage, script.scenes.find((scene) => scene.id === id) ?? {}).svg,
+});
+
+/** A scene as its writer answered it. */
+const answerOf = ({ notes, html, css, js }: SceneCode): string => {
+  const blocks = Object.entries({ html, css, js }).map(
+    ([label, code]) => `\`\`\`${label}\n${code}\n\`\`\``,
+  );
+  return [notes, ...blocks].filter(Boolean).join('\n\n');
+};
+
 /** Something that was found, and the frame there, a JPEG in base64. */
 export interface Crop {
   text: string;
   crop: string;
+}
+
+/** How one of several tries of the same thing is named. */
+export const letterOf = (i: number) => String.fromCharCode(97 + i);
+
+/** The scenes of a reel as they were written. */
+export interface Written {
+  scenes: Map<string, SceneCode>;
+  /** Those that are plain cards. */
+  cards: Set<string>;
+  versions: Map<string, SceneCode[]>;
 }
 
 /**
@@ -207,8 +232,10 @@ export async function writeScene(options: {
   /** Its answer, when a call for the whole reel gave it. */
   first?: string | undefined;
   fix?: { code: SceneCode; findings: string[]; crops: Crop[] };
+  /** Its letter, when it is one of several that are asked for at once: then none goes back. */
+  version?: string | undefined;
 }): Promise<SceneCode> {
-  const { model, run, states, script, look, stage, piece, still, first, fix } = options;
+  const { model, run, states, script, look, stage, piece, still, first, fix, version } = options;
   const { scene } = states;
   const { id } = scene;
   const asked = task(states, script, look, stage, piece);
@@ -216,27 +243,19 @@ export async function writeScene(options: {
     { role: 'user', content: still ? [text(asked), ...stillTold(id, still)] : asked },
   ];
   if (fix) {
-    const { notes, html, css, js } = fix.code;
-    const blocks = Object.entries({ html, css, js }).map(
-      ([label, code]) => `\`\`\`${label}\n${code}\n\`\`\``,
-    );
-    const before = [notes, ...blocks].filter(Boolean).join('\n\n');
     const crops = fix.crops.flatMap(({ text: found, crop }) => {
       // Between the scene and what is wrong it says which thing, and when; its text may have a colon.
       const [, what = ''] = /: (.*? at [\d. to]+ s): /s.exec(found) ?? [];
       return pictured(`A part of the frame, enlarged, with the ${what}:`, crop);
     });
     const told = sentBack([...fix.findings, ON_STAGE], crops);
-    messages.push({ role: 'assistant', content: before }, told);
+    messages.push({ role: 'assistant', content: answerOf(fix.code) }, told);
   }
-  const shared = {
-    stage: stagesOf(script, look, stage).get(id) ?? '',
-    backdrop: placeOf(stage, scene).svg,
-  };
+  const shared = laidUnder(script, look, stage, id);
   const code = await ask({
     model,
     request: {
-      step: `${fix ? 'fix' : 'scene'} ${id}`,
+      step: `${fix ? 'fix' : 'scene'} ${id}${version ? ` ${version}` : ''}`,
       system: guide('scene', {
         ...values(look),
         id,
@@ -258,6 +277,7 @@ export async function writeScene(options: {
       pictureFindings(id, answer, shared).filter((one) => !fix?.findings.includes(one)),
     // But it counts when the better of two answers is kept.
     weigh: (answer) => pictureFindings(id, answer, shared).length,
+    ...(version ? { returns: 0 } : {}),
     onCheck: run.addCheck,
   });
   const made = { id, ...code };
@@ -266,8 +286,39 @@ export async function writeScene(options: {
 }
 
 /**
- * Writes every scene, all started together. One that is refused twice, or whose call fails for
- * good, becomes a plain card with a note; when that is all of them, there is no reel to go on with.
+ * The versions of a scene that can be used, as many as are asked for and all at once. None goes back,
+ * for whoever picks sees them; but where fewer than two are left nobody picks, so then an answer goes
+ * back as it does when one version is asked for.
+ */
+async function versionsOf(
+  options: Parameters<typeof writeScene>[0],
+  count: number,
+): Promise<SceneCode[]> {
+  if (count === 1) return [await writeScene(options)];
+  const failed: Error[] = [];
+  const made = await Promise.all(
+    Array.from({ length: count }, async (_, i) => {
+      try {
+        return [await writeScene({ ...options, version: letterOf(i) })];
+      } catch (e) {
+        if (!gaveUp(e)) throw e;
+        failed.push(e);
+        return [];
+      }
+    }),
+  );
+  const usable = made.flat();
+  const [only, ...others] = usable;
+  if (others.length > 0) return usable;
+  const refused = failed.find((e) => e instanceof RefusedError);
+  if (!only && !refused) throw failed[0] ?? new Error('no version was asked for');
+  return [await writeScene({ ...options, first: only ? answerOf(only) : refused?.answer })];
+}
+
+/**
+ * Writes every scene, all started together. One that cannot be used after its answer went back, or
+ * whose call fails for good, becomes a plain card with a note; when that is all of them, there is no
+ * reel to go on with. `versions` has those of which there are several: the first is in `scenes`.
  */
 export async function writeScenes(options: {
   model: Model;
@@ -280,16 +331,22 @@ export async function writeScenes(options: {
   stills?: Map<string, string> | undefined;
   /** The answers that a call for the whole reel gave, by scene id. */
   answers?: Record<string, string>;
-}): Promise<{ scenes: Map<string, SceneCode>; cards: Set<string> }> {
-  const { run, script, look, pieces, stills, answers } = options;
+}): Promise<Written> {
+  const { model, run, script, look, pieces, stills, answers } = options;
+  // One call for the whole reel gives one version, and so does what it left out.
+  const count = answers ? 1 : (model.tries?.('scene') ?? 1);
   const scenes = new Map<string, SceneCode>();
+  const versions = new Map<string, SceneCode[]>();
   const failed = new Map<string, string>();
   await Promise.all(
     statesOf(script).map(async (states) => {
       const { id } = states.scene;
       try {
         const own = { states, piece: pieces.get(id), still: stills?.get(id), first: answers?.[id] };
-        scenes.set(id, await writeScene({ ...options, ...own }));
+        const made = await versionsOf({ ...options, ...own }, count);
+        const [first] = made;
+        if (first) scenes.set(id, first);
+        if (made.length > 1) versions.set(id, made);
         run.setEnd(id, 'as written');
       } catch (e) {
         if (!gaveUp(e)) throw e;
@@ -299,7 +356,7 @@ export async function writeScenes(options: {
     }),
   );
   if (failed.size === script.scenes.length) throw new Error([...failed.values()].join('\n'));
-  return { scenes, cards: new Set(failed.keys()) };
+  return { scenes, cards: new Set(failed.keys()), versions };
 }
 
 /** Puts a plain card in the scene's place, with a note in the log that says why. */
