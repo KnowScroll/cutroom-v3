@@ -10,7 +10,7 @@ How to draw
 - Use round numbers, and check the position of each shape against the shape under it.
 - No name, number or letter, no box for one, and nothing behind the thing.
 
-A file named backdrop is the place behind everything else: no outline, no class but `quiet`, which makes a shape fainter, large calm shapes with a few details, in one of the grounds and its tones. It covers its viewBox to every edge.
+A file named backdrop is the place behind everything else: no outline, no class but `quiet`, which makes a shape fainter, and all that is described, each part of a pattern a shape of its own, in the tones of the grounds but for small spots. It covers its viewBox to every edge.
 
 Answer with one ```svg block for each file, in the order asked, each starting with its name, and nothing else:
 

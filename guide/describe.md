@@ -17,10 +17,4 @@ Say, in 100 to 170 words and in this order:
 - What is less than 200 px wide or high has four or five shapes and one detail: nobody sees more.
 - A name or a number that belongs to it is written by the page: leave it out.
 
-The place behind every scene
-
-- Begin with one line, `Medium: ...`: what the whole film looks made of, taken from its subject, for every drawing in it. What are its lines and edges like, what are its shapes cut or built from, where does the light come from, how is shade put on? Only what flat fills and lines can show: no grain, no blur, no gradient.
-- Then the place: three to six large shapes and a few details that say where and when this is. It is quieter and lighter than the things that stand on it, most of all where the words lie, y {{wordsTop}} to {{wordsBottom}}, and where the things stand, y {{top}} to {{bottom}}, both from x {{left}} to {{right}}. It has no outlines, no face and nothing that looks like one of the things. It reaches every edge of the viewBox.
-- One of these grounds, and tones of it: {{grounds}}.
-
 Plain sentences. No heading, no list, no code, and nothing about how it moves.

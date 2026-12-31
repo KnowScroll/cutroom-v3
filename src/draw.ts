@@ -32,6 +32,7 @@ import {
   looseJoints,
   seenLines,
   withoutGround,
+  withoutUnseen,
 } from './picture.ts';
 import { readMarkup, valuesOf } from './refusals.ts';
 import { explained, values } from './scene.ts';
@@ -191,6 +192,14 @@ export function readDrawing(text: string, subject: Subject, look: Look): Attempt
   }
 }
 
+const extentOf = (shapes: ReturnType<typeof boundsIn>) =>
+  boundsOf(
+    shapes.map(({ bounds: [left, top, right, bottom] = [0, 0, 0, 0] }): Place[] => [
+      [left, top],
+      [right, bottom],
+    ]),
+  );
+
 function read(text: string, subject: Subject, look: Look): Attempt {
   const may = look.drawing;
   const { id, size, taken, isPlace } = subject;
@@ -259,11 +268,9 @@ function read(text: string, subject: Subject, look: Look): Attempt {
       `${listed(far)} reaches far outside the viewBox, ${viewBox(subject)}: is there a space missing between two numbers?`,
     );
   }
-  const corners = shapes.map(({ bounds: [left, top, right, bottom] = [0, 0, 0, 0] }): Place[] => [
-    [left, top],
-    [right, bottom],
-  ]);
-  const extent = boundsOf(corners);
+  // Not before what is refused above is known: its tags could not be told from each other.
+  const clean = isPlace && refused.length === 0 ? withoutUnseen(bare) : bare;
+  const extent = extentOf(clean === bare ? shapes : boundsIn(clean));
   if (!extent) refused.push('nothing is drawn in it');
   if (refused.length > 0 || !extent) {
     return { faults: [...new Set(refused)].map((one) => `${id}: ${one}`) };
@@ -276,8 +283,8 @@ function read(text: string, subject: Subject, look: Look): Attempt {
     const isWhole = left <= 1 && top <= 1 && right >= size[0] - 1 && bottom >= size[1] - 1;
     const gap = `${id}: it covers only ${over}: it has to reach every edge of its viewBox`;
     return {
-      drawing: { id, svg },
-      faults: [...(isWhole ? [] : [gap]), ...seen({ backdrop: bare })],
+      drawing: { id, svg: measured(clean) },
+      faults: [...(isWhole ? [] : [gap]), ...seen({ backdrop: clean })],
     };
   }
   const { view, enlarged, empty } = viewOf([left, top, right - left, bottom - top], size);
@@ -361,7 +368,7 @@ function fileOf(subject: Subject, { svg, joints = {}, moods = {} }: Drawing): st
 /** What whoever draws has to know beside the description: names, moods, and the rules of a place. */
 function partsTold({ id, taken, moods = {}, isPlace, ground }: Subject): string {
   if (isPlace && id !== BACKDROP) {
-    const from = `its ground begins at y ${show(ground ?? 0, 0)}, over the whole width, and reaches to the bottom edge as one calm plane`;
+    const from = `its ground begins at y ${show(ground ?? 0, 0)}, over the whole width, and reaches to the bottom edge: level, seen a little from above, nothing standing on it`;
     return `It is a place: what is said of a file named backdrop holds for it${ground === undefined ? '' : `, and ${from}`}.`;
   }
   const [first, second] = Object.keys(moods);
@@ -516,17 +523,17 @@ function questionsFor(script: Script, look: Look, first: string): (subject: Subj
       return `${asked}${figure && `${figure}\n\n`}Its main colour is ${colourOf(says)}${free}. What becomes of it:\n${doneWith(id, script, states)}`;
     }
     const { ground } = subject;
-    return [
+    const told = [
       `${asked}It is ${id === BACKDROP ? 'the place behind every scene' : 'one of the places'}.`,
       `The things stand on it at: ${[...new Set(boxesIn(id))].join('; ')}.`,
       ground &&
-        `Its ground reaches from y ${String(ground)} to the bottom edge, over the whole width: one calm plane, seen a little from above, so that somebody can stand anywhere on it.`,
-      id === first
-        ? 'Begin with the line on the medium.'
-        : 'Leave out the line on the medium: another place has it.',
-    ]
-      .filter(Boolean)
-      .join(' ');
+        `Its ground reaches from y ${String(ground)} to the bottom edge, over the whole width: level, seen a little from above and with nothing standing on it, so that somebody can stand anywhere.`,
+    ];
+    return [
+      told.filter(Boolean).join(' '),
+      guide(places ? 'place-of-story' : 'place', values(look)).trim(),
+      ...(id === first ? [guide('medium', {}).trim()] : []),
+    ].join('\n\n');
   };
 }
 

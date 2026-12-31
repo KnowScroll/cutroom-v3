@@ -686,11 +686,28 @@ export function withoutGround(svg: string, [wide, high]: Point): string {
   const [left, top, right, bottom] = boundsOf(rest) ?? [0, 0, 0, 0];
   // The things of the saved runs reach 0.9 of their file and more.
   const isSmall = Math.max((right - left) / wide, (bottom - top) / high) < 0.85;
-  if (gone.size === 0 || isSmall) return svg;
+  return isSmall ? svg : without(svg, tags, gone);
+}
+
+/** A drawing without these of its tags, and without the groups that are empty then. */
+function without(svg: string, tags: Tag[], gone: Set<Tag | undefined>): string {
+  const each = /<(\w+)\b[^<>]*>(?:\s*<\/\1>)?/g;
+  // With a tag that nobody could read the others are not known by their number.
+  if (gone.size === 0 || svg.match(each)?.length !== tags.length) return svg;
   let i = 0;
-  return svg
-    .replace(/<(\w+)\b[^<>]*>(?:\s*<\/\1>)?/g, (text) => (gone.has(tags[i++]) ? '' : text))
-    .replace(/<g\b[^<>]*>\s*<\/g>/g, '');
+  let [left, before] = [svg.replace(each, (text) => (gone.has(tags[i++]) ? '' : text)), svg];
+  while (left !== before) [before, left] = [left, left.replace(/<g\b[^<>]*>\s*<\/g>/g, '')];
+  return left;
+}
+
+/** What has no fill and no line; of a thing it is told, for it could be a mouth without its class. */
+const isUnseen = ({ fill, stroke, width }: Shape) =>
+  fill === 'none' && (stroke === 'none' || width === 0);
+
+/** A place without the shapes that nobody could see. */
+export function withoutUnseen(svg: string): string {
+  const { tags, shapes } = drawing(svg, [], Infinity);
+  return without(svg, tags.slice(1), new Set(shapes.filter(isUnseen).map(({ tag }) => tag)));
 }
 
 /** The lines of what is seen in a part of a drawing, by its id. */
@@ -755,7 +772,7 @@ export function drawingFindings({ backdrop, things }: Stage): string[] {
       .shapes.filter(({ fill, run }) => fill === 'none' && run !== '')
       .flatMap((shape) => {
         const name = nameOf(shape.tag);
-        if (shape.stroke === 'none' || shape.width === 0) {
+        if (isUnseen(shape)) {
           return [
             `${id}: ${name} has no fill and no line, so nobody can see it: give it the class of a line, or take it out`,
           ];

@@ -154,6 +154,12 @@ void test('a thing has no ground of its own', () => {
 });
 
 void test('a drawing that cannot be used costs a try, not the reel', async (t) => {
+  const place = subjectsOf(script, look).find(({ isPlace }) => isPlace);
+  assert.ok(place);
+  const { drawing, faults } = readDrawing(ENDLESS.replaceAll('thing', place.id), place, look);
+  assert.equal(drawing, undefined);
+  assert.match(faults.join(), /reaches far outside/);
+
   const second = await draw(t, [ENDLESS, thing('good')]);
   assert.equal(second.asked.length, 7);
   assert.match(second.stage.things[0]?.svg ?? '', /id="thing-good"/);
