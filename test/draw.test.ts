@@ -191,15 +191,46 @@ void test('a drawing that cannot be used costs a try, not the reel', async (t) =
   assert.match(none.notes.join('\n'), /^thing is a plain shape, for nobody could draw it/m);
 });
 
+void test('an answer refused for its form is still drawn, and nothing that could do harm comes with it', async (t) => {
+  const subject = subjectsOf(script, look).find(({ id }) => id === 'thing');
+  assert.ok(subject);
+  const lid = '<path id="c-lid" fill="var(--strong-hidden)" d="M0 0L600 0L300 300Z"/>';
+  const odd = `<defs><clipPath id="c"><rect width="9" height="9"/></clipPath></defs><style>.ink{stroke:#000}</style>${lid}`;
+  const { drawing, mended = [] } = readDrawing(file('thing', '600 600', odd), subject, look);
+  const { svg = '' } = drawing ?? {};
+  assert.match(svg, /^<path [^>]*id="thing-c-lid" fill="var\(--strong\)" [^>]*>$/);
+  assert.match(mended.join('\n'), /strong-hidden[^]*<clipPath>, <style> is not one of the plain/);
+
+  const body = '<circle id="thing-body" class="ink" cx="300" cy="300" r="300"';
+  const bad = [
+    `${body} onclick="go()"/>`,
+    `${body} style="fill:url(//a.example/x)"/>`,
+    `${body}/><script>go()</script><image href="//a.example/x.png"/>`,
+  ];
+  const { stage, notes } = await draw(
+    t,
+    bad.map((inside) => file('thing', '600 600', inside)),
+  );
+  assert.deepEqual(stage.plain, []);
+  assert.match(notes.join('\n'), /^thing is the best of what was refused/m);
+  const last = bad.map((inside) =>
+    readDrawing(file('thing', '600 600', inside), subject, look, true),
+  );
+  for (const made of [stage.things[0], ...last.map(({ drawing }) => drawing)]) {
+    assert.match(made?.svg ?? '', /id="thing-body"/);
+    assert.doesNotMatch(made?.svg ?? '', /on\w+=|url|script|image|href|example/);
+  }
+});
+
 void test('no part of a drawing has the name of another thing', () => {
   const [one] = script.things;
   assert.ok(one);
   const [, subject] = subjectsOf({ ...script, things: [one, { ...one, id: 'thing-lid' }] }, look);
   assert.ok(subject);
   for (const part of ['lid', 'lid-knob']) {
-    const { drawing, faults } = readDrawing(thing(part), subject, look);
-    assert.equal(drawing, undefined);
-    assert.match(faults.join(), new RegExp(`"thing-${part}" is taken by another thing`));
+    const { drawing, mended = [] } = readDrawing(thing(part), subject, look);
+    assert.match(drawing?.svg ?? '', new RegExp(`id="thing-its-${part}"`));
+    assert.match(mended.join(), new RegExp(`"thing-${part}" is taken by another thing`));
   }
 });
 
@@ -267,9 +298,7 @@ void test('whatever the answer, each mood shows one pair of eyes and one mouth',
     group('hungry full', eyes) + group('hungry', MOUTH),
     old('full') + old('hungry'),
     both,
-  ];
-  // Here nobody can say which face belongs to which mood.
-  const refused = [
+    // Here nobody can say which face belongs to which mood: one is seen in both.
     group('hungry', both + group('full', both)),
     hungry + group('full', both + MOUTH.replace('mouth', 'mouth-2')),
     group('hungry', EYES + MOUTH) + group('full', both),
@@ -290,7 +319,6 @@ void test('whatever the answer, each mood shows one pair of eyes and one mouth',
       assert.deepEqual(counts, [2, 1], `${mood}: ${inside}`);
     }
   }
-  assert.deepEqual(refused.map(read), [undefined, undefined, undefined, undefined]);
 });
 
 void test('the drawings of a script reach the page in their places, and are drawn only once', async (t) => {

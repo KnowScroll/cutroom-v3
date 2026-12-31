@@ -42,11 +42,8 @@ const CLEAR = /\b(?:clear|colou?rless|transparent|translucent|see-through)\b(?!-
 const DETAIL = /[,;:.]|\b(?:with|under|in|on|at|by|behind|and|who|that|whose|\w+ing)\b/i;
 const lightOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-/** The colour that a look names, as the look file has it: "hero" or "hero-light". */
-function namedIn(says: string, { palette, tones, drawing }: Look): string | undefined {
-  const [, shade, word = ''] = COLOUR_WORD.exec(says) ?? [];
-  const meant = MEANT.get(word.toLowerCase());
-  if (!meant) return undefined;
+/** The colour of the look that is nearest to this one. */
+function nearest(meant: string, { palette, tones, drawing }: Look): string | undefined {
   const all = Object.entries(palette).flatMap(([name, hex]) => [
     { name, hex, more: 0 },
     ...Object.entries(tones[name] ?? {}).map(([tone, is]) => ({
@@ -57,9 +54,37 @@ function namedIn(says: string, { palette, tones, drawing }: Look): string | unde
     const has = lightOf(hex);
     return more + Math.hypot(...lightOf(meant).map((one, i) => one - (has[i] ?? 0)));
   };
-  const [nearest] = all.toSorted((a, b) => off(a) - off(b));
-  if (!nearest || !shade) return nearest?.name;
-  return toned(nearest.name, /dark|deep/i.test(shade) ? 'dark' : 'light', { tones });
+  return all.toSorted((a, b) => off(a) - off(b))[0]?.name;
+}
+
+/** The colour that a look names, as the look file has it: "hero" or "hero-light". */
+function namedIn(says: string, look: Look): string | undefined {
+  const [, shade, word = ''] = COLOUR_WORD.exec(says) ?? [];
+  const meant = MEANT.get(word.toLowerCase());
+  const name = meant && nearest(meant, look);
+  if (!name || !shade) return name;
+  return toned(name, /dark|deep/i.test(shade) ? 'dark' : 'light', look);
+}
+
+/**
+ * The colour of the look for one that it does not have, as a drawing writes it: by the start of its
+ * name, by its numbers or by a word in it; else that of paper, on which every outline is seen.
+ */
+export function nearestTo(written: string, look: Look): string {
+  const { palette, grounds } = coloursIn(look);
+  const names = [...palette, ...grounds].map(([name]) => name.slice(2));
+  const words = /--([\w-]+)/.exec(written)?.[1]?.split('-') ?? [];
+  const starts = words.map((_, i) => words.slice(0, words.length - i).join('-'));
+  const own = starts.flatMap(
+    (one) => names.find((name) => name === one || name === `${one}-1`) ?? [],
+  );
+  const [, hex = ''] = /#([\da-f]{6}|[\da-f]{3})/i.exec(written) ?? [];
+  const parts =
+    hex.length === 3 ? (hex.match(/./g) ?? []).map((one) => one + one) : (hex.match(/../g) ?? []);
+  const rgb = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(written)?.slice(1) ?? [];
+  const all = [...parts, ...rgb.map((one) => Number(one).toString(16).padStart(2, '0'))];
+  const said = all.length === 3 ? nearest(`#${all.join('')}`, look) : undefined;
+  return own[0] ?? said ?? namedIn(words.join(' ') || written, look) ?? 'paper';
 }
 
 /** The same colour lighter or darker, where the look has that tone. */

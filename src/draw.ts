@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { askJson, gaveUp } from './ask.ts';
 import { boxesOf, originalsOf } from './follow.ts';
 import { FRAME, show } from './frame.ts';
+import { inForm, type File } from './form.ts';
+import { withoutGaps } from './gaps.ts';
 import { guide } from './guide.ts';
 import type { PickEntry, Run } from './job.ts';
 import type { ContentBlock, Message, Model, ModelRequest } from './model.ts';
@@ -22,7 +24,7 @@ import {
 } from './page.ts';
 import { keptInside, sorted, suffix } from './moods.ts';
 import { coloursOf, inOwnColours, strokesOf } from './paint.ts';
-import { attribute, boundsOf } from './outline.ts';
+import { attribute, boundsOf, type Bounds } from './outline.ts';
 import { drawnNumber, isNumber } from './count.ts';
 import {
   boundsIn,
@@ -32,6 +34,7 @@ import {
   looseJoints,
   seenLines,
   withoutGround,
+  withoutStray,
   withoutUnseen,
 } from './picture.ts';
 import { readMarkup, valuesOf } from './refusals.ts';
@@ -150,10 +153,14 @@ interface Attempt {
   drawing?: Drawing;
   /** What is wrong with it: why it is refused, or, of one that can be used, what could be better. */
   faults: string[];
+  /** What code did to it, for the log. */
+  mended?: string[];
+  /** The answer, when it is refused. */
+  text?: string;
 }
 
 /** The svg of this name in an answer; one that has no name is the one that was asked for. */
-function fileIn(text: string, id: string): { tag: string; inside: string } | undefined {
+function fileIn(text: string, id: string): File | undefined {
   const files = [
     ...text.matchAll(/(?:file:\s*([\w-]+)\.svg\s*-->\s*)?(<svg\b[^>]*>)([\s\S]*?)<\/svg>/g),
   ];
@@ -182,13 +189,24 @@ function viewOf([left, top, width, height]: View, [wide, high]: Place) {
   return { view, enlarged, empty };
 }
 
-/** Reads the drawing in an answer and says what is wrong with it. No answer can end the run. */
-export function readDrawing(text: string, subject: Subject, look: Look): Attempt {
+/**
+ * Reads the drawing in an answer and says what is wrong with it. One that is refused for its form is
+ * read once more with that put right by code; as the `last` resort without all that is refused. No
+ * answer can end the run.
+ */
+export function readDrawing(text: string, subject: Subject, look: Look, isLast = false): Attempt {
+  const { id } = subject;
   try {
-    return read(text, subject, look);
+    const file = fileIn(text, id);
+    if (!file) return { faults: [`${id}: the answer has no <svg> for ${id}.svg`] };
+    const asItIs = read(file, subject, look);
+    if (asItIs.drawing) return asItIs;
+    const inOrder = read(inForm(file, subject, look, isLast), subject, look, isLast);
+    if (!inOrder.drawing) return asItIs;
+    return { ...inOrder, mended: [...asItIs.faults, ...(inOrder.mended ?? [])] };
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    return { faults: [`${subject.id}: it cannot be read: ${why}`] };
+    return { faults: [`${id}: it cannot be read: ${why}`] };
   }
 }
 
@@ -200,17 +218,22 @@ const extentOf = (shapes: ReturnType<typeof boundsIn>) =>
     ]),
   );
 
-function read(text: string, subject: Subject, look: Look): Attempt {
+function read(file: File, subject: Subject, look: Look, isLast = false): Attempt {
   const may = look.drawing;
   const { id, size, taken, isPlace } = subject;
-  const file = fileIn(text, id);
-  if (!file) return { faults: [`${id}: the answer has no <svg> for ${id}.svg`] };
-
   const asked = Object.keys(subject.moods ?? {});
-  const drawnIn = isPlace ? file.inside : withoutGround(file.inside, size);
-  const groups = asked.length > 1 ? sorted(drawnIn, subject) : undefined;
+  const longer = Math.max(...size);
+  const isFar = ([left, top, right, bottom]: Bounds = [0, 0, 0, 0]) =>
+    Math.max(-left, -top, right - size[0], bottom - size[1]) > may.far * longer;
+  const placed = isLast ? withoutStray(file.inside, (box) => !box || isFar(box)) : file.inside;
+  const drawnIn = isPlace ? placed : withoutGround(placed, size);
+  const groups = file.only
+    ? { svg: drawnIn, lacks: new Map<string, string[]>(), faults: file.only }
+    : asked.length > 1
+      ? sorted(drawnIn, subject)
+      : undefined;
   if (groups && groups.svg === undefined) return { faults: [...groups.faults] };
-  const joints: Record<string, Place> = {};
+  let joints: Record<string, Place> = {};
   const turned: { part: string; mood: string; by: number }[] = [];
   const unread: string[] = [];
   const unjointed = (groups?.svg ?? drawnIn).replace(/<\w+\b[^<>]*>/g, (tag) => {
@@ -230,11 +253,11 @@ function read(text: string, subject: Subject, look: Look): Attempt {
     .filter(([, name = '']) => PAINTS.test(name))
     .map(([all]) => all);
   const bare = paints.length > 0 ? `<g${paints.join('')}>${unjointed}</g>` : unjointed;
-  const svg = measured(bare);
+  let svg = measured(bare);
 
   // The page alone uses these, so none of the rules for markup knows them.
   const { tags, findings } = readMarkup(
-    `<svg>${svg.replace(/ data-(?:mood|lent)="[^"]*"/g, '')}</svg>`,
+    `<svg>${svg.replace(/ data-(?:mood|lent)="[^"<>&\\]*"/g, '')}</svg>`,
   );
   const refused = [...findings];
   const odd = new Set(tags.slice(1).flatMap(({ name }) => (SHAPES.test(name) ? [] : [name])));
@@ -252,7 +275,6 @@ function read(text: string, subject: Subject, look: Look): Attempt {
   if (/(?:display|visibility)\s*:/.test(svg))
     refused.push('it hides a part of itself: only the page does');
 
-  const longer = Math.max(...size);
   const shapes = boundsIn(bare);
   const unmeasured = shapes.flatMap(({ name, bounds }) => (bounds ? [] : [name]));
   if (unmeasured.length > 0) {
@@ -260,9 +282,7 @@ function read(text: string, subject: Subject, look: Look): Attempt {
       `${listed(unmeasured)} cannot be measured: a path begins with M and has only M L H V C Q A Z, a transform is rotate(degrees x y) or translate(x y), and every number is plain, without a unit or a %`,
     );
   }
-  const far = shapes.flatMap(({ name, bounds: [left, top, right, bottom] = [0, 0, 0, 0] }) =>
-    Math.max(-left, -top, right - size[0], bottom - size[1]) > may.far * longer ? [name] : [],
-  );
+  const far = shapes.flatMap(({ name, bounds }) => (isFar(bounds) ? [name] : []));
   if (far.length > 0) {
     refused.push(
       `${listed(far)} reaches far outside the viewBox, ${viewBox(subject)}: is there a space missing between two numbers?`,
@@ -276,7 +296,7 @@ function read(text: string, subject: Subject, look: Look): Attempt {
     return { faults: [...new Set(refused)].map((one) => `${id}: ${one}`) };
   }
 
-  const [left, top, right, bottom] = extent;
+  let [left, top, right, bottom] = extent;
   const over = `x ${show(left, 0)} to ${show(right, 0)}, y ${show(top, 0)} to ${show(bottom, 0)}`;
   const seen = (stage: Partial<Stage>) => drawingFindings({ backdrop: '', things: [], ...stage });
   if (isPlace) {
@@ -287,9 +307,15 @@ function read(text: string, subject: Subject, look: Look): Attempt {
       faults: [...(isWhole ? [] : [gap]), ...seen({ backdrop: clean })],
     };
   }
+  const { drawing: closed, moved } = withoutGaps({ id, svg, joints }, asked, may.gap * longer);
+  if (moved.length > 0) {
+    ({ svg, joints = {} } = closed);
+    [left, top, right, bottom] = extentOf(boundsIn(svg)) ?? extent;
+  }
   const { view, enlarged, empty } = viewOf([left, top, right - left, bottom - top], size);
   const filled = `${id}: it is drawn over ${over}, and its viewBox is ${viewBox(subject)}: fill that from edge to edge and no more`;
-  if (enlarged > may.enlarge || enlarged < 1 / may.enlarge) return { faults: [filled] };
+  const isFilled = enlarged <= may.enlarge && enlarged >= 1 / may.enlarge;
+  if (!isFilled && !isLast) return { faults: [filled] };
   const canTurn = ({ part }: { part: string }) => {
     const tag = tags.find((one) => attribute(one, 'id') === part);
     const isFree = tag && chain(tag).every((one) => attribute(one, 'transform') === undefined);
@@ -350,8 +376,9 @@ function read(text: string, subject: Subject, look: Look): Attempt {
   const loose = inEach.flatMap((one) => looseJoints(one, may.joint * longer));
   return {
     drawing,
+    mended: moved,
     faults: [
-      ...(empty > may.gap * longer && !subject.isFigure ? [filled] : []),
+      ...(!isFilled || (empty > may.gap * longer && !subject.isFigure) ? [filled] : []),
       ...(span < may.eyes ? [tiny] : []),
       ...faults,
       ...keptInside(drawing, subject, look).faults,
@@ -419,18 +446,19 @@ async function drawnBy(
     return { faults: [`${subject.id}: ${e.message}`] };
   }
   const made = readDrawing(text, subject, look);
-  const { faults } = made;
+  const { faults, mended = [] } = made;
   run.addCheck(
     { step, seconds: 0, ok: faults.length === 0, findings: faults },
-    made.drawing ? undefined : text,
+    made.drawing && mended.length === 0 ? undefined : text,
   );
+  if (mended.length > 0) run.addNote(`code put ${step.slice(5)} right:\n${mended.join('\n')}`);
   if (made.drawing)
     keep(
       run,
       `${step.replace(/^draw /, '').replaceAll(' ', '-')}.svg`,
       fileOf(subject, made.drawing),
     );
-  return made;
+  return made.drawing ? made : { ...made, text };
 }
 
 /** What a run was told and drew on the way to its stage, for a person to read. */
@@ -653,6 +681,13 @@ export async function choose(options: {
   }
 }
 
+/** Of answers that are all refused the one with the fewest faults in which something is drawn. */
+const leastWrong = (refused: Attempt[], subject: Subject, look: Look): Attempt | undefined =>
+  refused
+    .toSorted((a, b) => a.faults.length - b.faults.length)
+    .map(({ text = '' }) => readDrawing(text, subject, look, true))
+    .find(({ drawing }) => drawing);
+
 /** What stands for something that nobody could draw. */
 function plainDrawing({ id, size, isPlace }: Subject, colour: string, look: Look): Drawing {
   const [wide, high] = size;
@@ -866,6 +901,7 @@ export async function drawStage(options: {
       let best = isRefused ? undefined : (taken ?? usable(one));
       const before = best ?? usable(one);
       let after: Attempt | undefined;
+      const refused = tries.filter(({ drawing }) => !drawing);
       const faults = best ? best.faults : tries.flatMap((attempt) => attempt.faults);
       let notes = [...(pick?.change ?? []), ...faults];
       let times = 0;
@@ -879,12 +915,13 @@ export async function drawStage(options: {
         // The next return begins with the one in which code finds less.
         const isNext = made.drawing && made.faults.length <= (best?.faults.length ?? Infinity);
         if (made.drawing && (isNext || !after)) after = made;
+        if (!made.drawing) refused.push(made);
         if (isNext) best = made;
         notes = isNext ? made.faults : [...notes, ...made.faults];
       }
       returned.set(id, times);
       if (before?.drawing) drawings.set(id, before.drawing);
-      return { subject, before, after, isRefused, notes };
+      return { subject, before, after, isRefused, notes, refused };
     }),
   );
 
@@ -912,14 +949,20 @@ export async function drawStage(options: {
   });
   run.addPicks(verdicts);
 
-  for (const { subject, before, after, isRefused, notes } of all) {
+  for (const { subject, before, after, isRefused, notes, refused } of all) {
     const { id } = subject;
     const verdict = verdicts.find((one) => one.id === id);
     // Without a verdict the one in which code finds less; the repair only where that is certain.
     const isBetter = verdict
       ? verdict.take === verdict.repaired
       : isRefused || (after?.faults.length ?? Infinity) < (before?.faults.length ?? Infinity);
-    const best = after && isBetter ? after : (before ?? after);
+    const best =
+      (after && isBetter ? after : (before ?? after)) ?? leastWrong(refused, subject, look);
+    if (best && !before && !after) {
+      run.addNote(
+        `${id} is the best of what was refused, without what cannot be used:\n${(best.mended ?? []).join('\n')}`,
+      );
+    }
     if (verdict && !isBetter) {
       run.addNote(
         `${id} is the drawing before its repair, the better of the two: ${verdict.why ?? ''}`,

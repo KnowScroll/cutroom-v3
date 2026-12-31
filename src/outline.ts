@@ -4,6 +4,8 @@ import type { Tag } from './refusals.ts';
 
 export type Point = [number, number];
 export type Line = Point[];
+/** Left, top, right, bottom. */
+export type Bounds = [number, number, number, number];
 
 export const attribute = (tag: Tag, name: string) =>
   tag.attributes.find(([key]) => key === name)?.[1];
@@ -224,22 +226,31 @@ export const onLine = ([x, y]: Point, lines: Line[], width: number) =>
     .flat()
     .some((point) => Math.hypot(point[0] - x, point[1] - y) <= Math.hypot(width / 2, STEP / 2));
 
+/** The point of these lines that is nearest to this one. */
+export function nearestOn([x, y]: Point, lines: Line[]): Point {
+  let [nearX, nearY] = [Infinity, Infinity];
+  for (const line of lines) {
+    for (const [i, to] of line.entries()) {
+      const [ax, ay] = line[i - 1] ?? to;
+      const [dx, dy] = [to[0] - ax, to[1] - ay];
+      const along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1);
+      const share = Math.max(0, Math.min(1, along));
+      const [atX, atY] = [ax + share * dx, ay + share * dy];
+      if (Math.hypot(x - atX, y - atY) < Math.hypot(x - nearX, y - nearY))
+        [nearX, nearY] = [atX, atY];
+    }
+  }
+  return [nearX, nearY];
+}
+
 /** How far a point is from the nearest piece of these lines. */
-export const distance = ([x, y]: Point, lines: Line[]) =>
-  lines.reduce(
-    (least, line) =>
-      line.reduce((near, to, i) => {
-        const [ax, ay] = line[i - 1] ?? to;
-        const [dx, dy] = [to[0] - ax, to[1] - ay];
-        const along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1);
-        const share = Math.max(0, Math.min(1, along));
-        return Math.min(near, Math.hypot(x - ax - share * dx, y - ay - share * dy));
-      }, least),
-    Infinity,
-  );
+export const distance = (point: Point, lines: Line[]) => {
+  const [x, y] = nearestOn(point, lines);
+  return Math.hypot(point[0] - x, point[1] - y);
+};
 
 /** The box around these lines: left, top, right, bottom. A drawing has more points than a call takes. */
-export function boundsOf(lines: Line[]): [number, number, number, number] | undefined {
+export function boundsOf(lines: Line[]): Bounds | undefined {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of lines.flat()) {
     [left, right] = [Math.min(left, x), Math.max(right, x)];
