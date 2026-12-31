@@ -4,6 +4,8 @@ import type { Tag } from './refusals.ts';
 
 export type Point = [number, number];
 export type Line = Point[];
+/** Left, top, right, bottom. */
+export type Bounds = [number, number, number, number];
 
 export const attribute = (tag: Tag, name: string) =>
   tag.attributes.find(([key]) => key === name)?.[1];
@@ -239,7 +241,7 @@ export const distance = ([x, y]: Point, lines: Line[]) =>
   );
 
 /** The box around these lines: left, top, right, bottom. A drawing has more points than a call takes. */
-export function boundsOf(lines: Line[]): [number, number, number, number] | undefined {
+export function boundsOf(lines: Line[]): Bounds | undefined {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of lines.flat()) {
     [left, right] = [Math.min(left, x), Math.max(right, x)];

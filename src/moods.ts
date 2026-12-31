@@ -13,6 +13,10 @@ const HIDES = /(?<![\w-])(?:display|visibility|opacity)(?:=(?:"[^"]*"|'[^']*')|\
 const GONE = 'data-mood=""';
 const ANGLES = Array.from({ length: 60 }, (_, i) => i * 3);
 
+/** A file in which no group of a mood is hidden by its own hand: the page shows the one it needs. */
+export const unhidden = (file: string) =>
+  file.replace(/<g\b[^>]*\sdata-mood[^>]*>/g, (tag) => tag.replace(HIDES, ''));
+
 /**
  * The inside of a file as the page needs it: what is not in every mood says in which it is seen, and
  * what a mood `lacks` is lent by the first that has it. No svg: its faces cannot be told apart.
@@ -21,7 +25,7 @@ export function sorted(file: string, { id, moods = {} }: Subject) {
   const [all, faults] = [Object.keys(moods), new Set<string>()];
   const [ends, face] = [suffix(all), [`${id}-eyes`, `${id}-mouth`]];
   const say = (what: string) => void faults.add(`${id}: ${what}`);
-  const svg = file.replace(/<g\b[^>]*\sdata-mood[^>]*>/g, (tag) => tag.replace(HIDES, ''));
+  const svg = unhidden(file);
   const { tags, seen } = seenShapes(svg);
   const nameOf = (tag?: Tag) => (tag && attribute(tag, 'id'))?.replace(ends, '') ?? '';
 

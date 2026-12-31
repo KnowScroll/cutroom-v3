@@ -62,6 +62,22 @@ function namedIn(says: string, { palette, tones, drawing }: Look): string | unde
   return toned(nearest.name, /dark|deep/i.test(shade) ? 'dark' : 'light', { tones });
 }
 
+/**
+ * The colour of the look for one that it does not have, written as a word or as var(--name): by the
+ * start of its name or by a word in it. None for numbers: they can be see-through, such as a shade.
+ */
+export function nearestTo(written: string, look: Look): string | undefined {
+  const [, name, word] = /^\s*(?:var\(--([\w-]+)\)|([a-z]+))\s*$/i.exec(written) ?? [];
+  const { palette, grounds } = coloursIn(look);
+  const names = [...palette, ...grounds].map(([one]) => one.slice(2));
+  const parts = name?.split('-') ?? [];
+  const starts = parts.map((_, i) => parts.slice(0, parts.length - i).join('-'));
+  const [own] = starts.flatMap(
+    (start) => names.find((one) => one === start || one === `${start}-1`) ?? [],
+  );
+  return own ?? namedIn(word ?? parts.join(' '), look);
+}
+
 /** The same colour lighter or darker, where the look has that tone. */
 function toned(name: string, tone: 'light' | 'dark', { tones }: Pick<Look, 'tones'>): string {
   return tones[name]?.[tone] ? `${name}-${tone}` : name;

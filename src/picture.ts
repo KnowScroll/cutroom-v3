@@ -10,6 +10,7 @@ import {
   outlineOf,
   spaced,
   transformed,
+  type Bounds,
   type Line,
   type Point,
 } from './outline.ts';
@@ -704,11 +705,15 @@ function without(svg: string, tags: Tag[], gone: Set<Tag | undefined>): string {
 const isUnseen = ({ fill, stroke, width }: Shape) =>
   fill === 'none' && (stroke === 'none' || width === 0);
 
-/** A place without the shapes that nobody could see. */
-export function withoutUnseen(svg: string): string {
+function withoutThose(svg: string, areGone: (shape: Shape) => boolean): string {
   const { tags, shapes } = drawing(svg, [], Infinity);
-  return without(svg, tags.slice(1), new Set(shapes.filter(isUnseen).map(({ tag }) => tag)));
+  return without(svg, tags.slice(1), new Set(shapes.filter(areGone).map(({ tag }) => tag)));
 }
+/** A place without the shapes that nobody could see. */
+export const withoutUnseen = (svg: string) => withoutThose(svg, isUnseen);
+/** A drawing without the shapes of which this is true, by the box around them. */
+export const withoutStray = (svg: string, isStray: (box: Bounds | undefined) => boolean) =>
+  withoutThose(svg, ({ lines = [] }) => isStray(boundsOf(lines)));
 
 /** The lines of what is seen in a part of a drawing, by its id. */
 export function seenLines(svg: string): (id: string) => Line[] {
