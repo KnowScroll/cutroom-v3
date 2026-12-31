@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
@@ -121,7 +121,8 @@ function asked(args: string[]) {
   const given = plan === undefined ? undefined : readPlan(plan);
   const about = brief || (given?.title ?? '');
   if (!about) throw new UsageError('give a brief or --plan');
-  const long = given?.scenes.reduce((sum, { duration }) => sum + duration, 0);
+  const sum = given?.scenes.reduce((sum, { duration }) => sum + duration, 0);
+  const long = given && isTale(given) ? (given.seconds ?? sum) : sum;
   const reel = { ...config.reel, seconds: long ?? seconds ?? config.reel.seconds };
   return {
     ...{ given, plan, brief: about, seconds: reel.seconds, slug: slugOf(name ?? about) },
@@ -281,7 +282,7 @@ async function make(args: string[]): Promise<void> {
   const track = trackFor(script, reel.sound, look);
   say(soundSaid(track));
   const { video, notes } = await run.timed('render', () =>
-    renderVideo({ dir: run.dir, seconds, track }),
+    renderVideo({ dir: run.dir, seconds: secondsOf(run.dir), track }),
   );
   run.setVideo(video);
   for (const note of notes) {
@@ -289,6 +290,14 @@ async function make(args: string[]): Promise<void> {
     say(note);
   }
   say(path.join(run.dir, video));
+}
+
+/** How long a reel is, by its page: a story may take longer than was asked for. */
+function secondsOf(dir: string): number {
+  const page = path.join(dir, 'index.html');
+  const [, seconds] = /data-duration="([\d.]+)"/.exec(readFileSync(page, 'utf8')) ?? [];
+  if (seconds === undefined) throw new Error(`${page} does not say how long it is`);
+  return Number(seconds);
 }
 
 const soundSaid = (track: Track | undefined) =>
@@ -319,7 +328,7 @@ async function renderAgain(args: string[]): Promise<void> {
   const started = performance.now();
   const track = savedTrack(dir);
   say(soundSaid(track));
-  const { video, notes } = await renderVideo({ dir, seconds: run.secondsAsked, track });
+  const { video, notes } = await renderVideo({ dir, seconds: secondsOf(dir), track });
   run.addRender(video, secondsSince(started), notes);
   for (const note of notes) say(note);
   process.stdout.write(`${path.resolve(dir, video)}\n`);

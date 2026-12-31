@@ -10,7 +10,7 @@ export const scriptOf = (count: number, more: Record<string, Scene> = {}): Scrip
     {
       title: 'A title',
       explanation: ['One', 'So two'],
-      scenes: scenes.map((one) => ({ says: 1, text: 'Words', duration: 3, ...one })),
+      scenes: scenes.map((one) => ({ says: [1], text: 'Words', duration: 3, ...one })),
     },
     {
       place: 'A field',

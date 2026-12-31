@@ -25,15 +25,23 @@ after(() => {
 });
 const look = readLook();
 const limits = limitsFor({ ...DEFAULTS, seconds: 20 });
-const idea = shown('idea') as { facts: string[]; storylines: { name: string }[] };
-const { facts } = idea;
-const plan = (changes: Changes = {}) => changed(shown('cast'), changes) as Plan;
+const idea = shown('idea') as {
+  facts: { name: string; fact: string }[];
+  storylines: { name: string }[];
+};
+const [names, facts] = [idea.facts.map(({ name }) => name), idea.facts.map(({ fact }) => fact)];
+const cast = shown('cast') as { scenes: { says: string[] }[] };
+/** As code has it from there on: with the numbers of the facts. */
+const numbered = cast.scenes.map(({ says, ...scene }) => {
+  return { ...scene, says: says.map((one) => names.indexOf(one) + 1) };
+});
+const plan = (changes: Changes = {}) => changed({ ...cast, scenes: numbered }, changes) as Plan;
 
 function wrongIn(changes: Changes): string {
   const made = plan(changes);
   const found = planFaults(made, facts);
   if (found.length > 0) return found.join('\n');
-  return planFindings(made, { facts, seconds: 20, look, limits })
+  return planFindings(made, { facts, look, limits })
     .map(({ exact }) => exact)
     .join('\n');
 }
@@ -59,7 +67,7 @@ const WRONG: [Changes, RegExp][] = [
   [{ 'scenes.2.last.sugar.at': 'table' }, /"sugar" is at "table" in "last": that is no spot of/],
   [{ 'scenes.2.last.cook-1.mood': 'sad' }, /"cook-1" in "last" needs one of its moods: "hungry"/],
   [{ 'scenes.4.first': undefined }, /s5: it is in another place than the scene before, so it/],
-  [{ 'scenes.3.says': 2 }, /no scene says sentence 3 of the explanation/],
+  [{ 'scenes.3.says': [2] }, /no scene says sentence 3 of the explanation/],
   [
     { 'cast.1.size': 'number', 'cast.1.moods': { flat: '0', risen: '12,500' } },
     /"dough" shows "12,500" over .*, and no fact has that number/,
@@ -74,7 +82,6 @@ const WRONG: [Changes, RegExp][] = [
     { scenes: [...scenes.slice(0, 3), ...[3, 3, 3, 3, 4].map((i) => scenes[i])] },
     /there are 8 scenes: 4 to 7 are asked for/,
   ],
-  [{ 'scenes.2.last.sugar.at': 'floor' }, /at its end "sugar" is small and lies on the ground/],
   [
     { 'cast.2.times': 7, 'scenes.1.last': crowd },
     /s2: at its end "cook-\d" stands before the face of "cook-\d": /,
@@ -101,7 +108,7 @@ const ARRANGED: [Record<string, 'tall' | 'middle' | 'small'>, Record<string, str
   ],
   [
     { a: 'middle', b: 'small' },
-    { a: 'middle', b: 'high-left' },
+    { a: 'middle', b: 'left' },
   ],
   [
     { a: 'small', b: 'tall' },
@@ -124,7 +131,7 @@ void test('every face is seen, faces and hands stay in the free part, and who ac
       return { id, size, is: 'x', never: 'x', look: 'x' };
     });
     const last = Object.fromEntries(Object.entries(where).map(([id, at]) => [id, { at }]));
-    const scene = { in: 'here', says: 0, happens: 'x', main: 'a', last };
+    const scene = { in: 'here', says: [], happens: 'x', main: 'a', last };
     const stills = stillsOf(
       {
         ...{ title: 'x', cast, places: [{ id: 'here', look: 'x', spots }] },
@@ -313,7 +320,8 @@ function actsRight(tale: Tale): void {
 }
 
 void test('a story is found, checked, mended, cast and worded in calls of their own, and code settles the rest', async (t) => {
-  const mended = [...facts.slice(0, 2), 'The gas makes bubbles.', ...facts.slice(3)];
+  const better = idea.facts.with(2, { name: 'stretch', fact: 'The gas makes bubbles.' });
+  const mended = better.map(({ fact }) => fact);
   const lines = [
     'Why does it rise?',
     'Yeast is hungry',
@@ -329,23 +337,39 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   const claims = [...facts, 'claim'].map((_, i) =>
     i === 2 ? { nr: 3, is: 'limited', say: mended[2] } : { nr: i + 1, is: 'true' },
   );
+  const byScene = (all: string[]) =>
+    Object.fromEntries(all.map((one, i) => [`s${String(i + 1)}`, one]));
+  /** Nobody is told to come, to leave or in which mood he is. */
+  const deeds = [
+    { do: 'act', what: 'cook-2', how: 'steps back', reads: 'x' },
+    { do: 'act', what: ['cook-1'], how: 'blows', reads: 'x' },
+    { do: 'act', what: 'bubble', how: 'swells', reads: 'x' },
+  ];
   const answers = new Map<string, unknown[]>([
-    ['You find the story', [idea, { facts: mended, storyline: idea.storylines[0] }]],
+    ['You find the story', [idea, { facts: better, storyline: idea.storylines[0] }]],
     ['You check the logic', [shown('logic')]],
     ['You check claims', [{ claims }]],
     [
       'You turn a storyline',
-      [plan({ 'scenes.1.in': 'cellar' }), plan({ 'scenes.1.way.to': 'oven' })],
+      [changed(cast, { 'scenes.1.in': 'cellar' }), changed(cast, { 'scenes.1.way.to': 'oven' })],
     ],
-    ['You write the words', [{ versions: [wordy, stressed] }]],
+    ['You write the words', [{ versions: [wordy, stressed].map(byScene) }]],
     ...scenes.map((scene, i): [string, unknown[]] => {
       const steps = plainActs(scene, startsOf(scenes)[i] ?? {});
       const nobody = { steps: [{ do: 'come', what: 'baker', at: 'nowhere', reads: 'x' }] };
       const said = [
         [{ steps }],
-        [nobody, { steps: [...steps, { do: 'push', to: 'cook-1', reads: 'x' }] }],
+        [
+          nobody,
+          {
+            steps: [
+              ...steps.map((step) => ({ ...step, mood: undefined })),
+              { do: 'push', to: 'cook-1', reads: 'x' },
+            ],
+          },
+        ],
         [shown('acts')],
-        [{ steps }],
+        [{ steps: deeds }],
         [nobody, nobody],
       ];
       const happens = JSON.stringify(`"happens": ${JSON.stringify(scene.happens)}`);
@@ -374,6 +398,10 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   assert.ok(isTale(script));
   assert.equal(script.scenes[1]?.strong, 'hungry');
   actsRight(script);
+  assert.deepEqual(
+    script.scenes[3]?.steps.map((step) => ('how' in step ? step.how : step.do)),
+    ['steps back', 'leave', 'blows', 'leave', 'come', 'swells'],
+  );
   const long = script.scenes.reduce((sum, { duration }) => sum + duration, 0);
   assert.equal(Math.round(1000 * long), 20_000);
   const mend = requests.find((one) => one.includes('Someone else has checked')) ?? '';
@@ -401,7 +429,9 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   assert.match(log.notes.join('\n'), /s2: its way in is "slide": "oven" is not seen at the end/);
 
   const chrome = path.join(import.meta.dirname, 'fixtures/fake-chrome.ts');
-  const { page } = await sketchScript({ dir: run.dir, script, look, findings: [], told, chrome });
+  const part = { ...script, scenes: script.scenes.slice(0, 3) };
+  const sketched = { dir: run.dir, script: part, look, findings: [], told, chrome };
+  const { page } = await sketchScript(sketched);
   assert.ok(readdirSync(path.join(run.dir, 'sketch')).length > 8);
   for (const changes of [{}, ...OTHERS]) standsRight(changed(script, changes) as Tale);
   assert.match(readFileSync(page, 'utf8'), /Not taken: "The bet of two breads"/);

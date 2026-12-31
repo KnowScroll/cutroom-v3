@@ -214,9 +214,9 @@ export function sizeFor(
 export function storyFaults({ explanation, scenes }: Story, seconds: number): string[] {
   const long = scenes.reduce((sum, { duration }) => sum + duration, 0);
   const found = scenes.flatMap(({ says }, i) =>
-    says > explanation.length
-      ? [`s${String(i + 1)} says sentence ${String(says)}: there is none`]
-      : [],
+    says
+      .filter((one) => one > explanation.length)
+      .map((one) => `s${String(i + 1)} says sentence ${String(one)}: there is none`),
   );
   if (Math.abs(long - seconds) > 0.01) {
     found.push(
@@ -239,23 +239,28 @@ export function countFindings(
   return found;
 }
 
+/** What a scene says in full; undefined for the question. */
+export const sentenceOf = (explanation: string[], says: number[]): string | undefined =>
+  says.flatMap((one) => explanation[one - 1] ?? []).join(' ') || undefined;
+
 /** Whether every sentence of the explanation has its scene, in its order, the answer last. */
-export function orderFindings(explanation: string[], scenes: { says: number }[]): Finding[] {
+export function orderFindings(explanation: string[], scenes: { says: number[] }[]): Finding[] {
   const { found, say } = listOf();
   let told = 0;
   for (const [i, { says }] of scenes.entries()) {
-    if (says > 0 && says < told) {
-      const exact = `it says sentence ${String(says)} after sentence ${String(told)}: tell them in their order`;
+    const early = says.find((one) => one < told);
+    if (early !== undefined) {
+      const exact = `it says sentence ${String(early)} after sentence ${String(told)}: tell them in their order`;
       say(`s${String(i + 1)}`, 'The explanation is told in the wrong order.', exact, 'most');
     }
-    told = Math.max(told, says);
+    told = Math.max(told, ...says);
   }
   for (const [i, sentence] of explanation.entries()) {
-    if (scenes.some(({ says }) => says === i + 1)) continue;
+    if (scenes.some(({ says }) => says.includes(i + 1))) continue;
     const exact = `no scene says sentence ${String(i + 1)} of the explanation, "${sentence}"`;
     say(undefined, `A step of the explanation is never shown: "${sentence}"`, exact, 'most');
   }
-  if (scenes.at(-1)?.says !== explanation.length) {
+  if (!scenes.at(-1)?.says.includes(explanation.length)) {
     const exact = 'the last scene must say the last sentence of the explanation, the answer';
     say(undefined, 'The reel does not end with the answer.', exact, 'most');
   }
@@ -324,7 +329,7 @@ export function storyFindings({ explanation, scenes }: Story, look: Look): Findi
       say(id, 'The formula stands among the words instead of in its own line.', exact);
     }
     // "equals" is a guess for what states a formula, and only for English.
-    if (!formula && /=|\bequals\b/i.test(`${text} ${explanation[says - 1] ?? ''}`)) {
+    if (!formula && /=|\bequals\b/i.test(`${text} ${sentenceOf(explanation, says) ?? ''}`)) {
       const exact = 'it says what equals what, so it needs a "formula"';
       say(id, 'The scene speaks of a formula and does not show it.', exact);
     }

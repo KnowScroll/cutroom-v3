@@ -12,6 +12,7 @@ import type { ContentBlock, Model } from './model.ts';
 import { FPS, FRAME, show } from './frame.ts';
 import type { Look } from './page.ts';
 import type { Script } from './script.ts';
+import { sentenceOf } from './script-check.ts';
 import { endOf, startsAnew, stateAt, statesOf, wayOf, type SceneStates } from './states.ts';
 import { landsAt } from './ways.ts';
 
@@ -196,7 +197,7 @@ export async function lookAtPage(options: {
   const pictures = shown.flatMap(({ scene, camera, glances }): ContentBlock[] => {
     const { id, start, says, text, main, names, steps } = scene;
     const sent = sentOf(id);
-    const sentence = script.explanation[says - 1] ?? 'It only asks the question.';
+    const sentence = sentenceOf(script.explanation, says) ?? 'It only asks the question.';
     const sees = seen.filter((one) => one.scene === id).map((one) => one.sees);
     const about = `${id}${scene.in ? `, in "${scene.in}"` : ''}, "${text}". ${sentence}\nIt is about: ${main.join(', ')}.${names.length > 0 ? ` Its names: ${names.map((one) => `"${one.text}" at ${one.of}`).join(', ')}.` : ''}`;
     const lines = [

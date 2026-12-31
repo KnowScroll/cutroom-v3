@@ -45,6 +45,13 @@ export const act = z.discriminatedUnion('do', [
 export type Act = z.infer<typeof act>;
 /** Who does something in a step: in one of the camera's or of the light nobody. */
 export const whoIn = (step: Act): string[] => ('what' in step ? step.what : []);
+/** Whom it needs besides: who gives or takes, who is gone near to. A side of the frame may be among them. */
+export const othersIn = (step: Act): string[] =>
+  [
+    step.do === 'come' || step.do === 'go' ? step.at : undefined,
+    step.do === 'come' ? step.from : undefined,
+    step.do === 'leave' || step.do === 'push' ? step.to : undefined,
+  ].flatMap((one) => one ?? []);
 
 export const actsShape = z.object({
   /** Seconds of a change of mood, of a deed, of a move of the camera and of a jolt. */
@@ -65,7 +72,7 @@ export const actsShape = z.object({
 });
 
 /** Who is where after a step; who leaves takes along what he holds. */
-function afterAct(all: Standings, step: Act): Standings {
+export function afterAct(all: Standings, step: Act): Standings {
   const now = { ...all };
   const what = whoIn(step);
   for (const id of what) {
@@ -123,11 +130,7 @@ const hasMood = (step: Act) => 'mood' in step && Boolean(step.mood);
 /** Whom a step moves or needs: who does it, what he holds, who gives or takes, who is gone near to. */
 function touchedBy(step: Act, there: Standings): string[] {
   const who = whoIn(step);
-  const others = [
-    step.do === 'come' || step.do === 'go' ? step.at : undefined,
-    step.do === 'come' ? step.from : undefined,
-    step.do === 'leave' || step.do === 'push' ? step.to : undefined,
-  ];
+  const others = othersIn(step);
   return Object.entries(there)
     .filter(([id, { at }]) => who.includes(id) || who.includes(at) || others.includes(id))
     .map(([id]) => id);

@@ -110,7 +110,7 @@ function momentsOf(script: Script, look: Look): Moment[] {
   // A drawing does not say which scene is its biggest: the answer's.
   const biggest =
     script.scenes.find((scene) => scene.biggest !== undefined) ??
-    script.scenes.find(({ says }) => says === script.explanation.length);
+    script.scenes.find(({ says }) => says.includes(script.explanation.length));
   return states.flatMap((state, i) => {
     const { scene } = state;
     const found: Moment[] = [];

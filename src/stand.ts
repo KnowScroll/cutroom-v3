@@ -292,17 +292,27 @@ export function stillsOf(plan: Plan, look: Look): Stand[][][] {
 
   /** The places of one who stands or hangs, the nearest to his spot first, in the frame or not. */
   function placesOf({ id, spot, tall, moments }: Piece, foot: number): Placed[] {
-    if (!spot || !moments[0]) return [];
-    const from = HIGH.test(spot) ? top : Math.max(top, foot - sizeOf(id).high * tall);
-    const { seen } = standAt(id, tall, 0, from);
-    const [left, right] = [clear.left + seen.right, rightOf(seen.bottom) - seen.right];
-    const wanted = left + across(moments[0].scene.in, spot) * (right - left);
-    return [
-      wanted,
-      ...Array.from({ length: PLACES }, (_, i) => left + (i / (PLACES - 1)) * (right - left)),
-    ]
-      .toSorted((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))
-      .map((x) => standAt(id, tall, x, from));
+    const [moment] = moments;
+    if (!spot || !moment) return [];
+    const place = moment.scene.in;
+    const low = Math.max(top, foot - sizeOf(id).high * tall);
+    // What is small hangs halfway up over its spot where there is no room for it on the ground, but
+    // not what falls there or flies up: that has to be seen.
+    const falls = pictures
+      .find((picture) => picture.includes(moment))
+      ?.some((one) => HIGH.test(spotOf(one, id) ?? ''));
+    const over = sizeOf(id) === sizes.small && !falls ? [(top + low) / 2] : [];
+    return (HIGH.test(spot) ? [top] : [low, ...over]).flatMap((from) => {
+      const { seen } = standAt(id, tall, 0, from);
+      const [left, right] = [clear.left + seen.right, rightOf(seen.bottom) - seen.right];
+      const wanted = left + across(place, spot) * (right - left);
+      return [
+        wanted,
+        ...Array.from({ length: PLACES }, (_, i) => left + (i / (PLACES - 1)) * (right - left)),
+      ]
+        .toSorted((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))
+        .map((x) => standAt(id, tall, x, from));
+    });
   }
 
   /** A place for each, as near to his spot as it can be with nothing wrong; forced, the least bad ones. */
@@ -407,10 +417,14 @@ export function stillsOf(plan: Plan, look: Look): Stand[][][] {
   /** The heights a tall one may have in a picture, by its fullest moment, and how large that makes the largest. */
   const layouts = pictures.map((picture) => {
     const full = picture.map((moment) => {
-      const row = rowOf(moment, FRONT).map(sizeOf);
+      // What is small lies wherever there is room for it: nobody is less large to stand beside it.
+      const row = rowOf(moment, FRONT)
+        .map(sizeOf)
+        .filter((size) => size !== sizes.small);
       const wide = row.reduce((sum, one) => sum + one.wide, 0);
       const crowd = wide > 1 ? Math.min(together, together / (wide * overlap)) : together / wide;
       const back = rowOf(moment, BEHIND).map((id) => behind.size * sizeOf(id).high);
+      if (row.length + back.length === 0) return 0;
       return Math.min(crowd, alone / Math.max(...row.map(({ high }) => high), ...back));
     });
     // Where nobody stands on the ground nothing says how large they are.
@@ -487,18 +501,20 @@ export function groundOf(
   { scenes }: Plan,
   { id, spots }: Plan['places'][number],
   stills: Stand[][][],
-  { figures }: Look,
+  look: Look,
 ): number | undefined {
   const starts = startsOf(scenes);
+  const { bottom } = roomOf(look).names;
   const feet = scenes.flatMap((scene, i) => {
     const start = starts[i] ?? {};
     const all = scene.in === id ? [start, ...throughOf(scene, start)] : [];
     return all.flatMap((now, k) =>
       (stills[i]?.[k] ?? []).flatMap((one) => {
         const spot = spots[now[one.id]?.at ?? ''];
-        return spot && !HIGH.test(spot) ? [one.box.bottom] : [];
+        const isUp = !spot || HIGH.test(spot) || one.box.bottom < bottom - 1;
+        return isUp ? [] : [one.box.bottom];
       }),
     );
   });
-  return feet.length > 0 ? Math.min(...feet) - figures.over : undefined;
+  return feet.length > 0 ? Math.min(...feet) - look.figures.over : undefined;
 }

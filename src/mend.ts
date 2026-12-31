@@ -1,0 +1,124 @@
+// What code completes in a model's story: only what follows from the plan without a doubt. All else
+// goes back to its writer.
+import { afterAct, othersIn, plainActs, whoIn, type Act } from './acts.ts';
+import { withLights } from './light.ts';
+import { named } from './script-check.ts';
+import { memberOf, namesOf, startsOf } from './stand.ts';
+import { stepFaults } from './tale-check.ts';
+import type { Plan, Standings } from './tale.ts';
+
+/** The plan with what follows from its own form, and a line for each thing that was changed. */
+export function settled(plan: Plan, facts: string[], mostMoods: number) {
+  const notes: string[] = [];
+  const scenes = plan.scenes.map((scene, i, all) => {
+    const say = (what: string) => notes.push(`s${String(i + 1)}: ${what}`);
+    const now = { ...scene };
+    if (i === all.length - 1 && !scene.says.includes(facts.length)) {
+      say(`as the last scene it says the last fact, too: "${facts.at(-1) ?? ''}"`);
+      now.says = [...scene.says, facts.length];
+    }
+    const before = all[i - 1];
+    const isThere = { ...before?.last, ...scene.last }[scene.main];
+    if (scene.first && !scene.way && before?.in === scene.in && isThere) {
+      say('the same place and no "way", so its picture goes on and its "first" is left out');
+      now.first = undefined;
+    }
+    return now;
+  });
+  const cast = plan.cast.map((member) => {
+    const moods = Object.entries(member.moods ?? {});
+    const names = namesOf(member);
+    const seen = scenes
+      .flatMap(({ first, last }) => [first, last])
+      .flatMap((there) => names.map((id) => there?.[id]?.mood));
+    const used = moods.filter(([mood]) => seen.includes(mood));
+    if (moods.length <= mostMoods || used.length === moods.length) return member;
+    const idle = moods.flatMap(([mood]) => (seen.includes(mood) ? [] : [mood]));
+    notes.push(`"${member.id}" is in no scene ${named(idle)}, so that is not drawn`);
+    return { ...member, moods: Object.fromEntries(used) };
+  });
+  return { ...plan, cast, scenes: withLights(scenes), notes };
+}
+
+/**
+ * The steps that a model wrote for a scene, with those that its two ends ask for and nobody wrote:
+ * who is only at the end comes before he is needed, who is only at the start leaves, and a spot, a
+ * mood or a light that no step touches changes. Where they then still do not lead to the end, they
+ * are as they were written.
+ */
+export function led(plan: Plan, i: number, written: Act[]): { steps: Act[]; notes: string[] } {
+  const [scene, start = {}] = [plan.scenes[i], startsOf(plan.scenes)[i]];
+  if (!scene) return { steps: written, notes: [] };
+  const { last, happens: reads } = scene;
+  const notes: string[] = [];
+  const said = (step: Act) =>
+    [
+      `"${step.do}"${whoIn(step).length > 0 ? ` of ${named(whoIn(step))}` : ''}`,
+      ...('at' in step ? [`to "${step.at}"`] : []),
+      ...(step.do === 'light' ? [`to "${step.to}"`] : []),
+      ...('mood' in step && step.mood ? [`"${step.mood}"`] : []),
+    ].join(' ');
+
+  const steps: Act[] = [];
+  let all: Standings = start;
+  const put = (step: Act) => {
+    steps.push(step);
+    all = afterAct(all, step);
+  };
+  /** Who comes has the mood of the end, or, if he gets that from a later step, his only other one. */
+  function moodOf(id: string, later: Act[]) {
+    const next = later.find((step) => whoIn(step).includes(id) && 'mood' in step && step.mood);
+    if (!next || !('mood' in next)) return last[id]?.mood;
+    const others = Object.keys(memberOf(plan, id)?.moods ?? {}).filter((one) => one !== next.mood);
+    return others.length === 1 ? others[0] : undefined;
+  }
+  function bring(id: string, k: number): void {
+    const { at } = last[id] ?? {};
+    if (!at || id in all) return;
+    bring(at, k);
+    const [mood, when] = [moodOf(id, written.slice(k)), written[k]?.when];
+    put({ do: 'come', what: [id], at, reads, ...(mood && { mood }), ...(when && { when }) });
+    notes.push(`added ${said(steps.at(-1) ?? { do: 'pull', reads })}`);
+  }
+  for (const [k, step] of written.entries()) {
+    const what = whoIn(step);
+    const isWay = step.do === 'come' || step.do === 'go';
+    for (const id of [...(isWay ? [] : what), ...othersIn(step)]) bring(id, k);
+    const [mood, ...others] = new Set(what.map((id) => moodOf(id, written.slice(k + 1))));
+    if (step.do === 'come' && !step.mood && mood && others.length === 0) {
+      put({ ...step, mood });
+      notes.push(`${said(step)} is "${mood}"`);
+    } else if (step.do === 'go' && !step.mood && what.every((id) => all[id]?.at === step.at)) {
+      const { at, reads: how, when } = step;
+      put({ do: 'act', what, how, reads: how, ...(when && { when }) });
+      notes.push(`${named(what)} is at "${at}" already, so its "go" is an "act"`);
+    } else put(step);
+  }
+
+  const isFree = (id: string) =>
+    (['at', 'mood'] as const).every((one) =>
+      [start[id]?.[one], last[id]?.[one]].includes(all[id]?.[one]),
+    );
+  const isLit = written.some((step) => step.do === 'light');
+  const rest = plainActs(scene, all).filter((step) =>
+    step.do === 'light'
+      ? !isLit
+      : step.do !== 'act' && (step.do === 'leave' || isFree(whoIn(step)[0] ?? '')),
+  );
+  for (const step of rest) {
+    // What somebody holds goes after the last that its holder does: eaten, it is in his hand till then.
+    const holders = whoIn(step).map((id) => all[id]?.at ?? '');
+    const who = [...whoIn(step), ...othersIn(step), ...holders].filter((id) => memberOf(plan, id));
+    const own = steps.findLastIndex((one) =>
+      [...whoIn(one), ...othersIn(one)].some((id) => who.includes(id)),
+    );
+    // Whom no step names comes, goes or leaves beside the first one; what he becomes is seen last.
+    const isAside = own < 0 && steps.length > 0 && ['come', 'go', 'leave'].includes(step.do);
+    let at = isAside ? 1 : own < 0 ? steps.length : own + 1;
+    while (steps[at]?.when === 'with') at += 1;
+    steps.splice(at, 0, isAside ? { ...step, when: 'with' } : step);
+    notes.push(`added ${said(step)}`);
+  }
+  const isWhole = stepFaults(plan, { ...scene, steps }, start).length === 0;
+  return isWhole ? { steps, notes } : { steps: written, notes: [] };
+}

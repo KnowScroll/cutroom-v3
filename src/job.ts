@@ -282,20 +282,17 @@ export function createRun(options: {
 }
 
 const pastLog = z.looseObject({
-  secondsAsked: z.number(),
   steps: z.array(z.unknown()),
   notes: z.array(z.string()).default([]),
 });
 
-/** A run that is over: the length that was asked for, and a way to log one more render of it. */
+/** A run that is over, to log one more render of it. */
 export function openRun(dir: string): {
-  secondsAsked: number;
   addRender: (file: string, seconds: number, notes: string[]) => void;
 } {
   const file = path.join(dir, 'log.json');
   const log = pastLog.parse(JSON.parse(readFileSync(file, 'utf8')));
   return {
-    secondsAsked: log.secondsAsked,
     addRender(video, seconds, found) {
       const steps = [...log.steps, { step: 'render again', seconds }];
       const notes = [...log.notes, ...found];

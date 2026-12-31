@@ -22,7 +22,7 @@ import {
 import { boundsOf } from './outline.ts';
 import { coloursOf, strokesOf } from './paint.ts';
 import { boundsIn } from './picture.ts';
-import type { Finding } from './script-check.ts';
+import { sentenceOf, type Finding } from './script-check.ts';
 import type { Place, Script, ScriptScene, Step, Way } from './script.ts';
 import { builtFrom, isTale, type Tale } from './tale.ts';
 import {
@@ -347,7 +347,7 @@ function htmlOf(
           ]
         : [],
     );
-    const sentence = script.explanation[scene.says - 1] ?? 'It only asks the question.';
+    const sentence = sentenceOf(script.explanation, scene.says) ?? 'It only asks the question.';
     return `<section>
 <h2>Scene ${String(i + 1)}, ${show(scene.duration)} seconds</h2>
 <p>${plain(sentence)}</p>

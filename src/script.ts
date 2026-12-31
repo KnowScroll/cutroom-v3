@@ -171,9 +171,15 @@ export const way = z.discriminatedUnion('kind', [
 ]);
 export type Way = z.infer<typeof way>;
 
+const number = z.number().int().min(0);
+/** The numbers of the sentences that a scene shows; none, or 0, where it only asks the question. */
+export const says = z
+  .union([number, z.array(number)])
+  .default([])
+  .transform((said) => [said].flat().filter((one) => one > 0));
+
 const storyScene = z.object({
-  /** The number of the sentence it shows; 0 for a scene that only asks the question. */
-  says: z.number().int().min(0).default(0),
+  says,
   /** The words on screen. */
   text,
   /** The one of them that the page stresses. */

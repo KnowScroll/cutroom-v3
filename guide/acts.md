@@ -11,7 +11,7 @@ You get the `cast`, the `place` with its spots, what `happens` in the scene, the
    - `act`: a deed in `how`, which ends as it began: which part does what (head, eyes, mouth, one arm, both, the whole body), what it touches and where the eyes look. Whoever holds something keeps it in the hand.
    - `push`: the camera goes near to somebody who is there, `to`, and stays there. `pull`: it shows the whole again. `shake`: a jolt from what the step before has done.
    - `light`: the whole place gets another light, `to`, from what the step before has done. Only where the scene has a `light`, from its `first` to its `last`.
-3. The steps lead exactly from `start` to `last`: who is only in `last` comes, who is only in `start` leaves, and nobody is anywhere else or in another mood than his steps say.
+3. The steps lead from `start` to `last`: who is only in `last` comes, who is only in `start` leaves.
 4. The cause first, then what comes of it. The first step begins as soon as the picture is seen. What matters most is the last or the last but one, and in a `biggest` scene it is done by `main`.
 5. Two figures never do the same in the same way: each has a deed or a reaction of its own.
 6. Nobody does what its `never` says.

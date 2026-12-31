@@ -23,7 +23,7 @@ import {
 import { groundsOf, paintOf, partsOf, pictureFindings } from './picture.ts';
 import { readTweens, sceneFindings } from './refusals.ts';
 import { roomOf } from './room.ts';
-import { limitsOf } from './script-check.ts';
+import { limitsOf, sentenceOf } from './script-check.ts';
 import type { Script, ScriptScene } from './script.ts';
 import { stateAt, statesOf, type SceneStates } from './states.ts';
 import { landsAt } from './ways.ts';
@@ -155,7 +155,7 @@ export function task(
   const { scene } = states;
   const { id, start, duration, says, names, formula, main } = scene;
   const place = script.scenes.indexOf(scene);
-  const sentence = script.explanation[says - 1];
+  const sentence = sentenceOf(script.explanation, says);
   const pages = ['its words', names.length > 0 && 'its names', formula && 'its formula'].filter(
     Boolean,
   );

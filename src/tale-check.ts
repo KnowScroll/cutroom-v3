@@ -36,6 +36,11 @@ import { hasNumber, isSaid } from './count.ts';
 const WORDS = 6;
 /** In seconds: how long the biggest scene stands still at its end. A guess. */
 const BIGGEST_STILL = 2;
+/**
+ * So many times as long as asked for a reel may be where its story needs that: "Length follows the
+ * story", and what the request says is a range (story.md). How wide a range is a guess.
+ */
+export const LONGER = 1.4;
 /** The share of the changes of picture that may be plain cuts: HyperFrames' third (motion.md). */
 export const CUTS = 0.34;
 /** Kinds of change in a reel that has so many changes: HyperFrames' 3 to 5 (motion.md). */
@@ -78,7 +83,7 @@ function standingFaults(plan: Plan, scene: PlanScene, all: Standings, when: stri
 }
 
 /** What cannot be done in the steps of a scene, and where they do not lead to its end. */
-function stepFaults(plan: Plan, scene: PlanScene, start: Standings): string[] {
+export function stepFaults(plan: Plan, scene: PlanScene, start: Standings): string[] {
   const found: string[] = [];
   const gone = new Set<string>();
   let all = start;
@@ -193,8 +198,9 @@ export function planFaults(plan: Plan, facts: string[]): string[] {
       say(`"${scene.in}" is none of the places`);
       continue;
     }
-    if (scene.says > facts.length) {
-      say(`says fact ${String(scene.says)}, and there are ${String(facts.length)}`);
+    for (const one of scene.says) {
+      if (one > facts.length)
+        say(`says fact ${String(one)}, and there are ${String(facts.length)}`);
     }
     const before = scenes[i - 1];
     if (!scene.first && !before) say('the first scene needs "first": who is seen at its beginning');
@@ -256,14 +262,17 @@ export function sceneFindings(
   const [scene, start = {}] = [plan.scenes[i], startsOf(plan.scenes)[i]];
   if (!scene) return found;
   const id = `s${String(i + 1)}`;
-  const spots = plan.places.find((one) => one.id === scene.in)?.spots ?? {};
   if (!isStepsOnly && !Object.hasOwn(scene.last, scene.main)) {
     const exact = `its main one, "${scene.main}", is not seen at its end`;
     say(id, 'What the scene is about is gone at its end.', exact, 'most');
   }
   const moments = [start, ...throughOf(scene, start)];
+  const spots = plan.places.find((one) => one.id === scene.in)?.spots ?? {};
   const onGround = (all: Standings) =>
-    Object.entries(all).filter(([, { at }]) => /^(left|middle|right|behind)/.test(spots[at] ?? ''));
+    Object.entries(all).flatMap(([one, { at }]) => {
+      const isSmall = memberOf(plan, one)?.size === 'small';
+      return !isSmall && /^(left|middle|right|behind)/.test(spots[at] ?? '') ? [one] : [];
+    });
   const ends = isStepsOnly ? [0, moments.length - 1] : [];
   const most = Math.max(mostOnGround, ...ends.map((k) => onGround(moments[k] ?? {}).length));
   const hiddenAtEnds = ends.flatMap((k) => hiddenIn(stands[k] ?? [], look).map(({ id }) => id));
@@ -274,18 +283,8 @@ export function sceneFindings(
     const when = k === 0 ? 'at its start' : isEnd ? 'at its end' : `after its step ${String(k)}`;
     const standing = onGround(all);
     if (standing.length > most) {
-      const names = named(standing.map(([one]) => one));
-      const exact = `${when} ${names} stand on the ground, and ${String(mostOnGround)} is the most: let one leave, hang or be held`;
+      const exact = `${when} ${named(standing)} stand on the ground, and ${String(mostOnGround)} is the most: let one leave, hang or be held`;
       say(id, 'Too many stand beside each other to be seen well.', exact, 'most');
-    }
-    const low = standing.filter(
-      ([one, { at }]) =>
-        memberOf(plan, one)?.size === 'small' &&
-        !ends.some((end) => moments[end]?.[one]?.at === at),
-    );
-    if (low.length > 0) {
-      const exact = `${when} ${named(low.map(([one]) => one))} is small and lies on the ground, where the apps cover it: let somebody hold it, or give it a spot "high"`;
-      say(id, 'Something small lies where the apps cover it.', exact);
     }
     const [worst] = hiddenIn(stands[k] ?? [], look).filter(({ id }) => !hiddenAtEnds.includes(id));
     if (worst) {
@@ -323,12 +322,7 @@ export function paceFindings(
 /** What a viewer would miss in the plan of a story, before it has its words. */
 export function planFindings(
   plan: Plan,
-  {
-    facts,
-    seconds,
-    look,
-    limits,
-  }: { facts: string[]; seconds: number; look: Look; limits: Limits },
+  { facts, look, limits }: { facts: string[]; look: Look; limits: Limits },
 ): Finding[] {
   const { cast, places, scenes } = plan;
   const { found, say } = listOf();
@@ -358,9 +352,9 @@ export function planFindings(
     const names = named(idle.map(({ id }) => id));
     say(undefined, `Nobody ever sees ${names}.`, `${names}: in the cast and in no scene`);
   }
-  if (scenes[0] && scenes[0].says !== 0) {
+  if (scenes[0] && scenes[0].says.length > 0) {
     const exact =
-      'it asks the question, so its "says" is 0: the facts begin with the scene after it';
+      'it asks the question, so its "says" is []: the facts begin with the scene after it';
     say('s1', 'The reel does not begin with the question.', exact, 'most');
   }
   const people = Object.keys(starts[0] ?? {}).concat(Object.keys(scenes[0]?.last ?? {}));
@@ -389,10 +383,9 @@ export function planFindings(
   }
 
   // Where the biggest scene lies, by the seconds that code gives, which are not known to the writer.
-  const long = secondsFor(settled, { seconds, look });
-  const middles = long.map(
-    (one, i) => (long.slice(0, i).reduce((a, b) => a + b, 0) + one / 2) / seconds,
-  );
+  const long = needsOf(settled, look);
+  const until = (i: number) => long.slice(0, i).reduce((sum, one) => sum + one, 0);
+  const middles = long.map((one, i) => (until(i) + one / 2) / until(long.length));
   const large = scenes.flatMap(({ biggest }, i) => (biggest ? [i] : []));
   const [aim, inside] = [
     (BIGGEST_FROM + BIGGEST_TO) / 2,
@@ -437,25 +430,36 @@ export const spentIn = ({ way, biggest }: PlanScene, isLast: boolean, look: Look
 });
 
 /**
- * How long each scene is: until its picture stands, and then what its words need to be read, or what
- * happens in it to be seen; all of it stretched to the length of the reel. The biggest and the last
- * one stay longer. The ways have to be ones that can be taken.
+ * The seconds that each scene needs: until its picture stands, and then for its words to be read, or
+ * for what happens in it to be seen. The biggest and the last one stay longer. The ways have to be
+ * ones that can be taken.
  */
-export function secondsFor(
-  plan: Plan,
-  { seconds, look, words }: { seconds: number; look: Look; words?: string[] },
-): number[] {
+export function needsOf(plan: Plan, look: Look, words?: string[]): number[] {
   const starts = startsOf(plan.scenes);
-  const needs = plan.scenes.map((scene, i) => {
+  return plan.scenes.map((scene, i) => {
     const count = words?.[i]?.trim().split(/\s+/).length ?? WORDS;
     const { lands, stays } = spentIn(scene, i === plan.scenes.length - 1, look);
     const { over } = pacedBy(scene, starts[i] ?? {}, look, plan);
     return lands + Math.max(TO_READ + A_WORD * count, over + stays);
   });
+}
+
+/** How long each scene is: what it needs, stretched to the seconds asked for, or pressed into LONGER. */
+export function secondsFor(
+  plan: Plan,
+  { seconds, look, words }: { seconds: number; look: Look; words?: string[] },
+): number[] {
+  const needs = needsOf(plan, look, words);
   const all = needs.reduce((sum, one) => sum + one, 0);
-  const long = needs.map((one) => Math.round((10 * one * seconds) / all) / 10);
-  const rest = seconds - long.slice(0, -1).reduce((sum, one) => sum + one, 0);
-  return [...long.slice(0, -1), Math.round(1000 * rest) / 1000];
+  const [needed, most] = [Math.ceil(10 * all) / 10, Math.floor(10 * LONGER * seconds) / 10];
+  const long = Math.max(seconds, Math.min(needed, most));
+  let [sum, end] = [0, 0];
+  return needs.map((one, i) => {
+    const start = end;
+    sum += one;
+    end = i === needs.length - 1 ? long : Math.round((10 * sum * long) / all) / 10;
+    return Math.round(1000 * (end - start)) / 1000;
+  });
 }
 
 /**

@@ -23,7 +23,7 @@ void test('a script has its sounds where things happen, and none close together'
     s1: { steps: [0, 1, 1.5].map((at) => ({ ...comes, at, seconds: at && 0.5 })) },
     // Another picture, dived into: it is first seen 0.4 s in.
     s2: { first: [], way: { kind: 'dive', to: 'thing' } },
-    s3: { says: 2, steps: [{ ...comes, at: 0.5 }] },
+    s3: { says: [2], steps: [{ ...comes, at: 0.5 }] },
   });
   const sounds = soundsFor(script, settings, readLook());
   const heard = sounds.map(({ effect, hit }) => [effect, Math.round(hit * 1000) / 1000]);

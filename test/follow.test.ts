@@ -23,7 +23,7 @@ const script = (
     {
       title: 'A title',
       explanation: ['One', 'So two'],
-      scenes: scenes.map(() => ({ says: 1, text: 'Words', duration: 4 })),
+      scenes: scenes.map(() => ({ says: [1], text: 'Words', duration: 4 })),
     },
     {
       place: 'a wall',
