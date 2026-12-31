@@ -1,1 +1,0 @@
-Begin with one line, `Medium: ...`: what the whole film looks made of, taken from its subject, for every drawing in it. What are its lines and edges like, what are its shapes cut or built from, where does the light come from, how is shade put on? Only what flat fills and lines can show: no grain, no blur, no gradient.

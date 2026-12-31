@@ -1,7 +1,6 @@
-It has moods. The film shows one of them at a time and goes from one to the other, so this one file holds all: {{moods}}.
+It has moods, seen one at a time, and this one file holds all: {{moods}}.
 
-- Draw it as it is in "{{first}}".
-- What looks different or is elsewhere in another mood, such as what is held or worn, stands in a group for each mood, whole and where it is then, and has the same names in all of them. What stands outside of these groups is seen in every mood. Of a face it is always the eyes, with their whites, brows and cheeks, and the mouth:
+- Draw it as it is in "{{first}}". What looks different or is elsewhere in another mood stands in a group for each mood, whole, and under the same names in each. What stands outside of these groups is seen in every mood. Of a face it is always the eyes, with their whites, brows and cheeks, and the mouth:
 
   ```svg
   <g id="{{name}}-head" data-joint="x y">
@@ -11,7 +10,6 @@ It has moods. The film shows one of them at a time and goes from one to the othe
   </g>
   ```
 
-- All that is in such a group belongs to a part with a name, and every mood has the same parts: a tear or a drop of sweat belongs to the eyes. The page shows the mood it needs: hide nothing yourself.
-- An arm that is bent, points, touches or holds something in one mood stands in the group of each, its hand where that mood has it. Only one that is straight in all of them is drawn once, outside of these groups, as it is in "{{first}}", and says how far it turns in another, in degrees: `<g id="{{name}}-arm-left" data-joint="x y" data-turn="MOOD DEGREES">`. It goes out and up by plus at the left of the picture and by minus at the right: 20 is a little off the body, 140 is thrown up and out, clear of the head and never behind it.
-- In every mood all of it, the hands too, stays inside the viewBox: a long arm held out to the side does not.
-- A thing that changes its whole form has that form in the group of each mood, as `{{name}}-form`. What stays the same beside it is there once.
+- Where the whole pose differs, as when it leans, runs, falls or sits, the whole figure stands in the group of each mood: `{{name}}-head` with its face, both arms, and `{{name}}-body` with all the rest. A thing that changes its form has it there as `{{name}}-form`.
+- An arm that is bent, points or holds something in one mood stands in the group of each. One that is straight in all of them is drawn once, and says how far it turns in another, in degrees: `<g id="{{name}}-arm-left" data-joint="x y" data-turn="MOOD DEGREES">`, by plus out and up at the left of the picture, by minus at the right: 20 is a little off the body, 140 is thrown up and out.
+- All in such a group belongs to a part with a name: a tear to the eyes. In every mood the hands too are inside the viewBox, and a raised arm is beside the head, never behind it. The page shows the mood it needs: hide nothing yourself.

@@ -5,7 +5,7 @@ Who and where
 1. `cast`: at most {{mostCast}}. All that acts, is held or changes is in it, also a thing without a face. Each has
    - `is`: what it stands for in the facts. `never`: what it may not be seen to do, because the real thing does not.
    - `size`: `tall` for a grown person, `middle` for a child's or a dog's size, `small` for what a hand can hold.
-   - `look`: what it is, its material and its state, and two or three details one knows it by. Seen from the front, simple, with a face where it acts. A colour only where it matters.
+   - `look`: what it is, its material and its state, and two or three details one knows it by. Seen from the front, simple, with a face where it acts. A colour only where it matters, and skin and hair as the brief has them, if it does. Not where it stands, and not how tall, thin or long somebody is: `size` makes that.
    - `moods`, where its face or its state changes: two, at most {{mostMoods}}, each a name of one word and what is different then. All else of it stays as it is.
    - `times`, for several alike: `"id": "cook", "times": 3` are `cook-1`, `cook-2` and `cook-3`.
 2. `places`: at most {{mostPlaces}}, each a world of its own with its ground, its light and what stands behind. `spots` gives a name of one word to each place to stand: `left`, `middle`, `right` on the ground in front; `behind left`, `behind middle`, `behind right` for who is farther off and smaller; `high left`, `high middle`, `high right` for what hangs or flies. Name only spots that are used.

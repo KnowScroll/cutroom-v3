@@ -38,6 +38,9 @@ function isColour(name: string): boolean {
   return names.includes(name);
 }
 
+/** What is said of a colour that is typed. */
+export const TYPED = 'write a colour as var(--name), never typed';
+
 /** The value of an attribute, of a css property or of what a tween changes. */
 function valueFindings(property: string, value: string): string[] {
   if (/^font(-family)?$/.test(property)) {
@@ -49,9 +52,7 @@ function valueFindings(property: string, value: string): string[] {
     if (name === 'url' && !first.startsWith('#')) {
       found.push(`"${first}" is outside the page: nothing may be loaded`);
     } else if (!FUNCTIONS.has(name)) {
-      const why = COLOURED.test(property)
-        ? ': write a colour as var(--name), never typed'
-        : ': give the value itself';
+      const why = COLOURED.test(property) ? `: ${TYPED}` : ': give the value itself';
       found.push(`${property} may not have ${name}()${why}`);
     }
   }
@@ -63,10 +64,7 @@ function valueFindings(property: string, value: string): string[] {
     .replace(/var\(--[\w-]+\)|url\([^)]*\)|"[^"]*"|'[^']*'|[\w-]+\(/g, ' ')
     .match(/#[\w-]*|(?<![\w.-])[a-z][\w-]*/gi);
   const typed = (words ?? []).filter((word) => !NO_COLOUR.has(word));
-  return [
-    ...found,
-    ...typed.map((word) => `${property} has "${word}": write a colour as var(--name), never typed`),
-  ];
+  return [...found, ...typed.map((word) => `${property} has "${word}": ${TYPED}`)];
 }
 
 /** Reads a text to its end by one form. What does not fit is told, and reading goes on after it. */

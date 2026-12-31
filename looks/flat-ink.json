@@ -8,6 +8,29 @@
     "ink": "#1d1a4a",
     "paper": "#fffaf0"
   },
+  "called": {
+    "hero": "blue",
+    "hero2": "sky blue",
+    "follow": "yellow",
+    "other": "teal",
+    "strong": "red",
+    "ink": "ink",
+    "paper": "cream"
+  },
+  "people": {
+    "skin": {
+      "skin-1": ["#f3c9a5", "#d9a27a"],
+      "skin-2": ["#e0a27c", "#bd7c57"],
+      "skin-3": ["#c98f68", "#a9714d"],
+      "skin-4": ["#9c6644", "#75492d"]
+    },
+    "hair": {
+      "hair-brown": ["#4a2d1e", "#2f1b11"],
+      "hair-auburn": ["#a5522b", "#7c3a1c"],
+      "hair-fair": ["#e0b25a", "#b98a35"]
+    },
+    "old": { "hair-grey": ["#a9a6b5", "#7f7c8f"] }
+  },
   "tones": {
     "hero": { "light": "#7f86e4", "dark": "#2a2f8f" },
     "hero2": { "light": "#9db4fa", "dark": "#3d58c2" },
@@ -79,6 +102,7 @@
     "behind": { "size": 0.72, "up": 140 },
     "hand": [0.4, 0.55],
     "hidden": 0.1,
+    "head": 0.38,
     "sizes": {
       "tall": { "wide": 0.5, "high": 1, "face": [0.5, 0.35], "clear": 0.55 },
       "middle": { "wide": 0.45, "high": 0.55, "face": [0.8, 0.6], "clear": 0.6 },

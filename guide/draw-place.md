@@ -1,0 +1,1 @@
+It is the place behind everything else and covers its viewBox to every edge: no outlines, no parts that move, all that is described, each part of a pattern a shape of its own. `class="quiet"` makes a shape fainter.

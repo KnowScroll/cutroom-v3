@@ -76,7 +76,7 @@ async function draw(t: TestContext, drawings: string[], change: string[] = [], l
       source ? [Buffer.from(source.data, 'base64').toString()] : [],
     );
     asked.push({ text, pictures });
-    if (text.includes('Describe backdrop')) sendAnswer(res, 'Medium: cut paper.\n\nA quiet field.');
+    if (text.includes('Describe backdrop')) sendAnswer(res, 'A quiet field.');
     else if (text.includes('Describe thing')) sendAnswer(res, 'A round thing from the front.');
     else if (pictures.length > 0) {
       const offered = text.matchAll(/^(\w+): .*\nFrom the left: .*(\w)$/gm);
@@ -108,9 +108,8 @@ void test('one look takes the better try of each, and a broken one goes back onc
   const { asked, stage, returned } = await draw(t, answers, [note]);
   // Two descriptions, two tries of each, one look, one return, one look at what came back.
   assert.equal(asked.length, 9);
-  const tries = asked.filter(({ text }) => text.startsWith('The medium of the whole film: cut'));
-  assert.equal(tries.length, 4);
-  assert.equal(tries.filter(({ text }) => text.includes('A round thing')).length, 2);
+  const about = 'thing.svg, viewBox 0 0 600 600: A round thing';
+  assert.equal(asked.filter(({ text }) => text.startsWith(about)).length, 2);
   // A sheet for the place and one for the thing, then one still of both in their places.
   const [seen] = asked.filter(({ pictures }) => pictures.length > 0);
   assert.equal(seen?.pictures.length, 3);

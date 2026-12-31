@@ -107,13 +107,13 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
 | S44 | Every adjective becomes a number | spec:3-5,30-39 | TAKEN | MEDIUM |  | done |
-| S45 | A look that turns the story's things into abstract shapes has failed | spec:7 | TAKEN | HIGH | objects are asked for as the thing itself (`guide/describe.md`); a story shows its cast, each drawn from its look and what it stands for | done |
+| S45 | A look that turns the story's things into abstract shapes has failed | spec:7 | TAKEN | HIGH | objects are asked for as the thing itself (`guide/thing.md`); a story shows its cast, each drawn from its look | done |
 | S46 | GOAL: what the viewer feels at the end | spec:12 | TAKEN | MEDIUM | `feels` in `guide/idea.md` | done |
 | S47 | TIME and SHOTS: one line a shot, one hero move, what is read and when | spec:14,24, storyboard-format:41 | TAKEN | HIGH |  | done |
 | S48 | SHOTS: how a shot hands off to the next | spec:25 | TAKEN | MEDIUM | in a story: `last` of a scene, and `first` and `way` of the next | done |
 | S49 | LOOK: ground texture with its amount; the medium with numbers; light, shadow, grain | spec:15-18 | IN NAME ONLY | HIGH | against the flat ink look | #53 |
 | S50 | LOOK: display face and body face, tracking | spec:16 | LEFT OUT | LOW | owner, run 17: Nunito | not for us: owner, run 17, on Nunito |
-| S51 | OBJECTS drawn with the material and details that make them read without a label | spec:19-21 | TAKEN | HIGH | a description and drawings for each thing (`guide/describe.md`, `guide/draw.md`) | done |
+| S51 | OBJECTS drawn with the material and details that make them read without a label | spec:19-21 | TAKEN | HIGH | a description and drawings for each thing (`guide/thing.md`, `guide/draw.md`) | done |
 | S52 | MOTION line: eases by role, durations | spec:22 | TAKEN | MEDIUM |  | done |
 | S53 | A BANNED line for each film | spec:26 | LEFT OUT | MEDIUM | none given | #53 |
 | S54 | QA: the frames to check and what each must show | spec:27 | TAKEN | MEDIUM |  | done |
@@ -128,7 +128,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S63a | Banned: dark void, neon, HUD, KPI cards, three cards, docked logo | spec:54,60-62 | TAKEN | MEDIUM |  | done |
 | S63b | Banned: glow, bloom, particles, gradients, glass | spec:55-56 | IN NAME ONLY | LOW | the old reason, that code refuses them, is not true | open |
 | S64 | Banned: cream ground, pill chips, everything centred | spec:57-58 | IN NAME ONLY | MEDIUM | our page draws all three; the owner liked run 17 | #53 |
-| S65 | A look is the rules of one medium: its parts and what each may carry | spec:66-74, look:47 | STARTED | HIGH | one line on the medium of each film for all its drawings; choosing a look is not a step of ours | #53 |
+| S65 | A look is the rules of one medium: its parts and what each may carry | spec:66-74, look:47 | STARTED | HIGH | one medium for every film, flat fills with an ink outline, in the rules of every drawing (`guide/draw-rules.md`). The line on a medium of each film's own is out (#96): it said "no outlines" for figures too, and the drawings asked for without it were better; choosing a look is not a step of ours | #53 |
 | S66 | Motion comes from the medium: ink is printed, paper cut, chalk drawn | spec:76 | LEFT OUT | HIGH | same | #53 |
 
 ## Look and presets

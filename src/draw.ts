@@ -13,6 +13,7 @@ import type { PickEntry, Run } from './job.ts';
 import type { ContentBlock, Message, Model, ModelRequest } from './model.ts';
 import {
   ID,
+  colours,
   inMood,
   renamed,
   type Drawing,
@@ -22,7 +23,7 @@ import {
   type View,
 } from './page.ts';
 import { keptInside, sorted, suffix } from './moods.ts';
-import { coloursOf, inOwnColours, strokesOf } from './paint.ts';
+import { coloursOf, inNames, inOwnColours, strokesOf } from './paint.ts';
 import { attribute, boundsOf, type Bounds } from './outline.ts';
 import { drawnNumber, isNumber } from './count.ts';
 import {
@@ -36,7 +37,7 @@ import {
   withoutStray,
   withoutUnseen,
 } from './picture.ts';
-import { readMarkup, valuesOf } from './refusals.ts';
+import { readMarkup, TYPED, valuesOf } from './refusals.ts';
 import { explained, letterOf, values } from './scene.ts';
 import type { Place, Script } from './script.ts';
 import { pictureTries } from './sketch.ts';
@@ -196,7 +197,7 @@ function viewOf([left, top, width, height]: View, [wide, high]: Place) {
 export function readDrawing(text: string, subject: Subject, look: Look, isLast = false): Attempt {
   const { id } = subject;
   try {
-    const file = fileIn(text, id);
+    const file = fileIn(inNames(text, look), id);
     if (!file) return { faults: [`${id}: the answer has no <svg> for ${id}.svg`] };
     const asItIs = read(file, subject, look);
     if (asItIs.drawing) return asItIs;
@@ -256,7 +257,10 @@ function read(file: File, subject: Subject, look: Look, isLast = false): Attempt
 
   // Judged whole, as it is written. The page alone uses these two, so no rule for markup knows them.
   const { tags, findings } = readMarkup(`<svg>${svg}</svg>`);
-  const refused = findings.filter((one) => !/^data-(?:mood|lent)="/.test(one));
+  // Whoever draws types colours by their numbers: only what can be seen through is still refused.
+  const refused = findings
+    .filter((one) => !/^data-(?:mood|lent)="/.test(one))
+    .map((one) => one.replace(TYPED, 'write a solid colour, as one of the numbers you were given'));
   // The page finds its own attributes by their text: in a value one would open the tag.
   if (tags.some(({ attributes }) => attributes.some(([, value]) => value.includes('=')))) {
     refused.push('no value of an attribute may have a = in it');
@@ -272,7 +276,7 @@ function read(file: File, subject: Subject, look: Look, isLast = false): Attempt
       refused.push(`the id "${one}" is taken by another thing: give this part another name`);
     }
   }
-  if (svg.includes('url(')) refused.push('url(...) leads to nothing: a colour is var(--name)');
+  if (svg.includes('url(')) refused.push('url(...) leads to nothing: write a colour as its number');
   if (/(?:display|visibility)\s*:/.test(svg))
     refused.push('it hides a part of itself: only the page does');
 
@@ -370,10 +374,12 @@ function read(file: File, subject: Subject, look: Look, isLast = false): Attempt
   const drawing = inMood(drawn, asked[0]);
   const inEach = asked.length > 1 ? asked.map((mood) => inMood(drawing, mood)) : [drawing];
   const loose = inEach.flatMap((one) => looseJoints(one, may.joint * longer));
+  // Nobody says of a thing in a diagram that it is a person, but the rules give only those a head.
+  const isFigure = subject.isFigure || ids.includes(`${id}-head`);
   return {
     drawing,
     faults: [
-      ...(!isFilled || (empty > may.gap * longer && !subject.isFigure) ? [filled] : []),
+      ...(!isFilled || (empty > may.gap * longer && !isFigure) ? [filled] : []),
       ...(span < may.eyes ? [tiny] : []),
       ...faults,
       ...keptInside(drawing, subject, look).faults,
@@ -403,9 +409,9 @@ function fileOf(subject: Subject, { svg, joints = {}, moods = {} }: Drawing): st
 
 /** What whoever draws has to know beside the description: names, moods, and the rules of a place. */
 function partsTold({ id, taken, moods = {}, isPlace, ground }: Subject): string {
-  if (isPlace && id !== BACKDROP) {
-    const from = `its ground begins at y ${show(ground ?? 0, 0)}, over the whole width, and reaches to the bottom edge: level, seen a little from above, nothing standing on it`;
-    return `It is a place: what is said of a file named backdrop holds for it${ground === undefined ? '' : `, and ${from}`}.`;
+  if (isPlace) {
+    const from = `Its ground begins at y ${show(ground ?? 0, 0)}, over the whole width, and reaches to the bottom edge: level, seen a little from above, nothing standing on it.`;
+    return [guide('draw-place', {}).trim(), ...(ground === undefined ? [] : [from])].join(' ');
   }
   const [first, second] = Object.keys(moods);
   const names =
@@ -413,10 +419,27 @@ function partsTold({ id, taken, moods = {}, isPlace, ground }: Subject): string 
       ? `Ids that are taken, so none of yours is one of them or begins with one: ${taken.join(', ')}.`
       : '';
   if (!first || !second) return names;
-  const all = Object.entries(moods).map(([mood, is]) => `"${mood}": ${is}`);
-  const told = { name: id, first, second, moods: all.join('; ') };
+  const all = Object.entries(moods).map(([mood, is]) => `"${mood}" (${is})`);
+  const told = { name: id, first, second, moods: all.join(', ') };
   return [names, guide('draw-moods', told).trim()].filter(Boolean).join('\n\n');
 }
+
+/** "light teal" for "--other-light", as a person says it. */
+const inWords = (name: string, { called }: Look) =>
+  name.replace(/^--(\w+)(?:-(light|dark))?$/, (_, base: string, tone?: string) =>
+    [tone, called[base] ?? base].filter(Boolean).join(' '),
+  );
+/** What the guides of the drawings are told of the look: its colours by plain words and numbers. */
+const lookTold = (look: Look) => ({
+  ...values(look),
+  ...{ outline: look.line.outline, ink: look.palette.ink },
+  colours: colours(look)
+    .palette.map(([name, is]) => `${inWords(name, look)} ${is}`)
+    .join(', '),
+  grounds: Object.entries(look.grounds)
+    .map(([name, all]) => `${name} ${all.join(' ')}`)
+    .join(', '),
+});
 
 /** What each of these calls needs. */
 interface Hand {
@@ -469,13 +492,13 @@ export async function mend(
   drawing: Drawing,
   notes: string[],
 ): Promise<Attempt> {
+  const file = fileOf(subject, drawing);
+  const names = Object.values(colours(hand.look))
+    .flat()
+    .flatMap(([name, is]) => (file.includes(`var(${name})`) ? [`${name} ${is}`] : []));
   const made = await drawnBy(hand, subject, `draw ${subject.id} mended`, {
-    system: guide('draw-fix', values(hand.look)),
-    asked: [
-      notes.map((one, i) => `${String(i + 1)}. ${one}`).join('\n'),
-      partsTold(subject),
-      fileOf(subject, drawing),
-    ]
+    system: guide('draw-fix', { ...lookTold(hand.look), names: names.join(', ') }),
+    asked: [notes.map((one, i) => `${String(i + 1)}. ${one}`).join('\n'), partsTold(subject), file]
       .filter(Boolean)
       .join('\n\n'),
   });
@@ -502,48 +525,54 @@ function doneWith(id: string, script: Script, states: SceneStates[]): string {
   return lines.length > 0 ? lines.join('\n') : 'no scene shows it';
 }
 
-/** Of one of a cast: where the page counts on its face and its hands, and how its moods are told. */
-function figureTold({ things }: Script, { id, size, moods = {} }: Subject, { figures }: Look) {
-  const own = things.find((one) => one.id === id);
-  const told: string[] = [];
-  if (own?.kind === 'object' && own.figure) {
-    const [wide, high] = size;
-    const [across, down] = figures.sizes[own.figure].face;
-    const [out, low] = figures.hand;
-    const at = (part: number) => show(wide * (0.5 + part), 0);
-    if (own.is) told.push(`It stands for ${own.is}.`);
-    told.push(
-      `A face that it has lies in x ${at(-across / 2)} to ${at(across / 2)}, y 0 to ${show(high * down, 0)}; hands that it has are at x ${at(-out)} and ${at(out)}, y ${show(high * low, 0)}, when they hold something.`,
-    );
-  }
-  const [first, ...others] = Object.entries(moods);
-  if (first) told.push(`Describe it as it is when it is ${first.join(': ')}.`);
-  if (others.length > 0) {
-    told.push(
-      'In every mood all of it, its arms and hands too, stays inside the viewBox. An arm that is thrown up goes up and out, clear of the head and never behind it; one that points is bent.',
-    );
-  }
-  for (const [mood, is] of others) {
-    told.push(
-      `Then say in one or two sentences what is different when it is ${mood}: ${is}. Of a face that is the eyes, the brows, the cheeks and the mouth, how each arm is held, and where its hands and what it holds or wears are; of a thing its form. All else stays as it is.`,
-    );
-  }
-  return told.join('\n');
+/**
+ * What one of a cast is told beside its look. The tones of skin and hair go round by turns, so that
+ * none belongs to a good or a bad role; where they begin goes by the title.
+ */
+function figureTold(
+  { title, things, scenes }: Script,
+  { id, look: says, size }: Subject,
+  look: Look,
+) {
+  const cast = things.filter((one) => one.kind === 'object' && one.figure);
+  const own = cast.find((one) => one.id === id);
+  if (own?.kind !== 'object' || !own.figure) return '';
+  const { skin, hair, old } = look.people;
+  const turn = title.length + cast.indexOf(own);
+  const oneOf = (all: Look['people']['skin'], at: number) =>
+    Object.values(all)[at % Object.keys(all).length]?.join(', its shade ') ?? '';
+  const { figures } = look;
+  const [wide, high] = size;
+  const [, down] = figures.sizes[own.figure].face;
+  const [out, low] = figures.hand;
+  const at = (part: number) => show(wide * (0.5 + part), 0);
+  const holds = scenes.some((scene) =>
+    scene.holds?.some(({ by }) => things.some((one) => one.id === by && one.look === says)),
+  );
+  return [
+    `If it is a person, its head is round and about ${show(wide * figures.head, 0)} wide, at the top in the middle, and if nothing above says otherwise, it has skin ${oneOf(skin, turn)}; hair ${oneOf(hair, turn)}, of somebody old ${oneOf(old, 0)}.`,
+    ...(down < 1 ? [`Any other face lies above y ${show(high * down, 0)}.`] : []),
+    ...(holds
+      ? [
+          `Where it holds something, which is not drawn, that hand is at x ${at(-out)} or ${at(out)}, y ${show(high * low, 0)}.`,
+        ]
+      : []),
+  ].join(' ');
 }
 
-/** What every description is told, and what it is asked for one; `first` finds the medium too. */
-function questionsFor(script: Script, look: Look, first: string): (subject: Subject) => string {
+/** What every description is told, and what it is asked for one. */
+function questionsFor(script: Script, look: Look): (subject: Subject) => string {
   const states = statesOf(script);
-  const colours = coloursOf(script, look);
-  const { place, places, things } = script;
+  const main = coloursOf(script, look);
+  const { title, place, places, things } = script;
   const list = (ones: { id: string; look: string }[]) =>
     ones.map((one) => `${one.id}: ${one.look}`).join('\n');
-  const colourOf = (says: string) => `--${colours.get(says) ?? 'hero'}`;
-  const inColour = things.map(({ id, look: says }) => `${id}: ${says}, ${colourOf(says)}`);
+  const colourOf = (says: string) => inWords(`--${main.get(says) ?? 'hero'}`, look);
+  const inColour = things.map(({ id, look: says }) => `${id}: ${says}; mainly ${colourOf(says)}`);
   const all = [
-    explained(script),
-    places ? `The places:\n${list(places)}` : `The place behind every scene: ${place}`,
-    `The things, back to front, each with its main colour:\n${inColour.join('\n')}`,
+    `The film: "${title}"`,
+    places ? `Where it is:\n${list(places)}` : `Where it is: ${place}`,
+    `All who are in it:\n${inColour.join('\n')}`,
   ].join('\n\n');
   /** Where the things stand in a place at the end of its scenes. */
   const boxesIn = (id: string) =>
@@ -552,25 +581,28 @@ function questionsFor(script: Script, look: Look, first: string): (subject: Subj
       .flatMap(({ moments }) => moments.slice(-1))
       .flatMap(({ state }) => [...state.seen].map((one) => rangeOf(boxOf(state, [one]))));
   return (subject) => {
-    const { id, look: says, isPlace } = subject;
-    const asked = `${all}\n\nDescribe ${id}.svg, viewBox ${viewBox(subject)}: ${says}\n\n`;
+    const { id, look: says, isPlace, isFigure, ground, moods = {} } = subject;
+    const asked = `${all}\n\nDescribe ${id}, viewBox ${viewBox(subject)}: ${says}.`;
     if (!isPlace) {
-      const figure = figureTold(script, subject, look);
-      const free = figure ? ', except where the words above or nature give it another' : '';
-      return `${asked}${figure && `${figure}\n\n`}Its main colour is ${colourOf(says)}${free}. What becomes of it:\n${doneWith(id, script, states)}`;
+      const each = Object.entries(moods).map(([mood, is]) => `${mood}: ${is}`);
+      return [
+        `${asked} Mainly ${colourOf(says)}, unless these words or nature say otherwise.`,
+        figureTold(script, subject, look),
+        each.length > 0 && `Its moods:\n${each.join('\n')}`,
+        // Which of its parts have to move is known from this; of a figure they are always the same.
+        !isFigure && `What becomes of it in the film:\n${doneWith(id, script, states)}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
     }
-    const { ground } = subject;
     const told = [
-      `${asked}It is ${id === BACKDROP ? 'the place behind every scene' : 'one of the places'}.`,
+      asked,
+      `It is ${id === BACKDROP ? 'the place behind every scene' : 'one of the places'}.`,
       `The things stand on it at: ${[...new Set(boxesIn(id))].join('; ')}.`,
       ground &&
         `Its ground reaches from y ${String(ground)} to the bottom edge, over the whole width: level, seen a little from above and with nothing standing on it, so that somebody can stand anywhere.`,
     ];
-    return [
-      told.filter(Boolean).join(' '),
-      guide(places ? 'place-of-story' : 'place', values(look)).trim(),
-      ...(id === first ? [guide('medium', {}).trim()] : []),
-    ].join('\n\n');
+    return told.filter(Boolean).join(' ');
   };
 }
 
@@ -725,7 +757,6 @@ export const drawnOn = ({ backdrop, places = [], things }: Stage, id: string) =>
 
 const place = z.tuple([z.number(), z.number()]);
 const saved = z.object({
-  medium: z.string().optional(),
   drawings: z.array(
     z.object({
       id: z.string(),
@@ -743,7 +774,7 @@ type Saved = z.infer<typeof saved>;
 
 /** Writes the drawings of a run as drawings.json, each a whole file with what it was asked to be. */
 export function saveStage(dir: string, script: Script, look: Look, stage: Stage): void {
-  const { medium, plain = [] } = stage;
+  const { plain = [] } = stage;
   const drawings = subjectsOf(script, look).flatMap((subject): Saved['drawings'] => {
     const { id, look: says, size, moods, ground } = subject;
     const own = drawnOn(stage, id);
@@ -751,7 +782,7 @@ export function saveStage(dir: string, script: Script, look: Look, stage: Stage)
     const file = own && fileOf(subject, own);
     return file ? [{ id, look: says, size, moods, ground, ...isPlain, file }] : [];
   });
-  const all: Saved = { medium, drawings };
+  const all: Saved = { drawings };
   writeFileSync(path.join(dir, 'drawings.json'), `${JSON.stringify(all, null, 2)}\n`);
 }
 
@@ -763,9 +794,9 @@ export function readDrawings(file: string): Saved {
 
 /**
  * Draws the place and every object of the script. All descriptions are asked for at once, and the
- * tries of a drawing as soon as its own is there and the line on the medium, which is in that of the
- * place. Then come one look at them all and, at once again, what goes back. What `given` has for the
- * same look and size is taken over. The run fails only when there is nothing at all to be seen.
+ * tries of a drawing as soon as its own is there. Then come one look at them all and, at once
+ * again, what goes back. What `given` has for the same look and size is taken over. The run fails
+ * only when there is nothing at all to be seen.
  */
 export async function drawStage(options: {
   model: Model;
@@ -807,14 +838,15 @@ export async function drawStage(options: {
     run.addNote(`drawings taken over: ${[...forAll(drawings).keys()].join(', ') || 'none'}`);
   }
 
-  const place = subjects[0]?.id ?? '';
-  const question = questionsFor(script, look, place);
+  const [question, about] = [questionsFor(script, look), lookTold(look)];
+  const ofPlace = script.places ? 'place-of-story' : 'place';
   const describe = async (subject: Subject): Promise<string> => {
-    const { id } = subject;
+    const { id, isPlace } = subject;
+    const asked = guide(isPlace ? ofPlace : 'thing', about).trim();
     try {
       const { text } = await model({
         step: `describe ${id}`,
-        system: guide('describe', values(look)),
+        system: guide('describe', { ...about, asked }),
         messages: [{ role: 'user', content: question(subject) }],
       });
       keep(run, `${id}.txt`, text);
@@ -827,49 +859,31 @@ export async function drawStage(options: {
       return subject.look;
     }
   };
-  const told = new Map(open.map((subject) => [subject.id, describe(subject)]));
-  const mediumIn = (text: string) => /^\W*Medium\W*:\W*(.+)$/im.exec(text)?.[1]?.trim();
-  // New drawings are made to look like those that were taken over; without any, like the new place.
-  const before = drawings.size > 0 ? given?.medium : undefined;
-  const medium = before
-    ? Promise.resolve(before)
-    : (told.get(place) ?? Promise.resolve('')).then(mediumIn);
-  const requestFor = async (subject: Subject) => {
-    const [about, made] = await Promise.all([told.get(subject.id), medium]);
-    return [
-      made && `The medium of the whole film: ${made}`,
-      `File ${subject.id}.svg, viewBox ${viewBox(subject)}.`,
-      partsTold(subject),
-      about?.replace(/^\W*Medium\W*:.*\n+/im, ''),
-    ]
-      .filter(Boolean)
-      .join('\n\n');
-  };
-  const system = guide('draw', values(look));
+  const system = guide('draw', about);
   /** The stage of what there is, saved at once: whatever comes later, that is not paid for again. */
-  const stageNow = async (): Promise<Stage> => {
+  const stageNow = (): Stage => {
     const all = forAll(drawings);
     const plain = subjects.filter(({ id }) => !all.has(id));
     for (const one of plain) {
       all.set(one.id, plainDrawing(one, colours.get(one.look) ?? 'hero', look));
     }
-    const told = { medium: await medium, plain: plain.map(({ id }) => id) };
-    const stage: Stage = { ...stageWith(script, look, all), ...told };
+    const stage: Stage = { ...stageWith(script, look, all), plain: plain.map(({ id }) => id) };
     saveStage(run.dir, script, look, stage);
     return stage;
   };
   const drawn = await Promise.all(
     open.map(async (subject) => {
-      const asked = await requestFor(subject);
+      const told = `${subject.id}.svg, viewBox ${viewBox(subject)}: ${await describe(subject)}`;
+      const asked = [told, partsTold(subject)].filter(Boolean).join('\n\n');
       const tries = await Promise.all(
         Array.from({ length: count }, (_, i) =>
           drawnBy(options, subject, `draw ${subject.id} ${letterOf(i)}`, { system, asked }),
         ),
       );
-      const [first] = tries.flatMap(({ drawing }) => drawing ?? []);
-      if (first) {
-        drawings.set(subject.id, first);
-        await stageNow();
+      const [drawing] = tries.flatMap((one) => one.drawing ?? []);
+      if (drawing) {
+        drawings.set(subject.id, drawing);
+        stageNow();
       }
       return { subject, asked, tries };
     }),
@@ -880,7 +894,7 @@ export async function drawStage(options: {
   const shown = drawn.filter(usable);
   const chosen =
     shown.length > 0
-      ? await choose({ ...options, step: 'pick drawings', stage: await stageNow(), shown })
+      ? await choose({ ...options, step: 'pick drawings', stage: stageNow(), shown })
       : [];
   if (chosen) run.addPicks(chosen);
 
@@ -935,7 +949,7 @@ export async function drawStage(options: {
     repairs.length > 0
       ? await choose({
           ...options,
-          ...{ step: 'pick repairs' as const, stage: await stageNow(), shown: repairs },
+          ...{ step: 'pick repairs' as const, stage: stageNow(), shown: repairs },
         })
       : [];
   const verdicts = repairs.flatMap(({ subject: { id }, after, tries }): PickEntry[] => {
@@ -988,7 +1002,7 @@ export async function drawStage(options: {
       }
     }
   }
-  return { stage: await stageNow(), returned };
+  return { stage: stageNow(), returned };
 }
 
 /** The drawing that a finding is about, by the name it begins with or an id in it. */

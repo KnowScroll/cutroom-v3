@@ -675,7 +675,7 @@ export function withoutGround(svg: string, [wide, high]: Point): string {
   for (const shape of painted) {
     const { tag, fill, stroke, lines = [] } = shape;
     const isPale =
-      /^var\(--[a-z]+-\d+\)$/.test(fill) ||
+      /^var\(--(?!skin-)[a-z]+-\d+\)$/.test(fill) ||
       chain(tag).some((one) => classesOf(one).includes('quiet'));
     const [left, top, right, bottom] = boundsOf(lines) ?? [NaN, NaN, NaN, NaN];
     const isAcross = (left <= 1 && right >= wide - 1) || (top <= 1 && bottom >= high - 1);
@@ -766,7 +766,9 @@ export function looseJoints({ id: name, svg, joints = {} }: Drawing, most: numbe
     }
     return others.length === 0 || others.some(isNear)
       ? []
-      : [`${name}: "${id}" hangs in the air: nothing else is at its joint, ${at}`];
+      : [
+          `${name}: "${id}" has nothing else at its joint, ${at}: the joint is where it lies on the next part, and it may not hang in the air`,
+        ];
   });
 }
 
@@ -779,7 +781,7 @@ export function drawingFindings({ backdrop, things }: Stage): string[] {
         const name = nameOf(shape.tag);
         if (isUnseen(shape)) {
           return [
-            `${id}: ${name} has no fill and no line, so nobody can see it: give it the class of a line, or take it out`,
+            `${id}: ${name} has no fill and no line, so nobody can see it: give it a fill or a stroke, or take it out`,
           ];
         }
         return new Set(shape.run.split(' ')).size === 1

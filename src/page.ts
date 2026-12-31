@@ -51,6 +51,7 @@ const entrance = z.object({
   apart: z.number(),
 });
 const move = z.object({ seconds: z.number(), ease: z.string() });
+const ofPeople = z.record(z.string(), z.tuple([colour, colour]));
 const lookShape = z.object({
   palette: z.object({
     hero: colour,
@@ -61,6 +62,10 @@ const lookShape = z.object({
     ink: colour,
     paper: colour,
   }),
+  /** The colours of the palette in plain words, for whoever draws. */
+  called: z.record(z.string(), z.string()),
+  /** Of people alone, each with its shade; "old" is the hair of an old one. */
+  people: z.object({ skin: ofPeople, hair: ofPeople, old: ofPeople }),
   /** For light and shade: "light" and "dark" of a colour of the palette, where it has them. */
   tones: z.record(z.string(), z.record(z.string(), colour)),
   grounds: z.record(z.string(), z.array(colour)),
@@ -183,8 +188,6 @@ export interface Stage {
   places?: { id: string; svg: string }[] | undefined;
   /** The things of the script, back to front. */
   things: Drawing[];
-  /** What the whole film looks made of, in one line: every drawing call was told it. */
-  medium?: string | undefined;
   /** The ids of those that nobody could draw: a plain shape stands for each. */
   plain?: string[] | undefined;
 }
@@ -218,8 +221,14 @@ export function placeOf(
 }
 
 /** The colours a model may use, by the variable that holds each. */
-export function colours(look: Look): { palette: [string, string][]; grounds: [string, string][] } {
+export function colours(look: Look): Record<'palette' | 'people' | 'grounds', [string, string][]> {
   return {
+    people: Object.values(look.people).flatMap((all) =>
+      Object.entries(all).flatMap(([name, [is, shade]]): [string, string][] => [
+        [`--${name}`, is],
+        [`--${name}-dark`, shade],
+      ]),
+    ),
     palette: Object.entries(look.palette).flatMap(([name, value]): [string, string][] => [
       [`--${name}`, value],
       ...Object.entries(look.tones[name] ?? {}).map(([tone, is]): [string, string] => [
@@ -556,8 +565,8 @@ const ARROW_HEAD =
 /** The rules of every page: the colours by their names and the classes. */
 export function style(look: Look): string {
   const { type, line } = look;
-  const { palette, grounds } = colours(look);
-  const variables = [...palette, ...grounds].map(([name, value]) => `${name}: ${value};`);
+  const all = Object.values(colours(look)).flat();
+  const variables = all.map(([name, value]) => `${name}: ${value};`);
   const board = `background: var(--paper); border: ${px(line.panel)} solid var(--ink); border-radius: ${px(look.radius)};`;
   // An attribute loses to any rule. So a line drawn in a colour and width of its own is left alone.
   const without = (attribute: string) => `:where(:not([${attribute}], [${attribute}] *))`;

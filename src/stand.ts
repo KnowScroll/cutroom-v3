@@ -53,6 +53,8 @@ export const figuresShape = z.object({
   hand: z.tuple([z.number(), z.number()]),
   /** As much of a face may lie behind others: only edges that touch. */
   hidden: z.number(),
+  /** How wide the head of a person is drawn, as a part of its box: 190 of 500 in the owner's reels. */
+  head: z.number(),
   sizes: z.object({ tall: sizeShape, middle: sizeShape, small: sizeShape, number: sizeShape }),
 });
 

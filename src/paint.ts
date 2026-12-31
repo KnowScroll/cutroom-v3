@@ -41,6 +41,10 @@ const CLEAR = /\b(?:clear|colou?rless|transparent|translucent|see-through)\b(?!-
 /** Where the words that name a thing end and those of its details begin. */
 const DETAIL = /[,;:.]|\b(?:with|under|in|on|at|by|behind|and|who|that|whose|\w+ing)\b/i;
 const lightOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const apart = (a: string, b: string) => {
+  const of = lightOf(b);
+  return Math.hypot(...lightOf(a).map((one, i) => one - (of[i] ?? 0)));
+};
 
 /** The colour that a look names, as the look file has it: "hero" or "hero-light". */
 function namedIn(says: string, { palette, tones, drawing }: Look): string | undefined {
@@ -53,13 +57,24 @@ function namedIn(says: string, { palette, tones, drawing }: Look): string | unde
       ...{ name: `${name}-${tone}`, hex: is, more: drawing.tone },
     })),
   ]);
-  const off = ({ hex, more }: (typeof all)[number]) => {
-    const has = lightOf(hex);
-    return more + Math.hypot(...lightOf(meant).map((one, i) => one - (has[i] ?? 0)));
-  };
+  const off = ({ hex, more }: (typeof all)[number]) => more + apart(meant, hex);
   const [nearest] = all.toSorted((a, b) => off(a) - off(b));
   if (!nearest || !shade) return nearest?.name;
   return toned(nearest.name, /dark|deep/i.test(shade) ? 'dark' : 'light', { tones });
+}
+
+/**
+ * An svg with the names of the look in place of typed colours: the nearest where it has no such one,
+ * as for a third tone of a skin. What can be seen through has four or eight digits, and stays.
+ */
+export function inNames(svg: string, look: Look): string {
+  const all = Object.values(coloursIn(look)).flat();
+  return svg.replace(/#(?:[\da-f]{6}|[\da-f]{3})\b/gi, (typed) => {
+    const hex = typed.length < 7 ? typed.replace(/\w/g, '$&$&') : typed;
+    const off = ([, is]: [string, string]) => apart(hex, is);
+    const [nearest] = all.toSorted((a, b) => off(a) - off(b));
+    return nearest ? `var(${nearest[0]})` : typed;
+  });
 }
 
 /**
@@ -68,8 +83,7 @@ function namedIn(says: string, { palette, tones, drawing }: Look): string | unde
  */
 export function nearestTo(written: string, look: Look): string | undefined {
   const [, name, word] = /^\s*(?:var\(--([\w-]+)\)|([a-z]+))\s*$/i.exec(written) ?? [];
-  const { palette, grounds } = coloursIn(look);
-  const names = [...palette, ...grounds].map(([one]) => one.slice(2));
+  const names = Object.values(coloursIn(look)).flatMap((all) => all.map(([one]) => one.slice(2)));
   const parts = name?.split('-') ?? [];
   const starts = parts.map((_, i) => parts.slice(0, parts.length - i).join('-'));
   const [own] = starts.flatMap(
@@ -157,15 +171,17 @@ function paintedIn(svg: string) {
  */
 export function inOwnColours(before: string, after: string, notes: string[], look: Look) {
   const [said, back] = [notes.join(' '), new Map<string, string>()];
-  const { palette, grounds } = coloursIn(look);
-  const hexes = new Map([...palette, ...grounds]);
+  const hexes = new Map(Object.values(coloursIn(look)).flat());
   const words = said.toLowerCase().match(/[a-z]+/g) ?? [];
+  // No colour word means a tone of skin or hair, so a note on either asks for any of them.
+  const ofPeople = /\b(?:skin|hair)\b/i.test(said) ? coloursIn(look).people : [];
   const asked = words.flatMap((word) => MEANT.get(word) ?? []).map(onWheel);
   const isAsked = (name: string) => {
     const is = onWheel(hexes.get(`--${name}`) ?? '');
     const isNear = (one: number) => Math.abs(((one - is + 540) % 360) - 180) < 45;
     return (
       said.includes(`--${name}`) ||
+      ofPeople.some(([one]) => one === `--${name}`) ||
       asked.some((one) => (Number.isNaN(one) ? Number.isNaN(is) : isNear(one)))
     );
   };
