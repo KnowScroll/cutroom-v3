@@ -203,7 +203,8 @@ export function stillsOf(plan: Plan, look: Look): Stand[][][] {
       const { scene, all } = moment;
       const nearer = near && isAlike(near.moment, moment) ? near : undefined;
       const [isNear, spot = '', at = ''] = [nearer?.id === id, spotOf(moment, id), all[id]?.at];
-      const holder = spot === '' && at in all ? add(moment, at) : undefined;
+      // Only who stands somewhere holds something: so this ends, whoever is at whom.
+      const holder = spot === '' && spotOf(moment, at) ? add(moment, at) : undefined;
       const isBehind = BEHIND.test(spot);
       const back = isNear || HIGH.test(spot) ? 0 : (nearer?.back ?? 0) + Number(isBehind);
       const key = [id, at, holder?.key, isNear, back].join(' ');

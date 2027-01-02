@@ -6,6 +6,7 @@ import { after, test } from 'node:test';
 import { plainActs, scriptOf, timed } from '../src/acts.ts';
 import { DEFAULTS } from '../src/config.ts';
 import { createRun, type RunLog } from '../src/job.ts';
+import { led, settled } from '../src/mend.ts';
 import { createModel } from '../src/model.ts';
 import { actsFindings, joinPage, readLook, saveScene, type Drawing } from '../src/page.ts';
 import { readTweens } from '../src/refusals.ts';
@@ -91,6 +92,24 @@ const WRONG: [Changes, RegExp][] = [
 void test('the plan a writer is shown passes the checks, and each kind of fault in one is named', () => {
   assert.equal(wrongIn({}), '');
   for (const [changes, named] of WRONG) assert.match(wrongIn(changes), named);
+});
+
+void test('a thing and a spot of one name, and two who hold each other, are read to the end', () => {
+  const act = (id: string) => [{ do: 'act' as const, what: [id], how: 'x', reads: 'x' }];
+  const text = JSON.stringify(plan());
+  // Each spot of the kitchen has the name of the one who stands there.
+  const clash = text.replaceAll('"stool"', '"boy"').replaceAll('"table"', '"dough"');
+  const read = settled(JSON.parse(clash) as Plan, facts, look.drawing.moods);
+  assert.deepEqual(stillsOf(read, look), stillsOf(plan(), look));
+  assert.match(read.notes.join('\n'), /"dough" is one of the cast and a spot/);
+  const { steps } = led(read, 4, act('boy'));
+  const scenes = read.scenes.with(4, { ...read.scenes[4], steps } as Plan['scenes'][number]);
+  assert.deepEqual(planFaults({ ...read, scenes }, facts), []);
+
+  const held = { 'scenes.1.last.sugar': { at: 'bubble' }, 'scenes.1.last.bubble': { at: 'sugar' } };
+  assert.match(wrongIn(held), /"sugar" is at "bubble" in "last": that is no spot of/);
+  assert.ok(led(plan(held), 1, act('sugar')).steps.length > 0);
+  assert.ok(stillsOf(plan(held), look).length > 0);
 });
 
 const ARRANGED: [Record<string, 'tall' | 'middle' | 'small'>, Record<string, string>][] = [

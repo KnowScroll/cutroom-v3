@@ -30,7 +30,7 @@ import {
   says,
   type Script,
 } from './script.ts';
-import { led, settled } from './mend.ts';
+import { led, settled, withOwnSpots } from './mend.ts';
 import { LIGHTS, lightShape, withLights } from './light.ts';
 import {
   linesFor,
@@ -98,10 +98,12 @@ const claimsShape = z.object({
   ),
 });
 /** A line of the words, with its one stressed word between stars. */
-const line = text.transform((said) => {
-  const strong = /\*([^\s*]+)\*/.exec(said)?.[1];
-  return { text: said.replaceAll('*', ''), ...(strong && { strong }) };
-});
+const line = text
+  .transform((said) => {
+    const strong = /\*([^\s*]+)\*/.exec(said)?.[1];
+    return { text: said.replaceAll('*', ''), ...(strong && { strong }) };
+  })
+  .refine((one) => one.text.trim() !== '', 'a line has no words');
 type Line = z.infer<typeof line>;
 /** Each version has its lines by the names of their scenes, so none is of no scene. */
 const wordsShape = z.object({ versions: z.array(z.record(z.string(), line)).min(1) });
@@ -166,7 +168,8 @@ const taleShape = z
       )
       .min(2),
   })
-  .transform((tale) => {
+  .transform((read) => {
+    const { plan: tale } = withOwnSpots(read);
     let end = 0;
     const scenes = withLights(tale.scenes).map((scene, i) => {
       const start = end;

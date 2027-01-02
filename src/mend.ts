@@ -7,9 +7,61 @@ import { memberOf, namesOf, startsOf } from './stand.ts';
 import { stepFaults } from './tale-check.ts';
 import type { Plan, Standings } from './tale.ts';
 
+const asSpot = (name: string) => `${name}-spot`;
+/**
+ * The plan with another name for each spot that has the name of somebody in the cast, so that an
+ * `at` says one thing. What is small is in the hands of the one with that name, if he is there then;
+ * all others are at the spot.
+ */
+export function withOwnSpots<T extends Plan>(plan: T): { plan: T; notes: string[] } {
+  const names = plan.cast.flatMap(namesOf);
+  const spots = plan.places.flatMap((place) => Object.keys(place.spots));
+  const others = new Map<string, string>();
+  for (const one of spots.filter((spot) => names.includes(spot))) {
+    let other = asSpot(one);
+    while (names.includes(other) || spots.includes(other)) other = asSpot(other);
+    others.set(one, other);
+  }
+  if (others.size === 0) return { plan, notes: [] };
+  const starts = startsOf(plan.scenes);
+  const scenes = plan.scenes.map((scene, i) => {
+    const has = plan.places.find(({ id }) => id === scene.in)?.spots ?? {};
+    const atOf = (id: string, at: string, all: Standings) => {
+      const isHeld = id !== at && at in all && memberOf(plan, id)?.size === 'small';
+      return (at in has && !isHeld && others.get(at)) || at;
+    };
+    const moved = (all: Standings): Standings =>
+      Object.fromEntries(
+        Object.entries(all).map(([id, one]) => [id, { ...one, at: atOf(id, one.at, all) }]),
+      );
+    const all = { ...starts[i], ...scene.last };
+    const steps = scene.steps?.map((step) =>
+      step.do === 'come' || step.do === 'go'
+        ? { ...step, at: atOf(step.what[0] ?? '', step.at, all) }
+        : step,
+    );
+    return {
+      ...scene,
+      ...{ last: moved(scene.last), ...(scene.first && { first: moved(scene.first) }) },
+      ...(steps && { steps }),
+    };
+  });
+  const places = plan.places.map((place) => ({
+    ...place,
+    spots: Object.fromEntries(
+      Object.entries(place.spots).map(([spot, is]) => [others.get(spot) ?? spot, is]),
+    ),
+  }));
+  const notes = Array.from(
+    others,
+    ([one, other]) => `"${one}" is one of the cast and a spot, so the spot is called "${other}"`,
+  );
+  return { plan: { ...plan, places, scenes }, notes };
+}
+
 /** The plan with what follows from its own form, and a line for each thing that was changed. */
-export function settled(plan: Plan, facts: string[], mostMoods: number) {
-  const notes: string[] = [];
+export function settled(read: Plan, facts: string[], mostMoods: number) {
+  const { plan, notes } = withOwnSpots(read);
   const scenes = plan.scenes.map((scene, i, all) => {
     const say = (what: string) => notes.push(`s${String(i + 1)}: ${what}`);
     const now = { ...scene };
@@ -46,12 +98,22 @@ export function settled(plan: Plan, facts: string[], mostMoods: number) {
  * mood or a light that no step touches changes. Where they then still do not lead to the end, they
  * are as they were written.
  */
-export function led(plan: Plan, i: number, written: Act[]): { steps: Act[]; notes: string[] } {
+export function led(plan: Plan, i: number, said: Act[]): { steps: Act[]; notes: string[] } {
   const [scene, start = {}] = [plan.scenes[i], startsOf(plan.scenes)[i]];
-  if (!scene) return { steps: written, notes: [] };
+  if (!scene) return { steps: said, notes: [] };
   const { last, happens: reads } = scene;
+  const spots = plan.places.find(({ id }) => id === scene.in)?.spots ?? {};
   const notes: string[] = [];
-  const said = (step: Act) =>
+  // A spot that got another name may still be called by the old one. Whoever else is at that name
+  // may be in a hand.
+  const written = said.map((step) => {
+    if (step.do !== 'come' && step.do !== 'go') return step;
+    const at = asSpot(step.at);
+    if (!(at in spots) || step.what.some((id) => id !== step.at)) return step;
+    notes.push(`${named(step.what)} cannot hold itself, so its "${step.do}" is to "${at}"`);
+    return { ...step, at };
+  });
+  const told = (step: Act) =>
     [
       `"${step.do}"${whoIn(step).length > 0 ? ` of ${named(whoIn(step))}` : ''}`,
       ...('at' in step ? [`to "${step.at}"`] : []),
@@ -72,13 +134,14 @@ export function led(plan: Plan, i: number, written: Act[]): { steps: Act[]; note
     const others = Object.keys(memberOf(plan, id)?.moods ?? {}).filter((one) => one !== next.mood);
     return others.length === 1 ? others[0] : undefined;
   }
-  function bring(id: string, k: number): void {
+  function bring(id: string, k: number, isHolder = false): void {
     const { at } = last[id] ?? {};
     if (!at || id in all) return;
-    bring(at, k);
+    // Nobody holds him who holds something.
+    if (!isHolder) bring(at, k, true);
     const [mood, when] = [moodOf(id, written.slice(k)), written[k]?.when];
     put({ do: 'come', what: [id], at, reads, ...(mood && { mood }), ...(when && { when }) });
-    notes.push(`added ${said(steps.at(-1) ?? { do: 'pull', reads })}`);
+    notes.push(`added ${told(steps.at(-1) ?? { do: 'pull', reads })}`);
   }
   const isAlready = (id: string, { at, mood }: { at: string; mood?: string | null | undefined }) =>
     all[id]?.at === at && (!mood || all[id].mood === mood);
@@ -95,7 +158,7 @@ export function led(plan: Plan, i: number, written: Act[]): { steps: Act[]; note
     const [mood, ...others] = new Set(what.map((id) => moodOf(id, written.slice(k + 1))));
     if (step.do === 'come' && !step.mood && mood && others.length === 0) {
       put({ ...step, mood });
-      notes.push(`${said(step)} is "${mood}"`);
+      notes.push(`${told(step)} is "${mood}"`);
     } else if (step.do === 'go' && what.every((id) => isAlready(id, step))) {
       const { at, reads: how, when } = step;
       put({ do: 'act', what, how, reads: how, ...(when && { when }) });
@@ -125,8 +188,8 @@ export function led(plan: Plan, i: number, written: Act[]): { steps: Act[]; note
     let at = isAside ? 1 : own < 0 ? steps.length : own + 1;
     while (steps[at]?.when === 'with') at += 1;
     steps.splice(at, 0, isAside ? { ...step, when: 'with' } : step);
-    notes.push(`added ${said(step)}`);
+    notes.push(`added ${told(step)}`);
   }
   const isWhole = stepFaults(plan, { ...scene, steps }, start).length === 0;
-  return isWhole ? { steps, notes } : { steps: written, notes: [] };
+  return isWhole ? { steps, notes } : { steps: said, notes: [] };
 }

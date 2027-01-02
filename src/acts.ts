@@ -15,7 +15,9 @@ export const text = z.string().min(1);
 export const name = z
   .string()
   .transform((said) => said.trim().replace(/\s+/g, '-'))
-  .pipe(z.string().regex(/^[a-z][\w-]*$/i, 'use letters, digits and "-", a letter first'));
+  .pipe(z.string().regex(/^[a-z][\w-]*$/i, 'use letters, digits and "-", a letter first'))
+  // Such as "constructor": every object of the language has it, so he would always be there.
+  .refine((said) => !(said in {}), 'it may not be this word: take another name');
 
 const seen = {
   /** What the viewer sees and understands from it. */
