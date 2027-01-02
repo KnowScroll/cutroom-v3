@@ -132,7 +132,9 @@ export const takeStills = (
 
 /** The words of a scene, what it is to show and what it is about. */
 export function aboutOf({ id, in: place, says, text, main }: ScriptScene, script: Script): string {
-  const sentence = sentenceOf(script.explanation, says) ?? 'It only asks the question.';
+  const sentence =
+    sentenceOf(script.explanation, says) ??
+    (id === script.scenes[0]?.id ? 'It only asks the question.' : 'It has no sentence of its own.');
   return `${id}${place ? `, in "${place}"` : ''}, "${text}". ${sentence}\nIt is about: ${main.join(', ')}.`;
 }
 

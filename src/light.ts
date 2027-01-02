@@ -6,10 +6,11 @@ import type { Look } from './page.ts';
 import type { ScriptScene } from './script.ts';
 
 /** The first is the light that a place is drawn in. */
-export const LIGHTS = ['own', 'evening', 'night', 'hot', 'cold'] as const;
+const LIGHTS = ['own', 'evening', 'night', 'hot', 'cold'] as const;
 export const light = z.enum(LIGHTS);
 export type Light = z.infer<typeof light>;
-const tint = z.object({ colour: z.string(), opacity: z.number() });
+/** `called` is its colour in plain words, for whoever writes the plan. */
+const tint = z.object({ colour: z.string(), opacity: z.number(), called: z.string() });
 export const lightsShape = z.object({ evening: tint, night: tint, hot: tint, cold: tint });
 
 /** At both ends of a scene; what is left out is as it was. */

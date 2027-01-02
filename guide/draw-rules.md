@@ -1,4 +1,4 @@
-Flat solid fills, 3 to 5 tones per object, light from the upper left, a {{outline}} px outline {{ink}} on characters and objects, rounded joins, soft round shapes, big expressive faces. No gradients, filters, text, scripts, clip paths, masks, animation or external links. Transparent background. Colours: {{colours}}.
+Flat solid fills, 3 to 5 tones per object, light from the upper left, a {{outline}} px outline {{ink}} on characters and objects, none on light itself or on what is hardly wider than the outline, rounded joins, soft round shapes, big expressive faces. No gradients, filters, text, scripts, clip paths, masks, animation or external links. Transparent background. Colours: {{colours}}.
 
 Clear silhouette, overlapping parts, nothing floating: eyes, brows and mouth lie INSIDE the face, the head sits on the neck, arms start at the shoulders, hands end the arms, legs reach down into the shoes, and these stand on the bottom edge. Use round numbers and check each shape's position against the shape under it.
 

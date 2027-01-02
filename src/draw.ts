@@ -32,6 +32,7 @@ import {
   drawingFindings,
   listed,
   looseJoints,
+  outlined,
   seenLines,
   withoutGround,
   withoutStray,
@@ -135,6 +136,11 @@ export function named({ id, svg, joints = {}, moods, ...rest }: Drawing, to: str
 /** The numbers of a file; (0, 0) is its top left. */
 const viewBox = ({ size }: Subject) => `0 0 ${size.map((one) => show(one)).join(' ')}`;
 
+/**
+ * Of what one sees of a thing: with more outline than this its colours are gone. In the saved runs the
+ * drawings that are right have up to 0.53, and those that became dark blocks 0.67 and more.
+ */
+const MOST_OUTLINE = 0.6;
 /** A mood and how far a part is turned in it. */
 const TURN = /([a-z][\w-]*)[\s:]+([-+]?\d+(?:\.\d+)?)(?:deg|°)?/gi;
 const SHAPES = /^(?:g|path|circle|ellipse|rect|line|polygon|polyline)$/;
@@ -315,7 +321,6 @@ function read(file: File, subject: Subject, look: Look, isLast = false): Attempt
   const { view, enlarged, empty } = viewOf([left, top, right - left, bottom - top], size);
   const filled = `${id}: it is drawn over ${over}, and its viewBox is ${viewBox(subject)}: fill that from edge to edge and no more`;
   const isFilled = enlarged <= may.enlarge && enlarged >= 1 / may.enlarge;
-  if (!isFilled && !isLast) return { faults: [filled] };
   const canTurn = ({ part }: { part: string }) => {
     const tag = tags.find((one) => attribute(one, 'id') === part);
     const isFree = tag && chain(tag).every((one) => attribute(one, 'transform') === undefined);
@@ -373,6 +378,14 @@ function read(file: File, subject: Subject, look: Look, isLast = false): Attempt
   if (groups) drawn.moods = Object.fromEntries(moods);
   const drawing = inMood(drawn, asked[0]);
   const inEach = asked.length > 1 ? asked.map((mood) => inMood(drawing, mood)) : [drawing];
+  const dark = Math.max(...inEach.map((one) => outlined(one.svg)));
+  const hidden =
+    dark > MOST_OUTLINE
+      ? [
+          `${id}: its outline, var(--ink), covers ${show(100 * dark, 0)}% of it, so its colours are not seen: take it off what is light itself or hardly wider than the outline, and make what keeps one larger`,
+        ]
+      : [];
+  if (!isFilled && !isLast) return { faults: [filled, ...hidden] };
   const loose = inEach.flatMap((one) => looseJoints(one, may.joint * longer));
   // Nobody says of a thing in a diagram that it is a person, but the rules give only those a head.
   const isFigure = subject.isFigure || ids.includes(`${id}-head`);
@@ -381,6 +394,7 @@ function read(file: File, subject: Subject, look: Look, isLast = false): Attempt
     faults: [
       ...(!isFilled || (empty > may.gap * longer && !isFigure) ? [filled] : []),
       ...(span < may.eyes ? [tiny] : []),
+      ...hidden,
       ...faults,
       ...keptInside(drawing, subject, look).faults,
       ...new Set(loose),

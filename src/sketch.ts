@@ -347,7 +347,9 @@ function htmlOf(
           ]
         : [],
     );
-    const sentence = sentenceOf(script.explanation, scene.says) ?? 'It only asks the question.';
+    const sentence =
+      sentenceOf(script.explanation, scene.says) ??
+      (i === 0 ? 'It only asks the question.' : 'It has no sentence of its own.');
     return `<section>
 <h2>Scene ${String(i + 1)}, ${show(scene.duration)} seconds</h2>
 <p>${plain(sentence)}</p>

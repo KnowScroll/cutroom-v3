@@ -128,7 +128,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S63a | Banned: dark void, neon, HUD, KPI cards, three cards, docked logo | spec:54,60-62 | TAKEN | MEDIUM |  | done |
 | S63b | Banned: glow, bloom, particles, gradients, glass | spec:55-56 | IN NAME ONLY | LOW | the old reason, that code refuses them, is not true | open |
 | S64 | Banned: cream ground, pill chips, everything centred | spec:57-58 | IN NAME ONLY | MEDIUM | our page draws all three; the owner liked run 17 | #53 |
-| S65 | A look is the rules of one medium: its parts and what each may carry | spec:66-74, look:47 | STARTED | HIGH | one medium for every film, flat fills with an ink outline, in the rules of every drawing (`guide/draw-rules.md`). The line on a medium of each film's own is out (#96): it said "no outlines" for figures too, and the drawings asked for without it were better; choosing a look is not a step of ours | #53 |
+| S65 | A look is the rules of one medium: its parts and what each may carry | spec:66-74, look:47 | STARTED | HIGH | one medium for every film, flat fills with an ink outline, in the rules of every drawing (`guide/draw-rules.md`); light itself and what is hardly wider than the outline have none (#101). The line on a medium of each film's own is out (#96): it said "no outlines" for figures too, and the drawings asked for without it were better; choosing a look is not a step of ours | #53 |
 | S66 | Motion comes from the medium: ink is printed, paper cut, chalk drawn | spec:76 | LEFT OUT | HIGH | same | #53 |
 
 ## Look and presets

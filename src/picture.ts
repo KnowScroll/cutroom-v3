@@ -292,11 +292,13 @@ function drawnAgain(own: Reader, stage: Reader): string[] {
   });
 }
 
-/** Points all over the frame, none on its edge. */
-const ALL_OVER: Line = Array.from({ length: 21 * 12 }, (_, i) => [
-  ((i % 12) + 0.5) * (FRAME.width / 12),
-  (Math.floor(i / 12) + 0.5) * (FRAME.height / 21),
-]);
+/** Points all over a box, none on its edge. */
+const allOver = ([left, top, right, bottom]: Bounds, across: number, down: number): Line =>
+  Array.from({ length: across * down }, (_, i) => [
+    left + ((i % across) + 0.5) * ((right - left) / across),
+    top + (Math.floor(i / across) + 0.5) * ((bottom - top) / down),
+  ]);
+const ALL_OVER = allOver([0, 0, FRAME.width, FRAME.height], 12, 21);
 const WHOLE: Line = [
   [0, 0],
   [FRAME.width, 0],
@@ -770,6 +772,27 @@ export function looseJoints({ id: name, svg, joints = {} }: Drawing, most: numbe
           `${name}: "${id}" has nothing else at its joint, ${at}: the joint is where it lies on the next part, and it may not hang in the air`,
         ];
   });
+}
+
+/** Of what one sees of a drawing the part that is the outline of its shapes, not their colours. */
+export function outlined(svg: string): number {
+  const painted = seenShapes(svg).painted.map(({ fill, lines = [], ...one }) => {
+    // A shape without a `fill` has a black one, and a line has nothing to fill.
+    const isFilled = lines.some((line) => line.length > 2);
+    return { ...one, lines, fill: isFilled ? fill : 'none' };
+  });
+  const isLine = (point: Point, { lines, stroke, width }: (typeof painted)[number]) =>
+    stroke !== 'none' && distance(point, lines) <= width / 2;
+  const box = boundsOf(painted.flatMap(({ lines }) => lines)) ?? [0, 0, 0, 0];
+  const seen = allOver(box, 30, 30).flatMap((point) => {
+    const top = painted.findLast(
+      (one) => isLine(point, one) || (one.fill !== 'none' && inside(point, one.lines)),
+    );
+    // A line without a fill is what it shows, and so is ink around ink.
+    const isInk = top?.stroke === 'var(--ink)' && !['none', top.stroke].includes(top.fill);
+    return top ? [isInk && isLine(point, top)] : [];
+  });
+  return seen.filter(Boolean).length / Math.max(1, seen.length);
 }
 
 /** Lines of a stage that nobody can see. */

@@ -367,6 +367,11 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
     { do: 'act', what: 'bubble', how: 'swells', reads: 'x' },
   ];
   const others = [{ do: 'act', what: 'bubble', how: 'floats', reads: 'x' }];
+  /** The fourth scene says a fact that comes before those of the second and the third. */
+  const late = {
+    ...{ 'scenes.1.says': ['gas'], 'scenes.2.says': ['stretch'] },
+    'scenes.3.says': ['yeast'],
+  };
   const answers = new Map<string, unknown[]>([
     ['You find the story', [idea, idea, { facts: better, storyline: idea.storylines[0] }]],
     ['You check the logic', [shown('logic')]],
@@ -376,8 +381,8 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
       [
         changed(cast, { 'scenes.1.in': 'cellar' }),
         // It can be used, and breaks a scene: the question says a fact already.
-        changed(cast, { 'scenes.0.says': ['yeast'] }),
-        changed(cast, { 'scenes.1.way.to': 'oven' }),
+        changed(cast, { ...late, 'scenes.0.says': ['yeast'] }),
+        changed(cast, { ...late, 'scenes.1.way.to': 'oven' }),
       ],
     ],
     [
@@ -457,6 +462,16 @@ void test('a story is found, checked, mended, cast and worded in calls of their 
   );
   const long = script.scenes.reduce((sum, { duration }) => sum + duration, 0);
   assert.equal(Math.round(1000 * long), 20_000);
+  const asked = JSON.parse(requests.find((one) => one.includes('You write the words')) ?? '') as {
+    messages: { content: string }[];
+  };
+  const { scenes: worded } = JSON.parse(asked.messages[0]?.content.slice(9) ?? '') as {
+    scenes: Record<string, { says?: string }>;
+  };
+  assert.deepEqual(
+    Object.values(worded).map(({ says }) => says),
+    ['the question', `${mended[0] ?? ''} ${mended[1] ?? ''}`, mended[2], undefined, mended[3]],
+  );
   const mend = requests.find((one) => one.includes('Someone else has checked')) ?? '';
   assert.match(mend, /let what they eat turn into the gas/);
   assert.match(mend, /Beat 2: show the hunger/);

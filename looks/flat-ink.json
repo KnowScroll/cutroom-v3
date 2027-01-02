@@ -15,7 +15,16 @@
     "other": "teal",
     "strong": "red",
     "ink": "ink",
-    "paper": "cream"
+    "paper": "cream",
+    "open": "cream and orange with green",
+    "room": "cream and pink",
+    "metal": "grey",
+    "low": "lilac",
+    "cold": "pale green",
+    "solid": "orange",
+    "warm": "pink",
+    "plain": "beige",
+    "high": "light blue"
   },
   "people": {
     "skin": {
@@ -48,7 +57,8 @@
     "cold": ["#d3e6da", "#a9cbb4"],
     "solid": ["#f58a63", "#c94f36"],
     "warm": ["#fbc5ba", "#e58a86"],
-    "plain": ["#f3ead6"]
+    "plain": ["#f3ead6"],
+    "high": ["#dcebfa", "#b7d5f2", "#8db9e8"]
   },
   "type": {
     "family": "Nunito",
@@ -57,10 +67,10 @@
     "formula": { "size": 64, "weight": 900 }
   },
   "lights": {
-    "evening": { "colour": "#e0702c", "opacity": 0.35 },
-    "night": { "colour": "#1d1a4a", "opacity": 0.6 },
-    "hot": { "colour": "#c8321f", "opacity": 0.45 },
-    "cold": { "colour": "#5b7cf0", "opacity": 0.4 }
+    "evening": { "colour": "#e0702c", "opacity": 0.35, "called": "orange" },
+    "night": { "colour": "#1d1a4a", "opacity": 0.6, "called": "dark blue" },
+    "hot": { "colour": "#c8321f", "opacity": 0.45, "called": "red" },
+    "cold": { "colour": "#5b7cf0", "opacity": 0.4, "called": "blue" }
   },
   "number": { "size": 0.76, "below": 0.24, "gap": 0.16, "rim": 0.04 },
   "line": { "outline": 7, "arrow": 8, "thick": 14, "panel": 5, "fine": 5, "background": 4 },

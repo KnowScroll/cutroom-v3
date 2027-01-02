@@ -30,8 +30,8 @@ import {
   says,
   type Script,
 } from './script.ts';
-import { led, settled, withOwnSpots } from './mend.ts';
-import { LIGHTS, lightShape, withLights } from './light.ts';
+import { led, settled, withOrder, withOwnSpots } from './mend.ts';
+import { lightShape, withLights } from './light.ts';
 import {
   linesFor,
   named,
@@ -203,6 +203,12 @@ export function limitsFor({ seconds, reel }: Pick<Asked, 'seconds' | 'reel'>): L
   return { ...reel.story, fewest, most };
 }
 
+/** The grounds that a place can have, for whoever invents one. */
+const groundsTold = ({ grounds, called }: Look) =>
+  Object.keys(grounds)
+    .map((name) => called[name] ?? name)
+    .join(', ');
+
 const json = (value: unknown) => JSON.stringify(value, null, 1);
 
 /** What a check or a mend says; without an answer the story goes on, and its page says so. */
@@ -280,6 +286,7 @@ async function findStory(options: Asked) {
       : [];
   const system = guide('idea', {
     ...{ seconds, sentences, ideas, storylines, mostCast, mostPlaces },
+    grounds: groundsTold(options.look),
     kinds: kind === 'figures' ? ' This time all of them are `figures`.' : '',
   });
   const ask = { role: 'user' as const, content: `Brief: ${brief}` };
@@ -519,7 +526,10 @@ export async function makeStory(
         system: guide('cast', {
           ...{ seconds, fewest: limits.fewest, most: limits.most, cuts: percent(CUTS) },
           ...{ mostCast: story.mostCast, mostPlaces: story.mostPlaces },
-          ...{ mostMoods: look.drawing.moods, lights: LIGHTS.slice(1).join(', ') },
+          ...{ mostMoods: look.drawing.moods, grounds: groundsTold(look) },
+          lights: Object.entries(look.lights)
+            .map(([name, { called }]) => `\`${name}\` (${called})`)
+            .join(', '),
           ...{ mostOnGround: story.mostOnGround, ways: story.ways.join(', ') },
           fewestWays: Math.min(FEWEST_WAYS, story.ways.length),
           mostWays: Math.min(MOST_WAYS, story.ways.length),
@@ -553,8 +563,9 @@ export async function makeStory(
   const best = plans.find(({ letter }) => letter === castTaken.taken.get('plan')?.letter);
   if (!best) throw new Error('a question for versions gives one that can be used, or fails');
   const { notes: completed, ...asked } = await repaired(run, 'plan', best);
-  const { plan, notes } = withWays(asked, story.ways);
-  for (const note of [...completed, ...notes]) run.addNote(note);
+  const { plan: entered, notes } = withWays(asked, story.ways);
+  const { plan, notes: late } = withOrder(entered);
+  for (const note of [...completed, ...notes, ...late]) run.addNote(note);
 
   let { scenes } = plan;
   const starts = startsOf(scenes);

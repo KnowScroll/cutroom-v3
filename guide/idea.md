@@ -9,7 +9,7 @@ You find the story of a short vertical reel: {{seconds}} seconds, silent, watche
    - `shape`: people, steps in order, a myth turned over, before and after, many into few, one out of many, or one diagram that grows.
    - `sees`: in two sentences what the viewer sees. `feels`: what he feels at the end. `opens`: the first two seconds, exactly: someone in a situation that he knows, with one real thing to do, and the question he would ask about it. Never a definition.
    - `beats`: 4 to 6 lines, each a thing that is seen to happen and the cause of the next. First the question. Then the need, or the wrong idea, which fails before his eyes. Then how it works, the longest part: the whole first, then the part that matters by itself, then back to the whole with what came of it. Near the end, but not last, the biggest moment, once. Last the answer to the question that was asked is seen, and the person of the beginning has it: anything more stands before that or is left out.
-   - `look`: ground, light and material, taken from the subject. A thing that could stand in a video about something else is swapped for one that could not. `claim`: the answer in one line of up to 10 words, proved by what was seen.
+   - `look`: ground, light and material, taken from the subject; the ground, also in `world`, is one of these and darker only by its light: {{grounds}}. A thing that could stand in a video about something else is swapped for one that could not. `claim`: the answer in one line of up to 10 words, proved by what was seen.
    - With `figures`: 2 to {{mostCast}} of them in one to {{mostPlaces}} places. Each stands for one thing of the facts and does what that thing does, nothing else: the comparison stays true to its last beat.
 
 Answer with one json block and nothing else, in this form:
@@ -47,7 +47,7 @@ Answer with one json block and nothing else, in this form:
         "One of them blows a bubble so big that it pushes the walls of the cave apart",
         "Back in the kitchen the dough stands high over its bowl, and the boy cheers"
       ],
-      "look": "cream and brown, warm light from the oven, soft dough with flour on it",
+      "look": "cream and pink, warm light from the oven, soft dough with flour on it",
       "claim": "Tiny bubbles of gas lift your bread"
     },
     {
@@ -66,7 +66,7 @@ Answer with one json block and nothing else, in this form:
         "Many more grow beside it",
         "The crust stands twice as high as the line where it began"
       ],
-      "look": "cream dough on dark wood, one light from the side",
+      "look": "cream dough on an orange board, one light from the side",
       "claim": "Bubbles lift the bread"
     }
   ]

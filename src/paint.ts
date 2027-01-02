@@ -190,7 +190,10 @@ export function inOwnColours(before: string, after: string, notes: string[], loo
   const left = new Set<string>(after.match(PAINT));
   for (const colour of known) {
     const those = [...had].filter(([, { fill, stroke }]) => [fill, stroke].includes(colour));
-    if (left.has(colour) || new Set(those.map(([, { part }]) => part)).size < 2) continue;
+    // By its name a note speaks of the colour, and not of a part that has it.
+    const isNamed = said.includes(`var(--${colour})`);
+    if (isNamed || left.has(colour) || new Set(those.map(([, { part }]) => part)).size < 2)
+      continue;
     for (const [form, { fill }] of those) {
       const is = has.get(form)?.[fill === colour ? 'fill' : 'stroke'];
       const isNew = is && !known.has(is) && baseOf(is) !== baseOf(colour);

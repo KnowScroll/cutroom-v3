@@ -119,6 +119,17 @@ void test('one look takes the better try of each, and a broken one goes back onc
   assert.match(text, /file: thing\.svg/);
   assert.match(stage.things[0]?.svg ?? '', /id="thing-mended"/);
   assert.equal(returned.get('thing'), 1);
+
+  // Of bands no wider than their outline one sees the outline alone.
+  const band = (y: string) => `<path class="ink" fill="var(--paper)" d="M0 ${y}H600v9H0Z"/>`;
+  const dark = file(
+    'thing',
+    '600 600',
+    `<g transform="rotate(45 300 300)">${['290', '299', '308'].map(band).join('')}</g>`,
+  );
+  const bands = await draw(t, [dark, dark, thing('mended')]);
+  assert.match(bands.asked.at(-2)?.text ?? '', /^1\. thing: its outline, [^]* covers \d\d% of it/);
+  assert.match(bands.stage.things[0]?.svg ?? '', /id="thing-mended"/);
 });
 
 void test('a repaired drawing that is not the better one is not taken', async (t) => {

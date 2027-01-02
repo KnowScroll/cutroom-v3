@@ -59,6 +59,32 @@ export function withOwnSpots<T extends Plan>(plan: T): { plan: T; notes: string[
   return { plan: { ...plan, places, scenes }, notes };
 }
 
+/**
+ * The plan with the one fact that comes after a later one told by the first scene that tells a later
+ * one, where it has to be known: the words and the steps of a scene are written from its facts. With
+ * several of them the later one may be what is misplaced, so all stay with their pictures.
+ */
+export function withOrder<T extends Pick<Plan, 'scenes'>>(plan: T): { plan: T; notes: string[] } {
+  const late = plan.scenes.flatMap(({ says }, at) =>
+    says.flatMap((fact) => {
+      const home = plan.scenes.findIndex((scene) => scene.says.some((one) => one > fact));
+      return home < at && home >= 0 ? [{ fact, at, home }] : [];
+    }),
+  );
+  const [one] = late;
+  if (!one || late.length > 1) return { plan, notes: [] };
+  const { fact, at, home } = one;
+  const isTold = plan.scenes.slice(0, at).some(({ says }) => says.includes(fact));
+  // The first scene asks the question.
+  if (home === 0 || isTold) return { plan, notes: [] };
+  const scenes = plan.scenes.map((scene, i) => {
+    if (i === home) return { ...scene, says: [fact, ...scene.says].toSorted((a, b) => a - b) };
+    return i === at ? { ...scene, says: scene.says.filter((other) => other !== fact) } : scene;
+  });
+  const note = `fact ${String(fact)} is out of its order there, so it is told in s${String(home + 1)}`;
+  return { plan: { ...plan, scenes }, notes: [`s${String(at + 1)}: ${note}`] };
+}
+
 /** The plan with what follows from its own form, and a line for each thing that was changed. */
 export function settled(read: Plan, facts: string[], mostMoods: number) {
   const { plan, notes } = withOwnSpots(read);

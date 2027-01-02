@@ -62,7 +62,7 @@ const lookShape = z.object({
     ink: colour,
     paper: colour,
   }),
-  /** The colours of the palette in plain words, for whoever draws. */
+  /** The colours of the palette and the grounds in plain words, for whoever draws or plans. */
   called: z.record(z.string(), z.string()),
   /** Of people alone, each with its shade; "old" is the hair of an old one. */
   people: z.object({ skin: ofPeople, hair: ofPeople, old: ofPeople }),
