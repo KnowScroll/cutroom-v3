@@ -12,18 +12,18 @@ By verdict:
 
 | verdict | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| TAKEN | 181 | 92 | 75 | 14 | 0 |
+| TAKEN | 182 | 92 | 75 | 15 | 0 |
 | STARTED | 10 | 6 | 4 | 0 | 0 |
 | PLANNED | 6 | 1 | 4 | 1 | 0 |
 | IN NAME ONLY | 15 | 6 | 7 | 2 | 0 |
-| LEFT OUT | 95 | 8 | 25 | 31 | 31 |
+| LEFT OUT | 94 | 8 | 25 | 30 | 31 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
 By what happens now:
 
 | now | rows | HIGH | MEDIUM | LOW | does not apply |
 | - | - | - | - | - | - |
-| done | 181 | 92 | 75 | 14 | 0 |
+| done | 182 | 92 | 75 | 15 | 0 |
 | #37 | 6 | 1 | 4 | 1 | 0 |
 | #47 | 1 | 1 | 0 | 0 | 0 |
 | #50 | 20 | 6 | 13 | 1 | 0 |
@@ -32,7 +32,7 @@ By what happens now:
 | #56 | 2 | 1 | 1 | 0 | 0 |
 | later (plan) | 16 | 4 | 5 | 4 | 3 |
 | not for us | 43 | 1 | 7 | 7 | 28 |
-| open | 21 | 0 | 2 | 19 | 0 |
+| open | 20 | 0 | 2 | 18 | 0 |
 | all | 307 | 113 | 115 | 48 | 31 |
 
 ## Files
@@ -188,7 +188,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S102 | Up to six scenes in one context | film:10 | TAKEN | LOW | version B | done |
 | S103 | From a website, from a pull request | film:12-28 | LEFT OUT | does not apply |  | not for us: we start from a topic, not a site or code |
 | S104 | A real place on real imagery; camera from globe to street; credit line | film:37-41 | LEFT OUT | HIGH | none given, though D10 asks for it | #56 |
-| S105 | Kinetic type, 3 to 7 words | film:45, story:41 | LEFT OUT | LOW | none given | open |
+| S105 | Kinetic type, 3 to 7 words | film:45, story:41 | TAKEN | LOW | one text effect for a reel, or none (the owner, 2027-01-02), out of 14. The other 33 cannot be made by plain calls on the words of the page: they draw on a canvas (`particle-text-dissolve`, `colorama-wipe`, `wordmark-tiles`); change the letters or the words (`split-flap-board`, `caret-swap`, `kinetic-type-swap`, `line-swap`, `matrix-decode`, `morph-text`, `scramble-reveal`, `slot-machine-roll`, `strikethrough-replace`, `ticker-takeover`) or their type (`weight-wave`, `variable-axis-type`, `tracking-in`); need a mask, a blend or copies of the text (`shimmer-sweep`, `scan-band`, `rgb-glitch-text`, `caption-blend-difference`, `yt-prism-title`, `mk-emphasis-type`) or a second text (`vox-annotate`, `titlecard-calm`, `titlecard-lockup`, `logo-brand-close`); have to measure where words or letters lie (`kinetic-center-build`, `line-by-line-slide`, `hw-path-text`, `char-slam-explode`); turn in 3D (`perspective-marquee`); or end without the words at rest (`blur-out-up`, `extended-keyframe`) | done |
 | S106 | Draw a line without a dot at its end | film:47 | TAKEN | LOW |  | done |
 | S107 | Find a point in an image (`locate.mjs`) | film:48 | LEFT OUT | does not apply | no images yet | not for us: no images yet |
 | S108 | Real product UI, cursor, end card | launch:5-13,23-29,37 | LEFT OUT | does not apply | design §7: product advice | not for us: product and brand |

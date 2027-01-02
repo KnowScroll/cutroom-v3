@@ -1,4 +1,7 @@
-/** A small folder of pieces: one that is offered, and one with its words that cannot run. */
+/**
+ * A small folder of pieces: one that is offered, and two with its words, of which one cannot run and
+ * one is a text effect.
+ */
 export const pieces = [
   {
     name: 'card-line',
@@ -16,6 +19,15 @@ export const pieces = [
     tags: ['motion-primitive'],
     offered: true,
     source: '<svg></svg>\n',
+  },
+  {
+    name: 'per-word-rise',
+    type: 'component',
+    title: 'Per Word Rise',
+    description: 'A line draws itself, word by word.',
+    tags: ['motion-primitive', 'typography'],
+    offered: true,
+    source: '<i>words</i>\n',
   },
   {
     name: 'counts-up',

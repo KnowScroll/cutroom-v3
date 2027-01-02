@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ask, fenced, gaveUp, RefusedError, sentBack } from './ask.ts';
 import type { Piece } from './catalog.ts';
+import { effectFindings, effectTold, standFrom } from './effect.ts';
 import { followed } from './follow.ts';
 import { FRAME, show } from './frame.ts';
 import { guide } from './guide.ts';
@@ -16,6 +17,7 @@ import {
   renamed,
   saveScene,
   stagesOf,
+  wordsLine,
   type Look,
   type SceneCode,
   type Stage,
@@ -150,7 +152,7 @@ export function task(
   script: Script,
   look: Look,
   stage: Stage | undefined,
-  piece?: Piece,
+  pieces: Piece[] = [],
 ): string {
   const { scene } = states;
   const { id, start, duration, says, names, formula, main } = scene;
@@ -169,7 +171,11 @@ export function task(
     lightTold(scene, look),
     `The scene, second by second:\n${timelineOf(states, look)}`,
     stage && recipesFor([states], look),
-    piece && `A ready-made piece to start from, "${piece.name}":\n${piece.source}`,
+    ...pieces.map((piece) =>
+      piece.on
+        ? effectTold(piece, piece.on, scene, standFrom(scene, script, look), look)
+        : `A ready-made piece to start from, "${piece.name}":\n${piece.source}`,
+    ),
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -226,7 +232,7 @@ export async function writeScene(options: {
   script: Script;
   look: Look;
   stage: Stage;
-  piece?: Piece | undefined;
+  pieces?: Piece[] | undefined;
   /** A still of it at its fullest, a JPEG in base64, for a model that reads pictures. */
   still?: string | undefined;
   /** Its answer, when a call for the whole reel gave it. */
@@ -235,10 +241,10 @@ export async function writeScene(options: {
   /** Its letter, when it is one of several that are asked for at once: then none goes back. */
   version?: string | undefined;
 }): Promise<SceneCode> {
-  const { model, run, states, script, look, stage, piece, still, first, fix, version } = options;
+  const { model, run, states, script, look, stage, pieces, still, first, fix, version } = options;
   const { scene } = states;
   const { id } = scene;
-  const asked = task(states, script, look, stage, piece);
+  const asked = task(states, script, look, stage, pieces);
   const messages: Message[] = [
     { role: 'user', content: still ? [text(asked), ...stillTold(id, still)] : asked },
   ];
@@ -252,6 +258,9 @@ export async function writeScene(options: {
     messages.push({ role: 'assistant', content: answerOf(fix.code) }, told);
   }
   const shared = laidUnder(script, look, stage, id);
+  const effect = pieces?.find(({ on }) => on)?.on;
+  const line = effect ? wordsLine(scene, look, effect) : '';
+  const until = standFrom(scene, script, look);
   const code = await ask({
     model,
     request: {
@@ -268,7 +277,10 @@ export async function writeScene(options: {
     read: partsOfAnswer,
     schema: answered,
     check: (answer) => [
-      ...sceneFindings(scene, answer, shared.stage),
+      ...sceneFindings(scene, answer, shared.stage + line),
+      ...(effect
+        ? effectFindings(scene, effect, shared.stage + line + answer.html, answer.js, until)
+        : []),
       ...movesFindings(states, look, readTweens(answer.js).tweens),
       ...actsFindings(script, look, stage, id, answer.js),
     ],
@@ -280,7 +292,7 @@ export async function writeScene(options: {
     ...(version ? { returns: 0 } : {}),
     onCheck: run.addCheck,
   });
-  const made = { id, ...code };
+  const made = { id, ...code, ...(effect ? { effect } : {}) };
   saveScene(run.dir, made);
   return made;
 }
@@ -326,7 +338,7 @@ export async function writeScenes(options: {
   script: Script;
   look: Look;
   stage: Stage;
-  pieces: Map<string, Piece>;
+  pieces: Map<string, Piece[]>;
   /** A still of each scene, by its id, for a model that reads pictures. */
   stills?: Map<string, string> | undefined;
   /** The answers that a call for the whole reel gave, by scene id. */
@@ -342,7 +354,12 @@ export async function writeScenes(options: {
     statesOf(script).map(async (states) => {
       const { id } = states.scene;
       try {
-        const own = { states, piece: pieces.get(id), still: stills?.get(id), first: answers?.[id] };
+        const own = {
+          states,
+          pieces: pieces.get(id),
+          still: stills?.get(id),
+          first: answers?.[id],
+        };
         const made = await versionsOf({ ...options, ...own }, count);
         const [first] = made;
         if (first) scenes.set(id, first);

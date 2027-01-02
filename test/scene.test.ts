@@ -6,10 +6,10 @@ import path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
 import { createRun, type RunLog } from '../src/job.ts';
 import { createModel } from '../src/model.ts';
-import { joinPage, readLook, type SceneCode, type Stage } from '../src/page.ts';
+import { joinPage, readLook, saveScene, type SceneCode, type Stage } from '../src/page.ts';
 import { pickScenes } from '../src/pick.ts';
 import { pictureFindings } from '../src/picture.ts';
-import { writeScene, writeScenes } from '../src/scene.ts';
+import { plainCard, writeScene, writeScenes } from '../src/scene.ts';
 import { statesOf } from '../src/states.ts';
 import { sendAnswer, startFakeModel } from './fixtures/fake-model.ts';
 import { scriptOf, turn } from './fixtures/script.ts';
@@ -315,6 +315,44 @@ void test('what a scene may not hold is refused with the exact finding', async (
       return true;
     });
   }
+});
+
+void test('a text effect that leaves the words hidden goes back, and the page brings them in nowhere', async (t) => {
+  const given = sceneOf(1).js;
+  const shows = (opacity: number) =>
+    `${given}\ntl.fromTo(".s2-words-letter", { opacity: 0 }, { opacity: ${String(opacity)}, duration: 0.2, stagger: 0.02 }, 3);`;
+  const late = `tl.fromTo("#s2-words-1, #s2-words-line", { x: 9 }, { x: 0, duration: 0.2, stagger: 1.5 }, 3);`;
+  const answers = [`${shows(0)}\n${late}`, shows(1)];
+  const requests: string[] = [];
+  const { options } = await setUp(t, 'effect', (res, body) => {
+    requests.push((JSON.parse(body) as { messages: unknown[] }).messages.map(textOf).join('\n'));
+    sendAnswer(res, answerOf({ ...sceneOf(1), js: answers.shift() ?? '' }));
+  });
+  const [, one] = states;
+  assert.ok(one);
+  const effect = {
+    name: 'typewriter',
+    type: 'component',
+    source: '<i></i>',
+    on: 'letters',
+  } as const;
+  const made = await writeScene({ ...options, states: one, pieces: [effect] });
+  assert.equal(made.js.trim(), shows(1));
+  assert.match(
+    requests[1] ?? '',
+    /s2: tl\.fromTo\("\.s2-words-letter"\): it has to end with opacity: 1/,
+  );
+  assert.match(
+    requests[1] ?? '',
+    /s2: tl\.fromTo\("#s2-words-1, #s2-words-line"\): it ends at 4\.7 s/,
+  );
+
+  for (const states of statesOf(script)) saveScene(options.run.dir, plainCard(states, look));
+  saveScene(options.run.dir, made);
+  const page = joinPage(options.run.dir, script, look, stage);
+  assert.equal(page.match(/class="s2-words-letter"/g)?.length, 'Words'.length);
+  const brought = Array.from(page.matchAll(/tl\.fromTo\("#(s\d)-words/g), ([, id]) => id);
+  assert.deepEqual(brought.sort(), ['s3', 's4', 's5', 's6']);
 });
 
 void test('a writer gets its own scene with the calls and recipes of its steps, and no other', async (t) => {

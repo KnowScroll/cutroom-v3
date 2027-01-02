@@ -199,9 +199,12 @@ const sceneCode = z.object({
   html: z.string(),
   css: z.string(),
   js: z.string(),
+  /** What its calls move of its words, where it has the text effect of the reel. */
+  effect: z.enum(['words', 'letters', 'markers']).optional(),
 });
 /** What a scene's writer made: what goes inside its section, that section's rules, its tweens. */
 export type SceneCode = z.infer<typeof sceneCode>;
+export type EffectOn = NonNullable<SceneCode['effect']>;
 
 export function saveScene(dir: string, code: SceneCode): void {
   mkdirSync(path.join(dir, 'scenes'), { recursive: true });
@@ -459,7 +462,13 @@ function broughtTo(
 const cameraOf = (scene: string, nth: number) =>
   `camera-${scene}${nth > 0 ? `-${String(nth + 1)}` : ''}`;
 
-function broughtBy(script: Script, look: Look, stage: Stage) {
+function broughtBy(
+  script: Script,
+  look: Look,
+  stage: Stage,
+  /** Once they are written: one of them may have the text effect. */
+  codes?: Map<string, SceneCode>,
+) {
   const all = followed(script, look);
   const living = livingIn(script, stage);
   const boxes = boxesOf(script, statesOf(script));
@@ -474,7 +483,13 @@ function broughtBy(script: Script, look: Look, stage: Stage) {
   });
   return all.map(({ states, ...one }, i) => {
     const camera = cameras[i] ?? { from: WHOLE, near: undefined, moves: [] };
-    const { words, call } = wordsOf(script, i, states.scene, look);
+    const { words, call } = wordsOf(
+      script,
+      i,
+      states.scene,
+      look,
+      codes?.get(states.scene.id)?.effect,
+    );
     const carried = [changes[i]?.carried, changes[i + 1]?.carried];
     const own = broughtTo(states, one, camera, carried, stage, boxes, look);
     return {
@@ -489,24 +504,60 @@ function broughtBy(script: Script, look: Look, stage: Stage) {
   });
 }
 
-/** The words of a scene in their panel, each in an element of its own where `apart`. */
+/**
+ * Of a marker behind a word, where it is drawn and where it is not: it is the left half of a picture
+ * twice as wide as the word. At 100% a hair of it is still seen.
+ */
+export const MARKER = { drawn: '0% 80%', not: '110% 80%' };
+const marker = `background: linear-gradient(90deg, var(--follow) 50%, transparent 50%) ${MARKER.not} / 200% 45% no-repeat`;
+
+/** A text in its letters; an accent stays on its own. */
+const lettersOf = (text: string) =>
+  Array.from(new Intl.Segmenter('en').segment(text), ({ segment }) => segment);
+
+/**
+ * The words of a scene in their panel, each in an element of its own where `apart`. For a text effect
+ * these, the letters in them and the whole line have names for the calls of the scene's writer.
+ */
 export function wordsLine(
   { id, text, strong }: Pick<ScriptScene, 'id' | 'text' | 'strong'>,
   look: Look,
-  apart = false,
+  apart: boolean | EffectOn = false,
 ) {
   const each = text.trim().split(/\s+/);
   const stressed = strong ? each.findIndex((one) => bare(one) === bare(strong)) : -1;
   const spans = each.map((one, i) => {
-    if (i === stressed) return `<span class="strong">${plain(one)}</span>`;
+    const isStrong = i === stressed;
+    if (typeof apart === 'string') {
+      const letters = lettersOf(one).map(
+        (letter) => `<span class="${id}-words-letter">${plain(letter)}</span>`,
+      );
+      const inside = apart === 'letters' ? letters.join('') : plain(one);
+      const has = `class="${id}-words-word${isStrong ? ' strong' : ''}"${apart === 'markers' ? ` style="${marker}"` : ''}`;
+      return `<span id="${id}-words-${String(i + 1)}" ${has}>${inside}</span>`;
+    }
+    if (isStrong) return `<span class="strong">${plain(one)}</span>`;
     return apart ? `<span>${plain(one)}</span>` : plain(one);
   });
-  const words = apart || stressed >= 0 ? `<span>${spans.join(' ')}</span>` : plain(text);
-  return `<p id="${id}-words" class="${wordsClass(text, look)}">${words}</p>`;
+  // What is larger than the box on its way in is seen in the box only, not across its edge.
+  const [named, held] =
+    typeof apart === 'string' ? [` id="${id}-words-line"`, ' style="overflow: clip"'] : ['', ''];
+  const words = apart || stressed >= 0 ? `<span${named}>${spans.join(' ')}</span>` : plain(text);
+  return `<p id="${id}-words" class="${wordsClass(text, look)}"${held}>${words}</p>`;
 }
 
-/** The words of a scene and the call that brings them in. Those of the first are there at once. */
-function wordsOf(script: Script, i: number, scene: ScriptScene, look: Look) {
+/**
+ * The words of a scene and the call that brings them in. Those of the first are there at once, and
+ * those with a text effect are moved by the scene's writer.
+ */
+function wordsOf(
+  script: Script,
+  i: number,
+  scene: ScriptScene,
+  look: Look,
+  effect: EffectOn | undefined,
+) {
+  if (effect) return { words: wordsLine(scene, look, effect), call: '' };
   const { drawing, story } = look.motion.words;
   const all = script.places?.length ? story : drawing;
   const how = i > 0 ? all[(i - 1) % all.length] : undefined;
@@ -795,10 +846,16 @@ ${
 
 /** Joins the stage and the run's saved scenes into index.html and returns it. */
 export function joinPage(dir: string, script: Script, look: Look, stage: Stage): string {
-  const parts = broughtBy(script, look, stage).map(({ acted, ...own }, i, all): Part => {
+  const codes = new Map(
+    script.scenes.map(({ id }) => {
+      const file = path.join(dir, 'scenes', `${id}.json`);
+      return [id, sceneCode.parse(JSON.parse(readFileSync(file, 'utf8')))];
+    }),
+  );
+  const parts = broughtBy(script, look, stage, codes).map(({ acted, ...own }, i, all): Part => {
     const { id } = own.scene;
-    const file = path.join(dir, 'scenes', `${id}.json`);
-    const saved = sceneCode.parse(JSON.parse(readFileSync(file, 'utf8')));
+    const saved = codes.get(id);
+    if (!saved) throw new Error(`nobody has written the scene "${id}"`);
     const { js, sets, calls } = acted(saved.js);
     const lit = litIn(own.scene, look);
     const brought = [own.own.calls, lit.calls, origins(calls).trim(), sets, calls]

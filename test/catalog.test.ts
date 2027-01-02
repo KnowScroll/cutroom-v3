@@ -32,9 +32,7 @@ writeFileSync(path.join(library, 'index.json'), JSON.stringify({ pieces }));
 
 /** Chooses for two scenes, from the fixture pieces and with a model that gives these answers. */
 async function choose(t: TestContext, slug: string, answers: object[]) {
-  const requests: string[] = [];
-  const server = await startFakeModel((res, _headers, _url, body) => {
-    requests.push(body);
+  const server = await startFakeModel((res) => {
     sendAnswer(res, JSON.stringify(answers.shift()));
   });
   t.after(server.close);
@@ -47,22 +45,28 @@ async function choose(t: TestContext, slug: string, answers: object[]) {
   });
   return {
     run,
-    requests,
     chosen: choosePieces({ model, run, script, settings: DEFAULTS.reel.pieces, library }),
   };
 }
 
-void test('the words of a scene find a piece, one that cannot run is left out, and the pick is read', async (t) => {
-  const { run, requests, chosen } = await choose(t, 'good', [{ s1: 'draws-a-line', s2: 'none' }]);
+void test('a scene finds a piece that can run and shows something, and may have the text effect beside it', async (t) => {
+  const answer = {
+    scenes: { s1: 'none', s2: 'draws-a-line' },
+    text: { scene: 's2', effect: 'per-word-rise' },
+  };
+  const { run, chosen } = await choose(t, 'good', [answer]);
   const picked = await chosen;
-  assert.deepEqual([...picked.keys()], ['s1']);
-  const source = picked.get('s1')?.source ?? '';
+  assert.deepEqual([...picked.keys()], ['s2']);
+  const [piece, effect, ...more] = picked.get('s2') ?? [];
+  assert.deepEqual([effect?.name, effect?.on, more], ['per-word-rise', 'words', []]);
+  const source = piece?.source ?? '';
   assert.match(source, /^<!-- hyperframes-registry-item: draws-a-line -->\n.*<svg>/);
   assert.equal(readFileSync(path.join(run.dir, 'pieces', 'draws-a-line.html'), 'utf8'), source);
 
-  const offered = pieces.filter(({ name }) => requests[0]?.includes(`- ${name}: `));
-  assert.deepEqual(
-    offered.map(({ name }) => name),
-    ['draws-a-line'],
-  );
+  const offered = ['draws-a-line'];
+  assert.deepEqual(JSON.parse(readFileSync(path.join(run.dir, 'pieces.json'), 'utf8')), {
+    s1: { picked: null, offered },
+    s2: { picked: 'draws-a-line', offered },
+    text: answer.text,
+  });
 });

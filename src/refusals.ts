@@ -489,7 +489,7 @@ export function onceOf(vars: Values): number {
 }
 
 /** The second a tween ends at, with its delay, repeats and stagger. */
-function endOf({ call, vars, at }: Tween, elements: number): number {
+export function endOf({ call, vars, at }: Tween, elements: number): number {
   if (call.startsWith('tl.set')) return at;
   const last = vars.at(-1) ?? {};
   const { delay, repeat, repeatDelay, stagger } = last;

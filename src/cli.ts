@@ -263,11 +263,14 @@ async function make(args: string[]): Promise<void> {
   );
   await run.timed('pick the scenes', () => pickScenes({ ...from, ...written }));
   const { scenes, cards } = written;
-  say(`pieces.json: a piece for ${String(pieces.size)} of the scenes`);
+  const all = [...pieces.values()].flat();
+  const plain = all.filter(({ on }) => !on).length;
+  const effect = all.find(({ on }) => on)?.name ?? 'no';
+  say(`pieces.json: a piece for ${String(plain)} of the scenes, ${effect} text effect`);
   say(`scenes/: ${String(scenes.size - cards.size)} of ${String(scenes.size)} scenes written`);
 
   const readsPictures = resolveLlm(config.steps.fix.model).images;
-  const made = { stage, returned, scenes, cards };
+  const made = { stage, returned, scenes, pieces, cards };
   const page = pageFixer({ model, run, script, look, fixes, readsPictures, ...made });
   await run.timed('check and fix', () => page.fix());
   await lookAndFix({ model, page, run, script, look, say, reel });

@@ -1,4 +1,5 @@
 import { gaveUp, RefusedError } from './ask.ts';
+import type { Piece } from './catalog.ts';
 import { checkPage, STAGE, type Finding } from './check.ts';
 import { DEFAULTS, type ReelSettings } from './config.ts';
 import { isNumber } from './count.ts';
@@ -21,6 +22,7 @@ import {
   joinPage,
   saveScene,
   stagesOf,
+  wordsLine,
   type Drawing,
   type Look,
   type SceneCode,
@@ -107,6 +109,8 @@ export function pageFixer(options: {
   returned?: Map<string, number>;
   /** The scenes as they were written; the fixer keeps this up to date. */
   scenes: Map<string, SceneCode>;
+  /** What each scene starts from, by its id. */
+  pieces?: Map<string, Piece[]>;
   /** The scenes that are plain cards: they are not sent back. */
   cards: Set<string>;
   /** For tests only: a script that stands in for Chrome. */
@@ -335,7 +339,9 @@ export function pageFixer(options: {
     const stages = stagesOf(script, look, one);
     return script.scenes.flatMap((scene) => {
       const code = codes.get(scene.id);
-      return code ? sceneFindings(scene, code, stages.get(scene.id) ?? '') : [];
+      if (!code) return [];
+      const line = code.effect ? wordsLine(scene, look, code.effect) : '';
+      return sceneFindings(scene, code, (stages.get(scene.id) ?? '') + line);
     });
   };
 
@@ -440,6 +446,7 @@ export function pageFixer(options: {
               ...options,
               stage,
               states: one,
+              pieces: options.pieces?.get(id)?.filter(({ on }) => on),
               fix: { code: before, findings, crops },
             });
             scenes.set(id, made);

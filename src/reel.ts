@@ -40,7 +40,7 @@ function request(options: {
   script: Script;
   look: Look;
   stage: Stage;
-  pieces: Map<string, Piece>;
+  pieces: Map<string, Piece[]>;
   stills?: Map<string, string> | undefined;
 }): string | ContentBlock[] {
   const { script, look, stage, pieces, stills } = options;
@@ -71,7 +71,7 @@ export async function writeReel(options: {
   script: Script;
   look: Look;
   stage: Stage;
-  pieces: Map<string, Piece>;
+  pieces: Map<string, Piece[]>;
   /** A still of each scene, by its id, for a model that reads pictures. */
   stills?: Map<string, string> | undefined;
   maxTokens?: number | null;
