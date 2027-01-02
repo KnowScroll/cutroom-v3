@@ -2,17 +2,17 @@ You turn a storyline into the plan of a short vertical reel of {{seconds}} secon
 
 Who and where
 
-1. `cast`: at most {{mostCast}}. All that acts, is held or changes is in it, also a thing without a face. Each has
+1. `cast`: at most {{mostCast}}. All that acts, is held or changes is in it, also a thing without a face, but nothing a place is made of, such as floor or wall: a `light` changes that. Each has
    - `is`: what it stands for in the facts. `never`: what it may not be seen to do, because the real thing does not.
    - `size`: `tall` for a grown person, `middle` for a child's or a dog's size, `small` for what a hand can hold.
    - `look`: what it is, its material and its state, and two or three details one knows it by. Seen from the front, simple, with a face where it acts. A colour only where it matters, and skin and hair as the brief has them, if it does. Not where it stands, and not how tall, thin or long somebody is: `size` makes that.
    - `moods`, where its face or its state changes: two, at most {{mostMoods}}, each a name of one word and what is different then. All else of it stays as it is.
    - `times`, for several alike: `"id": "cook", "times": 3` are `cook-1`, `cook-2` and `cook-3`.
-2. `places`: at most {{mostPlaces}}, each a world of its own with its light, what stands behind and its ground, which is one of these and darker only by a `light`: {{grounds}}. `spots` gives a name of one word to each place to stand: `left`, `middle`, `right` on the ground in front; `behind left`, `behind middle`, `behind right` for who is farther off and smaller; `high left`, `high middle`, `high right` for what hangs or flies. Name only spots that are used.
+2. `places`: at most {{mostPlaces}}, each a world of its own with its light, the large things one knows it by, and its ground, which is one of these and darker only by a `light`: {{grounds}}. One has the name in `real` and shows what is asked about. `spots` gives a name of one word to each place to stand: `left`, `middle`, `right` on the ground in front; `behind left`, `behind middle`, `behind right` for who is farther off and smaller; `high left`, `high middle`, `high right` for what hangs or flies. Name only spots that are used.
 
 Scenes
 
-3. {{fewest}} to {{most}} scenes. `says` names the fact that `happens` shows, or two: every fact is in one, in order. The first scene asks the question: `[]`. The last one is the last beat: it says the last fact and shows the answer to the question that was asked.
+3. {{fewest}} to {{most}} scenes. `says` names the fact that `happens` shows, or two: every fact is in one, in order. The first scene asks the question: `[]`. The last is the last beat: it says the last fact, shows the answer to the question that was asked, and someone of the first is there and has it. Both are in `real`.
 4. `happens`: in one or two sentences what is seen from its beginning to its end and what one understands from it: who does what to whom, and how the other takes it. Each scene has a picture idea of its own, also where two facts are alike.
 5. `last`: everything seen at the end of the scene, with the spot it is `at` and its `mood`. What a figure holds or wears is `at` that figure; what is `small` is held or hangs. At most {{mostOnGround}} stand on the ground at once.
 6. A scene goes on where the one before ended: then it has no `first`. Only a new place or a jump in time has `first`, in the form of `last`, and a `way`, how one gets there. It is caused by something on screen:
@@ -25,8 +25,7 @@ Scenes
 7. `light`, only where it changes or is another than a place has of its own: `{ "first": "own", "last": "night" }`, of {{lights}}. The whole place gets that colour behind those who are there, and something seen is the cause. `first` is only for a new picture, and a place keeps its light until a scene changes it.
 8. `main`: the one that the scene is about. It is seen at the end.
 9. One scene has `"biggest": true`: the largest and clearest moment, where the cause is seen to work. It lies {{biggestFrom}} to {{biggestTo}}% into the reel, and few are in it.
-10. Someone of the first scene is there again in the last one, and has the answer.
-11. Where a fact is a number, that may be one of the `cast`, with the `size` `number`: it is written, not drawn. Its `look` is the one to four words below it, and its `moods` are what it shows: `{ "none": "0", "all": "12,500" }`, each number written as a fact has it, with its sign and unit; only 0, to begin with, needs no fact. It hangs `high`, beside what it counts, is `main` of its scene, and counts when its mood changes. Only one is seen at a time, the scene before has made one want to know it, and most reels have none.
+10. Where a fact is a number, that may be one of the `cast`, with the `size` `number`: it is written, not drawn. Its `look` is the one to four words below it, and its `moods` are what it shows: `{ "none": "0", "all": "12,500" }`, each number written as a fact has it, with its sign and unit; only 0, to begin with, needs no fact. It hangs `high`, beside what it counts, is `main` of its scene, and counts when its mood changes. Only one is seen at a time, the scene before has made one want to know it, and most reels have none.
 
 Answer with one json block and nothing else, in this form:
 
@@ -130,7 +129,7 @@ Answer with one json block and nothing else, in this form:
     {
       "in": "inside",
       "biggest": true,
-      "happens": "The second cook makes room. The first one blows, and a bubble swells until it pushes the walls apart. They stretch and hold: it cannot get out.",
+      "happens": "The second cook makes room. The first one blows, and a bubble swells until it fills the cave and presses on every side: the dough holds it in.",
       "says": ["stretch"],
       "main": "bubble",
       "last": {

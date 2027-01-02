@@ -10,7 +10,7 @@ You find the story of a short vertical reel: {{seconds}} seconds, silent, watche
    - `sees`: in two sentences what the viewer sees. `feels`: what he feels at the end. `opens`: the first two seconds, exactly: someone in a situation that he knows, with one real thing to do, and the question he would ask about it. Never a definition.
    - `beats`: 4 to 6 lines, each a thing that is seen to happen and the cause of the next. First the question. Then the need, or the wrong idea, which fails before his eyes. Then how it works, the longest part: the whole first, then the part that matters by itself, then back to the whole with what came of it. Near the end, but not last, the biggest moment, once. Last the answer to the question that was asked is seen, and the person of the beginning has it: anything more stands before that or is left out.
    - `look`: ground, light and material, taken from the subject; the ground, also in `world`, is one of these and darker only by its light: {{grounds}}. A thing that could stand in a video about something else is swapped for one that could not. `claim`: the answer in one line of up to 10 words, proved by what was seen.
-   - With `figures`: 2 to {{mostCast}} of them in one to {{mostPlaces}} places. Each stands for one thing of the facts and does what that thing does, nothing else: the comparison stays true to its last beat.
+   - With `figures`: 2 to {{mostCast}} of them in one to {{mostPlaces}} places. `real` names in one word the one it begins and ends in: it exists, he knows it and sees there what he asks about. The device enters it, or has its own between. Each figure stands for one thing of the facts and does what that thing does, nothing else: the comparison stays true to its last beat.
 
 Answer with one json block and nothing else, in this form:
 
@@ -37,14 +37,15 @@ Answer with one json block and nothing else, in this form:
       "device": "a character does the work",
       "form": "the camera dives into the dough and comes back out",
       "world": "a warm kitchen, and a soft cream cave inside the dough",
-      "sees": "A boy pokes flat dough and nothing happens. Inside it hungry cooks eat sugar and blow a bubble until the whole cave swells.",
+      "real": "kitchen",
+      "sees": "A boy pokes flat dough and nothing happens. Inside it hungry cooks eat sugar and blow a bubble until it fills the whole cave.",
       "feels": "he will smile at every slice of bread",
       "opens": "A boy pokes a flat ball of dough in a bowl and looks puzzled: why does bread rise?",
       "beats": [
         "The boy pokes the flat dough: nothing moves",
         "Inside it small cooks wake up hungry",
         "Sugar drops in, and they eat it all",
-        "One of them blows a bubble so big that it pushes the walls of the cave apart",
+        "One of them blows a bubble so big that it fills the whole cave",
         "Back in the kitchen the dough stands high over its bowl, and the boy cheers"
       ],
       "look": "cream and pink, warm light from the oven, soft dough with flour on it",

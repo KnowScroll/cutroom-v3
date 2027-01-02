@@ -67,6 +67,11 @@ const storyline = z.object({
   device: text,
   form: text,
   world: text,
+  /**
+   * With figures: the place that the viewer knows. The plan has it by this name. One that is no name
+   * counts as none: with figures it goes back for that alone, and a drawing needs none.
+   */
+  real: name.nullish().catch(undefined),
   sees: text,
   feels: text,
   opens: text,
@@ -158,6 +163,8 @@ const taleShape = z
     seconds: z.number().optional(),
     /** The facts, in full sentences; the last is the answer to the brief. */
     explanation: z.array(text).min(2).max(6),
+    /** The place that the viewer knows, as the storyline named it. */
+    real: name.nullish(),
     scenes: z
       .array(
         planScene.extend({
@@ -184,7 +191,7 @@ export const isTale = (plan: Script | Tale): plan is Tale => 'cast' in plan;
 /** What still is wrong with a story that is there, its words included. */
 export function taleFindings(tale: Tale, look: Look, limits: Limits): Finding[] {
   return [
-    ...planFindings(tale, { facts: tale.explanation, look, limits }),
+    ...planFindings(tale, { facts: tale.explanation, real: tale.real, look, limits }),
     ...tale.scenes.flatMap((scene, i, { length }) => {
       const isLast = i === length - 1;
       return paceFindings(scene, startsOf(tale.scenes)[i] ?? {}, {
@@ -312,23 +319,31 @@ async function findStory(options: Asked) {
     answer.storylines.filter(fits).map((storyline) => ({ storyline, idea: answer })),
   );
   const versions = all.map(({ storyline }, i): Version => {
-    const { name, world, look, opens, beats, claim } = storyline;
+    const { name, kind: is, real, world, look, opens, beats, claim } = storyline;
     const shown = [`Where: ${world}. ${look}`, `It opens: ${opens}`, inTurn(beats)];
+    const known = real ? [`The real place it begins and ends in: ${real}`] : [];
+    const isNowhere = is === 'figures' && !real;
     return {
       ...{ letter: String.fromCharCode(97 + i), name },
-      shown: [...shown, `It ends on: ${claim}`].join('\n'),
-      ...{ found: [], weight: 0 },
+      shown: [...known, ...shown, `It ends on: ${claim}`].join('\n'),
+      found: isNowhere
+        ? [
+            'It has no "real", in one word: a place that one knows, where it begins and where it ends.',
+          ]
+        : [],
+      weight: isNowhere ? CLEAR : 0,
     };
   });
   const parts = [{ id: 'idea', about: '', versions }];
   const picked = await takenOf(options, { step: 'pick idea', before: [], parts });
   const pick = picked.taken.get('idea');
-  const chosen = all[versions.findIndex(({ letter }) => letter === pick?.letter)];
+  const at = versions.findIndex(({ letter }) => letter === pick?.letter);
+  const chosen = all[at];
   if (!pick || !chosen) throw new Error('an answer has a storyline that fits: it was checked');
   const { storyline: taken, idea } = chosen;
 
   const { wrong: found, lines, ...checked } = await checkStory(options, idea.facts, taken);
-  const wrong = [...found, ...pick.change.slice(0, 3)];
+  const wrong = [...found, ...(versions[at]?.found ?? []), ...pick.change.slice(0, 3)];
   let told = { facts: idea.facts, storyline: taken };
   if (wrong.length > 0) {
     const mended = await answered(
@@ -349,8 +364,12 @@ async function findStory(options: Asked) {
         },
       }),
     );
-    // Its kind is settled: the page of a mended story is the one that was taken.
-    if (mended) told = { ...mended, storyline: { ...mended.storyline, kind: taken.kind } };
+    // Its kind is settled: the page of a mended story is the one that was taken. Its place may be
+    // what was mended, and is the old one only where the mend names none.
+    if (mended) {
+      const real = mended.storyline.real ?? taken.real;
+      told = { ...mended, storyline: { ...mended.storyline, kind: taken.kind, real } };
+    }
   }
   writeFileSync(
     path.join(run.dir, 'idea.json'),
@@ -514,7 +533,8 @@ export async function makeStory(
 
   const limits = limitsFor(options);
   const percent = (part: number) => Math.round(100 * part);
-  const foundIn = (plan: Plan) => planFindings(plan, { facts, look, limits });
+  const { real } = storyline;
+  const foundIn = (plan: Plan) => planFindings(plan, { facts, real, look, limits });
   const versions = await askVersions(
     {
       ...{ model, onCheck: run.addCheck },
@@ -704,7 +724,7 @@ export async function makeStory(
   scenes = stepped;
   const { tale, notes: wholes } = withWholes(
     taleShape.parse({
-      ...{ kind: 'figures', seconds, ...plan, explanation: facts },
+      ...{ kind: 'figures', seconds, ...plan, explanation: facts, real },
       scenes: withWords(version),
     }),
     look,

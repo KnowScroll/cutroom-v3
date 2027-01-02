@@ -78,6 +78,13 @@ const WRONG: [Changes, RegExp][] = [
     /new pictures come in by dive, dive: take 2 /,
   ],
   [{ 'scenes.4.last': { dough: { at: 'table', mood: 'risen' } } }, /s5: its main one, "boy"/],
+  [
+    {
+      'places.2': { id: 'yard', look: 'x', spots: { stool: 'left', table: 'right' } },
+      'scenes.4.in': 'yard',
+    },
+    /s5 is in "yard": the first and the last scene are in "kitchen", the real place/,
+  ],
   [{ 'scenes.3.biggest': false, 'scenes.1.biggest': true }, /s2: "biggest" is \d+% into the reel/],
   [
     { scenes: [...scenes.slice(0, 3), ...[3, 3, 3, 3, 4].map((i) => scenes[i])] },

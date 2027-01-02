@@ -319,11 +319,17 @@ export function paceFindings(
   return found;
 }
 
+/** What the plan of a story is held to. */
+interface Held {
+  facts: string[];
+  /** The storyline's place that the viewer knows; without one it is where the plan begins. */
+  real?: string | null | undefined;
+  look: Look;
+  limits: Limits;
+}
+
 /** What a viewer would miss in the plan of a story, before it has its words. */
-export function planFindings(
-  plan: Plan,
-  { facts, look, limits }: { facts: string[]; look: Look; limits: Limits },
-): Finding[] {
+export function planFindings(plan: Plan, { facts, real, look, limits }: Held): Finding[] {
   const { cast, places, scenes } = plan;
   const { found, say } = listOf();
   found.push(...countFindings(plan, limits), ...orderFindings(facts, scenes));
@@ -362,6 +368,21 @@ export function planFindings(
   if (end && !people.some((one) => Object.hasOwn(end.last, one))) {
     const exact = `nobody of the first scene (${named(new Set(people))}) is seen at the end of the last one: who asked has to have the answer`;
     say(undefined, 'Nobody of the beginning is there at the end.', exact, 'most');
+  }
+  const wanted = real ?? scenes[0]?.in ?? '';
+  const isHome = (id: string) => id.toLowerCase() === wanted.toLowerCase();
+  const away = scenes.flatMap((scene, i, { length }) =>
+    (i === 0 || i === length - 1) && !isHome(scene.in) ? [{ id: `s${String(i + 1)}`, scene }] : [],
+  );
+  if (away.length > 0) {
+    const are = away.map(({ id, scene }) => `${id} is in "${scene.in}"`).join(' and ');
+    const there = places.find(({ id }) => isHome(id));
+    const home = there?.id ?? wanted;
+    const nameless = there
+      ? ''
+      : `. No place has that name yet: if one of them is that real place, call it "${home}" everywhere`;
+    const exact = `${are}: the first and the last scene are in "${home}", the real place where one sees what is asked about. Where the place then changes from one scene to the next, the later one needs its own "first" and "way"; another hour of "${home}" is a "light", not another place${nameless}`;
+    say(undefined, 'It does not begin and end in one place that the viewer knows.', exact, 'most');
   }
 
   const { plan: settled, notes } = withWays(plan, limits.ways);

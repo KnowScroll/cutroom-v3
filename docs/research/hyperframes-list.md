@@ -88,7 +88,7 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 | S28 | The payoff is the biggest visual moment, once, 60 to 80% in, with stillness before it | story:73, motion.md:30 | TAKEN | HIGH | in a story: once, its place checked, its main one the largest and a stillness before what it does, by code | done |
 | S29 | The process runs fast, the payoff at normal speed | story:77 | TAKEN | MEDIUM | in a story the steps overlap; those of the biggest scene take 1.3 times as long (`motion.acts.slower`) | done |
 | S30 | Several worlds, each with its own ground, light and scale | story:81 | TAKEN | HIGH | `places` of a story with figures, each drawn, with its ground where the feet are | done |
-| S31 | Enter each world through an object; one home to return to; one carrier for the eye | story:81, launch:33 | TAKEN | HIGH | in a story: `dive`, `open` and `pull-out` go through an object, `carry` is the carrier, and somebody of the first scene is there in the last (`guide/cast.md` 6 and 9) | done |
+| S31 | Enter each world through an object; one home to return to; one carrier for the eye | story:81, launch:33 | TAKEN | HIGH | in a story: `dive`, `open` and `pull-out` go through an object, `carry` is the carrier, and the last scene is where the first was, with somebody of it (`guide/cast.md` 3 and 6) | done |
 | S32 | Reading time: 0.5 s and 0.3 s a word; last line 2 s; up to 10 words | story:85, explainer:23, spec:48 | TAKEN | HIGH |  | done |
 | S33 | Show, don't list: no bullets, no three cards | story:86, explainer:34 | TAKEN | MEDIUM |  | done |
 | S34 | Things that repeat get an idea and a layout each | story:86 | TAKEN | MEDIUM | `happens` in `guide/cast.md`; a diagram still grows as one | done |
@@ -146,8 +146,8 @@ Rows S are about what a film is and how it looks; rows A to I about movement, ch
 
 | # | HyperFrames says | where | verdict | worth | our reason | now |
 | - | - | - | - | - | - | - |
-| S73 | Open on a person, place or situation, and the question they ask | explainer:7 | TAKEN | HIGH | `opens` and the first scene of a story with figures | done |
-| S74 | The device enters inside that situation; the film returns to the person with the answer | explainer:7 | TAKEN | HIGH | asked for, and checked: somebody of the first scene is in the last one | done |
+| S73 | Open on a person, place or situation, and the question they ask | explainer:7 | TAKEN | HIGH | `opens`, and `real`: a storyline with figures names a real place that the viewer knows, and one without is taken only when no other can be used (#104) | done |
+| S74 | The device enters inside that situation; the film returns to the person with the answer | explainer:7 | TAKEN | HIGH | asked for, and checked: the first and the last scene are in `real`, and somebody of the first is in the last; that the device does not open the film alone is only asked for | done |
 | S75 | One diagram that grows, a part a beat | explainer:12 | TAKEN | HIGH | the only device, for every subject | done |
 | S76 | The camera tours the object: cutaway, exploded view, dive in | explainer:11, data:14, 3d:14 | STARTED | HIGH | in a story: `push` from one to the next, and `dive` into one; a cutaway and an exploded view are not built | #50 |
 | S77 | Each step morphs out of the last | explainer:13, launch:28 | IN NAME ONLY | MEDIUM | none given | #50 |
